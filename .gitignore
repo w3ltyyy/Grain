@@ -16,3 +16,6 @@ Grain.xcodeproj/
 
 # Личные ключи
 App/Config/Secrets.xcconfig
+
+# Собранные IPA
+build/

@@ -26,6 +26,8 @@ targets:
       path: App/Resources/Info.plist
       properties:
         CFBundleDisplayName: Grain
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Токен каталога приходит из App/Config/Secrets.xcconfig.
         TMDBReadToken: $(TMDB_READ_TOKEN)
         CFBundleDevelopmentRegion: ru
