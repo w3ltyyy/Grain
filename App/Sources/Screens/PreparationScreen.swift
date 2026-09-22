@@ -1,8 +1,8 @@
 import SwiftUI
-import AVKit
 import GrainCore
 import GrainRelease
 import GrainTorrent
+import GrainPlayer
 
 /// Подготовка к просмотру.
 ///
@@ -14,6 +14,8 @@ struct PreparationScreen: View {
     let candidate: TorrentCandidate
     /// Какую серию открыть. Для фильма не задаётся.
     var target: EpisodeTarget? = nil
+    /// Перевод из листа «Как смотреть» — плеер включит эту дорожку.
+    var voice: String? = nil
 
     @Environment(AppModel.self) private var model
     @State private var stage = Stage.connecting
@@ -21,7 +23,7 @@ struct PreparationScreen: View {
     @State private var layout: MediaLayout?
     @State private var file: TorrentFile?
     @State private var client: TorrServerClient?
-    @State private var playing: URL?
+    @State private var playing: PlaybackRequest?
 
     private enum Stage: Equatable {
         case connecting
@@ -77,8 +79,8 @@ struct PreparationScreen: View {
         .task { await start() }
         .task(id: file?.id) { await buffer() }
         .onDisappear(perform: release)
-        .fullScreenCover(item: $playing) { url in
-            PlayerScreen(url: url)
+        .fullScreenCover(item: $playing) { request in
+            PlayerScreen(request: request)
         }
     }
 
@@ -91,36 +93,54 @@ struct PreparationScreen: View {
 
     // MARK: - Кнопка
 
-    @ViewBuilder
     private var playButton: some View {
-        let playable = file.map(Self.isNativelyPlayable) ?? false
-        VStack(spacing: 8) {
-            Button {
-                guard let file, let client, let torrent else { return }
-                playing = client.streamURL(hash: torrent.hash, fileID: file.id, name: file.name)
-            } label: {
-                Label(stage == .ready ? "Смотреть" : "Начать всё равно", systemImage: "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Palette.lamp.opacity(playable ? 1 : 0.35), in: .rect(cornerRadius: 14))
-                    .foregroundStyle(Palette.onLamp)
-            }
-            .disabled(!playable || file == nil)
-
-            if let file, !playable {
-                Text("Формат .\(file.fileExtension) откроется во встроенном плеере — он подключается следующим.")
-                    .font(.caption)
-                    .foregroundStyle(Palette.tertiary)
-                    .multilineTextAlignment(.center)
-            }
+        Button {
+            playing = playbackRequest()
+        } label: {
+            Label(stage == .ready ? "Смотреть" : "Начать всё равно", systemImage: "play.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Palette.lamp.opacity(file == nil ? 0.35 : 1), in: .rect(cornerRadius: 14))
+                .foregroundStyle(Palette.onLamp)
         }
+        .disabled(file == nil)
     }
 
-    /// Системный плеер читает только контейнеры Apple. Для MKV и прочего
-    /// нужен VLCKit — он подключается следующим шагом.
-    private static func isNativelyPlayable(_ file: TorrentFile) -> Bool {
-        ["mp4", "m4v", "mov"].contains(file.fileExtension)
+    /// Собирает запрос к плееру: видео, внешние дорожки и субтитры.
+    ///
+    /// Внешние дорожки берутся из раскладки серии — например, перевод
+    /// Гоблина отдельным `.ac3` рядом с видео. У фильма субтитры обычно
+    /// лежат в раздаче россыпью, и подключаются все.
+    private func playbackRequest() -> PlaybackRequest? {
+        guard let file, let client, let torrent else { return nil }
+        let stream = { (item: TorrentFile) in
+            client.streamURL(hash: torrent.hash, fileID: item.id, name: item.name)
+        }
+        let entry = layout?.episodes.first { $0.video.id == file.id }
+
+        // Звук подписывается папкой, в которой лежит: это и есть название
+        // перевода — «Goblin», «LostFilm».
+        let audio = (entry?.audioTracks ?? []).map { track in
+            LabeledTrack(url: stream(track.file), label: track.label ?? track.file.name)
+        }
+        let subtitleFiles: [(file: TorrentFile, folder: String?)] = entry.map {
+            $0.subtitles.map { ($0.file, $0.label) }
+        } ?? torrent.subtitleFiles.map { ($0, nil) }
+        let subtitles = subtitleFiles.map { item in
+            LabeledTrack(
+                url: stream(item.file),
+                label: TrackMatcher.subtitleLabel(fileName: item.file.name, folder: item.folder)
+            )
+        }
+
+        return PlaybackRequest(
+            url: stream(file),
+            title: entry?.label ?? candidate.title,
+            externalAudio: audio,
+            subtitles: subtitles,
+            voice: voice
+        )
     }
 
     // MARK: - Подписи
@@ -338,37 +358,4 @@ private struct EpisodeList: View {
             }
         }
     }
-}
-
-/// Системный плеер для контейнеров Apple. Временный: MKV потребует VLCKit.
-private struct PlayerScreen: View {
-    let url: URL
-    @Environment(\.dismiss) private var dismiss
-    @State private var player: AVPlayer?
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.black.ignoresSafeArea()
-            if let player {
-                VideoPlayer(player: player).ignoresSafeArea()
-            }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .padding(12)
-                    .background(.ultraThinMaterial, in: .circle)
-            }
-            .padding()
-        }
-        .onAppear {
-            let player = AVPlayer(url: url)
-            self.player = player
-            player.play()
-        }
-        .onDisappear { player?.pause() }
-    }
-}
-
-extension URL: @retroactive Identifiable {
-    public var id: String { absoluteString }
 }

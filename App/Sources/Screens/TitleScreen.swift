@@ -68,7 +68,7 @@ struct TitleScreen: View {
             WatchSheet(title: item.title, options: content.options, initial: remembered) { voice, tier in
                 model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
                 sheet = nil
-                destination = .preparation(tier.best, content.target)
+                destination = .preparation(tier.best, content.target, voice: voice.identity.label)
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -213,7 +213,7 @@ struct TitleScreen: View {
             if !forceSheet, let remembered,
                let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) {
-                destination = .preparation(tier.best, target)
+                destination = .preparation(tier.best, target, voice: voice.identity.label)
             } else {
                 sheet = SheetContent(options: options, target: target)
             }

@@ -69,6 +69,8 @@ targets:
         product: GrainTorrent
       - package: GrainKit
         product: GrainMetadata
+      - package: GrainKit
+        product: GrainPlayer
 
 schemes:
   Grain:

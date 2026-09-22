@@ -1,9 +1,11 @@
 import SwiftUI
+import GrainCore
 
 @main
 struct GrainApp: App {
     @State private var model = AppModel()
     @AppStorage("appearance") private var appearance = Appearance.dark
+    @State private var openedMagnet: TorrentCandidate?
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +23,24 @@ struct GrainApp: App {
             .environment(model)
             .tint(Palette.lamp)
             .preferredColorScheme(appearance.colorScheme)
+            // Магнит из браузера или мессенджера открывается поверх любой
+            // вкладки: обработчик на одном экране терял бы ссылки, пока
+            // активна другая вкладка.
+            .onOpenURL { url in
+                openedMagnet = TorrentCandidate.fromMagnet(url)
+            }
+            .sheet(item: $openedMagnet) { candidate in
+                NavigationStack {
+                    PreparationScreen(candidate: candidate)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Закрыть") { openedMagnet = nil }
+                            }
+                        }
+                }
+                .environment(model)
+                .tint(Palette.lamp)
+            }
         }
     }
 }

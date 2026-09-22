@@ -99,8 +99,8 @@ struct RouteView: View {
         switch route {
         case .title(let item):
             TitleScreen(item: item)
-        case .preparation(let candidate, let target):
-            PreparationScreen(candidate: candidate, target: target)
+        case .preparation(let candidate, let target, let voice):
+            PreparationScreen(candidate: candidate, target: target, voice: voice)
         }
     }
 }

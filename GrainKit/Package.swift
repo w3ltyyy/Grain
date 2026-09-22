@@ -10,12 +10,22 @@ let package = Package(
         .library(name: "GrainIndexers", targets: ["GrainIndexers"]),
         .library(name: "GrainTorrent", targets: ["GrainTorrent"]),
         .library(name: "GrainMetadata", targets: ["GrainMetadata"]),
+        .library(name: "GrainPlayer", targets: ["GrainPlayer"]),
     ],
     targets: [
         .target(name: "GrainCore"),
         .target(name: "GrainRelease", dependencies: ["GrainCore"]),
         .target(name: "GrainIndexers", dependencies: ["GrainCore", "GrainRelease"]),
         .target(name: "GrainMetadata"),
+        // Плеер на VLCKit: только он читает MKV с несколькими дорожками.
+        // Как и движок, поставляется только под iOS, поэтому зависимость
+        // условная, а подбор дорожек проверяется тестами на Mac.
+        .binaryTarget(name: "MobileVLCKit", path: "Frameworks/MobileVLCKit.xcframework"),
+        .target(
+            name: "GrainPlayer",
+            dependencies: [.target(name: "MobileVLCKit", condition: .when(platforms: [.iOS]))]
+        ),
+        .testTarget(name: "GrainPlayerTests", dependencies: ["GrainPlayer"]),
         .testTarget(
             name: "GrainMetadataTests",
             dependencies: ["GrainMetadata"],

@@ -45,12 +45,6 @@ struct SearchScreen: View {
             .navigationTitle("Поиск")
             .searchable(text: $query, prompt: "Фильм или сериал")
             .task(id: query) { await search() }
-            .onOpenURL { url in
-                // Магнит из браузера или мессенджера — прямо к подготовке.
-                if let candidate = TorrentCandidate.fromMagnet(url) {
-                    path = [.preparation(candidate, nil)]
-                }
-            }
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route)
             }

@@ -1,0 +1,168 @@
+import Foundation
+
+/// Звуковая дорожка или субтитры внутри воспроизводимого файла.
+public struct PlayerTrack: Sendable, Hashable, Identifiable {
+    public let id: Int32
+    public let name: String
+
+    public init(id: Int32, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// Подбирает дорожку под перевод, выбранный в листе «Как смотреть».
+///
+/// В контейнере MKV дорожки подписаны как придётся: «Дубляж - [Russian]»,
+/// «MVO, LostFilm - [Russian]», «Original - [English]». Зритель выбрал
+/// перевод по имени — значит, и в плеере должна включиться именно эта
+/// дорожка, а не первая попавшаяся.
+public enum TrackMatcher {
+
+    public static func bestAudio(
+        in tracks: [PlayerTrack],
+        voice: String?,
+        preferRussian: Bool = true
+    ) -> PlayerTrack? {
+        let usable = tracks.filter { !isDisable($0) }
+        guard !usable.isEmpty else { return nil }
+
+        if let voice {
+            for needle in needles(for: voice) {
+                if let match = usable.first(where: { contains(normalized($0.name), needle) }) {
+                    return match
+                }
+            }
+        }
+        if preferRussian,
+           let russian = usable.first(where: { containsAny(normalized($0.name), ["russian", "рус", "rus"]) }) {
+            return russian
+        }
+        return usable.first
+    }
+
+    /// Что искать в названии дорожки для выбранного перевода.
+    static func needles(for voice: String) -> [String] {
+        let label = normalized(voice)
+        switch label {
+        case let l where l.hasPrefix("официальный дубляж"):
+            return ["дубляж", "dub", "дб"]
+        case let l where l.hasPrefix("закадровый многоголосый"):
+            return ["многоголос", "mvo", "пм"]
+        case let l where l.hasPrefix("закадровый двухголосый"):
+            return ["двухголос", "dvo", "пд"]
+        case let l where l.hasPrefix("закадровый одноголосый"):
+            return ["одноголос", "vo", "по"]
+        case let l where l.hasPrefix("авторский"):
+            return ["автор", "avo", "ап"]
+        case let l where l.hasPrefix("оригинал"):
+            return ["original", "оригинал", "english", "eng"]
+        case "гоблин":
+            // Гоблина в дорожках подписывают по-разному.
+            return ["гоблин", "goblin", "пучков"]
+        default:
+            // Студия или автор: ищем имя как есть.
+            return [label]
+        }
+    }
+
+    // MARK: - Субтитры
+
+    /// Субтитры по умолчанию.
+    ///
+    /// При переводе они мешают, поэтому выключены. Если зритель выбрал
+    /// оригинал, ему нужны русские — их и включаем.
+    public static func bestSubtitle(in tracks: [PlayerTrack], voice: String?) -> PlayerTrack? {
+        guard let voice, normalized(voice).hasPrefix("оригинал") else { return nil }
+        return tracks.first { containsAny(normalized($0.name), ["рус", "russian", "rus"]) }
+    }
+
+    /// Человеческое название внешних субтитров по имени файла или папки:
+    /// `Sintel.ru.srt` -> «Русские», `RUS Sub/101 Pilot.ass` -> «Русские».
+    public static func subtitleLabel(fileName: String, folder: String? = nil) -> String {
+        let languages: [(codes: [String], label: String)] = [
+            (["ru", "rus", "russian", "рус"], "Русские"),
+            (["en", "eng", "english", "англ"], "Английские"),
+            (["uk", "ukr", "ukrainian", "укр"], "Украинские"),
+            (["de", "ger", "deu", "german"], "Немецкие"),
+            (["fr", "fre", "fra", "french"], "Французские"),
+            (["es", "spa", "spanish"], "Испанские"),
+            (["it", "ita", "italian"], "Итальянские"),
+            (["nl", "dut", "nld", "dutch"], "Нидерландские"),
+            (["pl", "pol", "polish"], "Польские"),
+            (["pt", "por", "portuguese"], "Португальские"),
+        ]
+        // Сначала папка — в ней язык пишут явно, потом части имени файла.
+        let base = (fileName as NSString).deletingPathExtension
+        let sources = [folder, base].compactMap { $0 }
+        for source in sources {
+            let words = normalized(source)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+            for language in languages where words.contains(where: language.codes.contains) {
+                let forced = words.contains("forced") ? " (надписи)" : ""
+                return language.label + forced
+            }
+        }
+        return folder ?? base
+    }
+
+    /// Название дорожки для меню.
+    ///
+    /// Безымянную дорожку VLC называет «Track 1 - [English]». Номер
+    /// зрителю ничего не говорит — остаётся язык. У подписанных дорожек
+    /// язык в скобках переводится: «Дубляж - [Russian]» -> «Дубляж · русская».
+    public static func displayName(_ raw: String) -> String {
+        let languages = [
+            "russian": "русская", "english": "английская", "ukrainian": "украинская",
+            "german": "немецкая", "french": "французская", "spanish": "испанская",
+            "italian": "итальянская", "japanese": "японская", "korean": "корейская",
+            "chinese": "китайская",
+        ]
+        guard let open = raw.lastIndex(of: "["), let close = raw.lastIndex(of: "]"), open < close
+        else { return raw }
+        let code = raw[raw.index(after: open)..<close].lowercased()
+        let language = languages[code] ?? String(raw[raw.index(after: open)..<close])
+        let title = raw[..<open]
+            .trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-– "))
+        if title.isEmpty || isGenericName(title) {
+            return language.prefix(1).uppercased() + language.dropFirst()
+        }
+        return "\(title) · \(language)"
+    }
+
+    /// Имя, которое VLC даёт внешней дорожке без метаданных: «Track 3».
+    static func isGenericName(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        return lowered.hasPrefix("track ") || lowered.hasPrefix("дорожка ")
+    }
+
+    /// Короткие коды ищутся только целым словом: иначе `vo` найдётся
+    /// внутри `MVO`, а `по` — внутри любого русского слова.
+    static func contains(_ text: String, _ needle: String) -> Bool {
+        guard needle.count <= 3 else { return text.contains(needle) }
+        var searchStart = text.startIndex
+        while let range = text.range(of: needle, range: searchStart..<text.endIndex) {
+            let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
+            let after = range.upperBound == text.endIndex ? nil : text[range.upperBound]
+            if !(before?.isLetter ?? false), !(after?.isLetter ?? false) { return true }
+            searchStart = range.upperBound
+        }
+        return false
+    }
+
+    private static func isDisable(_ track: PlayerTrack) -> Bool {
+        track.id < 0 || ["disable", "отключить", "выкл"].contains { normalized(track.name).hasPrefix($0) }
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.lowercased()
+            .replacingOccurrences(of: "ё", with: "е")
+            .replacingOccurrences(of: " (укр.)", with: "")
+    }
+
+    private static func containsAny(_ text: String, _ needles: [String]) -> Bool {
+        needles.contains { text.contains($0) }
+    }
+}

@@ -10,5 +10,6 @@ struct EpisodeTarget: Hashable {
 /// Переходы внутри стека навигации.
 enum Route: Hashable {
     case title(MediaSummary)
-    case preparation(TorrentCandidate, EpisodeTarget?)
+    /// Раздача, серия и перевод, выбранный в листе.
+    case preparation(TorrentCandidate, EpisodeTarget?, voice: String?)
 }
