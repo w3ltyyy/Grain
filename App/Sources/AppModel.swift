@@ -2,18 +2,53 @@ import SwiftUI
 import GrainCore
 import GrainIndexers
 import GrainTorrent
+import GrainMetadata
 
 /// Общее состояние приложения: индексатор, движок, предпочтения.
 @MainActor
 @Observable
 final class AppModel {
 
-    let indexer: JacRedIndexer
-    var preferences: RankingPreferences
+    static let defaultIndexerAddress = "https://tracker.example"
+
+    /// Адрес индексатора держится в настройках, а не в коде: такие
+    /// сервисы переезжают, и смена домена не должна требовать сборки.
+    var indexerAddress: String {
+        didSet { UserDefaults.standard.set(indexerAddress, forKey: Keys.indexerAddress) }
+    }
+
+    var indexerKey: String {
+        didSet { Keychain.set(indexerKey, for: Keys.indexerKey) }
+    }
+
+    var preferences: RankingPreferences {
+        didSet { save(preferences) }
+    }
+
+    /// Каталог. Токен приходит из `App/Config/Secrets.xcconfig` через
+    /// Info.plist и в исходниках не лежит.
+    let catalog: TMDBClient
+    let images = TMDBImages()
+
+    var memory = ChoiceMemory.load() {
+        didSet { memory.save() }
+    }
+
+    var indexer: JacRedIndexer {
+        let url = URL(string: indexerAddress.trimmingCharacters(in: .whitespaces))
+            ?? URL(string: Self.defaultIndexerAddress)!
+        return JacRedIndexer(baseURL: url, apiKey: indexerKey.isEmpty ? nil : indexerKey)
+    }
 
     private let engine: TorrentEngine
-    private let cacheDirectory: URL
+    let cacheDirectory: URL
     private var client: TorrServerClient?
+
+    private enum Keys {
+        static let indexerAddress = "indexerURL"
+        static let indexerKey = "indexerKey"
+        static let preferences = "rankingPreferences"
+    }
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -22,18 +57,27 @@ final class AppModel {
         cacheDirectory = engineDirectory.appendingPathComponent("Cache", isDirectory: true)
         engine = TorrentEngine(dataDirectory: engineDirectory)
 
-        // Адрес индексатора держится в настройках, а не в коде: такие
-        // сервисы переезжают, и смена домена не должна требовать сборки.
-        let address = UserDefaults.standard.string(forKey: "indexerURL") ?? "https://tracker.example"
-        indexer = JacRedIndexer(baseURL: URL(string: address)!)
+        let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String ?? ""
+        catalog = TMDBClient(token: token)
 
-        var preferences = RankingPreferences.default
-        preferences.maxSizeBytes = RankingPreferences.sizeBudget(
-            compactDevice: UIDevice.current.userInterfaceIdiom == .phone,
-            cellular: false
-        )
-        self.preferences = preferences
+        let defaults = UserDefaults.standard
+        indexerAddress = defaults.string(forKey: Keys.indexerAddress) ?? Self.defaultIndexerAddress
+        indexerKey = Keychain.string(for: Keys.indexerKey) ?? ""
+
+        if let data = defaults.data(forKey: Keys.preferences),
+           let stored = try? JSONDecoder().decode(RankingPreferences.self, from: data) {
+            preferences = stored
+        } else {
+            var initial = RankingPreferences.default
+            initial.maxSizeBytes = RankingPreferences.sizeBudget(
+                compactDevice: UIDevice.current.userInterfaceIdiom == .phone,
+                cellular: false
+            )
+            preferences = initial
+        }
     }
+
+    // MARK: - Движок
 
     /// Клиент движка. Движок запускается при первом обращении, а не на
     /// старте приложения: холодный запуск не должен ждать Go-рантайм и DHT.
@@ -51,5 +95,48 @@ final class AppModel {
         )
         self.client = client
         return client
+    }
+
+    // MARK: - Хранилище
+
+    /// Сколько места занимает кэш движка на диске.
+    func cacheSize() async -> Int64 {
+        let directory = cacheDirectory
+        return await Task.detached(priority: .utility) {
+            Self.directorySize(directory)
+        }.value
+    }
+
+    /// Выгружает все раздачи и стирает кэш кусков.
+    func clearCache() async {
+        if let client, let torrents = try? await client.list() {
+            for torrent in torrents {
+                try? await client.drop(hash: torrent.hash)
+                try? await client.remove(hash: torrent.hash)
+            }
+        }
+        let directory = cacheDirectory
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }.value
+    }
+
+    nonisolated private static func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            let size = (try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?
+                .totalFileAllocatedSize ?? 0
+            total += Int64(size)
+        }
+        return total
+    }
+
+    private func save(_ preferences: RankingPreferences) {
+        guard let data = try? JSONEncoder().encode(preferences) else { return }
+        UserDefaults.standard.set(data, forKey: Keys.preferences)
     }
 }

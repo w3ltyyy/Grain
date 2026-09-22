@@ -7,10 +7,20 @@ struct GrainApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SearchScreen()
-                .environment(model)
-                .tint(Palette.lamp)
-                .preferredColorScheme(appearance.colorScheme)
+            TabView {
+                Tab("Главная", systemImage: "play.rectangle.on.rectangle") {
+                    HomeScreen()
+                }
+                Tab("Поиск", systemImage: "magnifyingglass", role: .search) {
+                    SearchScreen()
+                }
+                Tab("Настройки", systemImage: "gearshape") {
+                    SettingsScreen()
+                }
+            }
+            .environment(model)
+            .tint(Palette.lamp)
+            .preferredColorScheme(appearance.colorScheme)
         }
     }
 }

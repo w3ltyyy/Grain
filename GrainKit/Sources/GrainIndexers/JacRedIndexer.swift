@@ -100,14 +100,15 @@ public struct JacRedIndexer: Indexer, Sendable {
 
     func convert(_ raw: JacRedTorrent, query: IndexerQuery) -> TorrentCandidate? {
         guard let infoHash = InfoHash.fromMagnet(raw.magnet) else { return nil }
+        let tracker = Tracker(raw.tracker)
 
         let parsed = parser.parse(
             title: raw.title,
-            tracker: Tracker(raw.tracker),
+            tracker: tracker,
             hints: ParseHints(
                 sizeBytes: raw.size,
                 runtimeMinutes: query.runtimeMinutes,
-                episodeCount: query.mediaType == .movie ? 1 : query.episodesInSeason
+                episodeCount: episodeCount(title: raw.title, tracker: tracker, query: query)
             )
         )
 
@@ -123,6 +124,18 @@ public struct JacRedIndexer: Indexer, Sendable {
             pageURL: raw.url.flatMap(URL.init(string:)),
             parsed: parsed
         )
+    }
+
+    /// Сколько серий делят размер раздачи.
+    ///
+    /// Каталог знает число серий одного сезона, а пак бывает на все пять:
+    /// поделив размер только на один сезон, получим впятеро завышенный
+    /// битрейт и завышенное разрешение.
+    private func episodeCount(title: String, tracker: Tracker, query: IndexerQuery) -> Int? {
+        guard query.mediaType == .series else { return 1 }
+        guard let perSeason = query.episodesInSeason else { return nil }
+        let seasons = parser.parse(title: title, tracker: tracker).seasons.count
+        return perSeason * max(1, seasons)
     }
 
     // MARK: - Доступность

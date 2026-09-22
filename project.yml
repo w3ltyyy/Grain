@@ -19,10 +19,15 @@ targets:
     platform: iOS
     sources:
       - path: App/Sources
+    configFiles:
+      Debug: App/Config/App.xcconfig
+      Release: App/Config/App.xcconfig
     info:
       path: App/Resources/Info.plist
       properties:
         CFBundleDisplayName: Grain
+        # Токен каталога приходит из App/Config/Secrets.xcconfig.
+        TMDBReadToken: $(TMDB_READ_TOKEN)
         CFBundleDevelopmentRegion: ru
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
@@ -62,3 +67,5 @@ targets:
         product: GrainIndexers
       - package: GrainKit
         product: GrainTorrent
+      - package: GrainKit
+        product: GrainMetadata

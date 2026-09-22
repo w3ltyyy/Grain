@@ -12,6 +12,8 @@ import GrainTorrent
 /// зависло.
 struct PreparationScreen: View {
     let candidate: TorrentCandidate
+    /// Какую серию открыть. Для фильма не задаётся.
+    var target: EpisodeTarget? = nil
 
     @Environment(AppModel.self) private var model
     @State private var stage = Stage.connecting
@@ -185,7 +187,8 @@ struct PreparationScreen: View {
 
             let layout = EpisodeMatcher().match(files: ready.files)
             self.layout = layout
-            file = layout.episodes.first?.video
+            file = episodeFile(in: layout)
+                ?? layout.episodes.first?.video
                 ?? ready.playableFiles.max { $0.length < $1.length }
             if file == nil {
                 stage = .failed("В раздаче нет видеофайлов.")
@@ -197,6 +200,15 @@ struct PreparationScreen: View {
         } catch {
             stage = .failed(error.localizedDescription)
         }
+    }
+
+    /// Файл нужной серии. Сезон из раздачи может быть не подписан — тогда
+    /// хватает совпадения номера серии.
+    private func episodeFile(in layout: MediaLayout) -> TorrentFile? {
+        guard let target else { return nil }
+        let exact = layout.episodes.first { $0.season == target.season && $0.episode == target.episode }
+        let loose = layout.episodes.first { $0.season == nil && $0.episode == target.episode }
+        return (exact ?? loose)?.video
     }
 
     /// Предзагрузка выбранного файла. Перезапускается при смене серии.

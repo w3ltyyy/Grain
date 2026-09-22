@@ -9,11 +9,18 @@ let package = Package(
         .library(name: "GrainRelease", targets: ["GrainRelease"]),
         .library(name: "GrainIndexers", targets: ["GrainIndexers"]),
         .library(name: "GrainTorrent", targets: ["GrainTorrent"]),
+        .library(name: "GrainMetadata", targets: ["GrainMetadata"]),
     ],
     targets: [
         .target(name: "GrainCore"),
         .target(name: "GrainRelease", dependencies: ["GrainCore"]),
         .target(name: "GrainIndexers", dependencies: ["GrainCore", "GrainRelease"]),
+        .target(name: "GrainMetadata"),
+        .testTarget(
+            name: "GrainMetadataTests",
+            dependencies: ["GrainMetadata"],
+            resources: [.copy("Fixtures")]
+        ),
         // Поставляется только под iOS: слайсов macOS в xcframework нет.
         // Поэтому зависимость условная, а код закрыт `#if canImport`, —
         // иначе пакет перестал бы собираться и тестироваться на Mac.

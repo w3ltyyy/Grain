@@ -1,0 +1,162 @@
+import Foundation
+
+/// Клиент каталога TMDB.
+///
+/// Каталог нужен не только ради постеров: он даёт IMDb-ID для точного
+/// поиска раздач и хронометраж, без которого у 41% раздач не восстановить
+/// разрешение.
+public struct TMDBClient: Sendable {
+
+    public enum TMDBError: Error, Sendable, Equatable {
+        case missingToken
+        case unauthorized
+        case http(Int)
+        case decoding(String)
+        case transport(String)
+
+        public var message: String {
+            switch self {
+            case .missingToken: "Не задан ключ каталога"
+            case .unauthorized: "Каталог не принял ключ"
+            case .http(let status): "Каталог ответил ошибкой \(status)"
+            case .decoding: "Каталог вернул ответ в неизвестном формате"
+            case .transport: "Не удалось связаться с каталогом"
+            }
+        }
+    }
+
+    public static let defaultBase = URL(string: "https://api.themoviedb.org/3/")!
+
+    private let token: String
+    private let base: URL
+    private let language: String
+    private let session: URLSession
+
+    public init(
+        token: String,
+        base: URL = TMDBClient.defaultBase,
+        language: String = "ru-RU",
+        session: URLSession = .shared
+    ) {
+        self.token = token
+        self.base = base
+        self.language = language
+        self.session = session
+    }
+
+    // MARK: - Ленты
+
+    public func trending() async throws -> [MediaSummary] {
+        try await list("trending/all/week")
+    }
+
+    public func popularMovies() async throws -> [MediaSummary] {
+        try await list("movie/popular", kind: .movie)
+    }
+
+    public func popularShows() async throws -> [MediaSummary] {
+        try await list("tv/popular", kind: .tv)
+    }
+
+    public func topRatedMovies() async throws -> [MediaSummary] {
+        try await list("movie/top_rated", kind: .movie)
+    }
+
+    /// Поиск фильмов и сериалов. Люди из выдачи убираются.
+    public func search(_ query: String) async throws -> [MediaSummary] {
+        try await list("search/multi", query: [URLQueryItem(name: "query", value: query)])
+    }
+
+    // MARK: - Карточки
+
+    public func movie(id: Int) async throws -> MovieDetails {
+        let raw: RawMovie = try await get("movie/\(id)", query: [
+            URLQueryItem(name: "append_to_response", value: "credits,external_ids"),
+        ])
+        var details = raw.details
+        // Русского описания нет примерно у каждого двадцатого тайтла —
+        // пустое место хуже английского текста.
+        if details.summary.overview.isEmpty,
+           let english: RawMovie = try? await get("movie/\(id)", language: "en-US") {
+            details = details.withOverview(english.overview ?? "")
+        }
+        return details
+    }
+
+    public func show(id: Int) async throws -> ShowDetails {
+        let raw: RawShow = try await get("tv/\(id)", query: [
+            URLQueryItem(name: "append_to_response", value: "credits,external_ids"),
+        ])
+        var details = raw.details
+        if details.summary.overview.isEmpty,
+           let english: RawShow = try? await get("tv/\(id)", language: "en-US") {
+            details = details.withOverview(english.overview ?? "")
+        }
+        return details
+    }
+
+    public func season(showID: Int, number: Int) async throws -> SeasonDetails {
+        let raw: RawSeason = try await get("tv/\(showID)/season/\(number)")
+        return SeasonDetails(seasonNumber: raw.seasonNumber, episodes: raw.episodes ?? [])
+    }
+
+    // MARK: - Транспорт
+
+    private func list(
+        _ path: String,
+        kind: MediaKind? = nil,
+        query: [URLQueryItem] = []
+    ) async throws -> [MediaSummary] {
+        let page: RawPage = try await get(path, query: query)
+        return page.results.compactMap { $0.summary(defaultKind: kind) }
+    }
+
+    private func get<T: Decodable>(
+        _ path: String,
+        query: [URLQueryItem] = [],
+        language: String? = nil
+    ) async throws -> T {
+        guard !token.isEmpty else { throw TMDBError.missingToken }
+
+        var components = URLComponents(
+            url: base.appendingPathComponent(path),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = query + [
+            URLQueryItem(name: "language", value: language ?? self.language),
+            URLQueryItem(name: "include_image_language", value: "ru,en,null"),
+        ]
+
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 20
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw TMDBError.transport(error.localizedDescription)
+        }
+
+        if let http = response as? HTTPURLResponse {
+            switch http.statusCode {
+            case 200..<300: break
+            case 401: throw TMDBError.unauthorized
+            default: throw TMDBError.http(http.statusCode)
+            }
+        }
+        return try Self.decode(data)
+    }
+
+    static func decode<T: Decodable>(_ data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            throw TMDBError.decoding(String(describing: error))
+        }
+    }
+}

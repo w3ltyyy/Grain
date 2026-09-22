@@ -1,78 +1,81 @@
 import SwiftUI
 import GrainCore
+import GrainMetadata
 
-/// Поиск по названию.
-///
-/// Временная точка входа: пока нет каталога на TMDB, искать приходится
-/// прямо по индексатору. Когда появится каталог, поиск будет находить
-/// фильмы, а не раздачи, и вести на карточку.
+/// Поиск по каталогу.
 struct SearchScreen: View {
+    @Environment(AppModel.self) private var model
     @State private var query = ""
+    @State private var results: [MediaSummary] = []
+    @State private var isSearching = false
+    @State private var error: String?
     @State private var path: [Route] = []
-    @AppStorage("recentQueries") private var recentStorage = ""
 
-    private var recent: [String] {
-        recentStorage.split(separator: "\n").map(String.init)
-    }
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)]
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if recent.isEmpty {
+                if query.isEmpty {
                     ContentUnavailableView(
                         "Что посмотрим?",
                         systemImage: "film.stack",
-                        description: Text("Введите название фильма или сериала")
+                        description: Text("Фильм или сериал по названию")
                     )
+                } else if let error {
+                    ContentUnavailableView("Поиск не удался", systemImage: "wifi.exclamationmark",
+                                           description: Text(error))
+                } else if results.isEmpty && !isSearching {
+                    ContentUnavailableView.search(text: query)
                 } else {
-                    List {
-                        Section("Недавние") {
-                            ForEach(recent, id: \.self) { item in
-                                Button(item) { open(item) }
-                                    .foregroundStyle(.primary)
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(results) { item in
+                                NavigationLink(value: Route.title(item)) {
+                                    PosterCard(item: item, images: model.images, width: 104)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .onDelete(perform: removeRecent)
                         }
+                        .padding(16)
                     }
-                    .scrollContentBackground(.hidden)
                 }
             }
             .background(Palette.ground)
             .navigationTitle("Поиск")
             .searchable(text: $query, prompt: "Фильм или сериал")
-            .onSubmit(of: .search) { open(query) }
+            .task(id: query) { await search() }
             .onOpenURL { url in
+                // Магнит из браузера или мессенджера — прямо к подготовке.
                 if let candidate = TorrentCandidate.fromMagnet(url) {
-                    path = [.preparation(candidate)]
+                    path = [.preparation(candidate, nil)]
                 }
             }
             .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .sources(let query):
-                    SourcePickerScreen(query: query)
-                case .preparation(let candidate):
-                    PreparationScreen(candidate: candidate)
-                }
+                RouteView(route: route)
             }
         }
     }
 
-    private func open(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        remember(trimmed)
-        path.append(.sources(query: trimmed))
-    }
+    /// Ищет с небольшой задержкой, чтобы не дёргать каталог на каждую букву.
+    private func search() async {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard text.count >= 2 else { results = []; error = nil; return }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
 
-    private func remember(_ item: String) {
-        var items = recent.filter { $0.caseInsensitiveCompare(item) != .orderedSame }
-        items.insert(item, at: 0)
-        recentStorage = items.prefix(12).joined(separator: "\n")
-    }
-
-    private func removeRecent(at offsets: IndexSet) {
-        var items = recent
-        items.remove(atOffsets: offsets)
-        recentStorage = items.joined(separator: "\n")
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            results = try await model.catalog.search(text)
+            error = nil
+        } catch is CancellationError {
+            return
+        } catch let failure as TMDBClient.TMDBError {
+            if case .transport = failure, Task.isCancelled { return }
+            error = failure.message
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }

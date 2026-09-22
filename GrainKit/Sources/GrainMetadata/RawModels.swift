@@ -1,0 +1,162 @@
+import Foundation
+
+// Сырые ответы TMDB. Почти все поля необязательные: каталог охотно
+// присылает `null`, пустые строки и вовсе опускает поля у малоизвестных
+// тайтлов, а строгое декодирование уронило бы из-за одного такого
+// тайтла всю ленту.
+
+struct RawPage: Decodable {
+    let results: [RawItem]
+}
+
+struct RawItem: Decodable {
+    let id: Int
+    let mediaType: String?
+    let title: String?
+    let name: String?
+    let originalTitle: String?
+    let originalName: String?
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+    let firstAirDate: String?
+    let voteAverage: Double?
+
+    func summary(defaultKind: MediaKind?) -> MediaSummary? {
+        let kind: MediaKind
+        switch mediaType ?? defaultKind?.rawValue {
+        case "movie": kind = .movie
+        case "tv": kind = .tv
+        default: return nil     // люди и прочее в каталоге не нужны
+        }
+        let title = self.title ?? name ?? ""
+        guard !title.isEmpty else { return nil }
+        return MediaSummary(
+            id: id,
+            kind: kind,
+            title: title,
+            originalTitle: originalTitle ?? originalName ?? title,
+            overview: overview ?? "",
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            date: (releaseDate ?? firstAirDate).flatMap { $0.isEmpty ? nil : $0 },
+            voteAverage: voteAverage ?? 0
+        )
+    }
+}
+
+struct RawCredits: Decodable {
+    let cast: [CastMember]?
+}
+
+struct RawExternalIDs: Decodable {
+    let imdbId: String?
+}
+
+struct RawMovie: Decodable {
+    let id: Int
+    let title: String?
+    let originalTitle: String?
+    let overview: String?
+    let tagline: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+    let voteAverage: Double?
+    let runtime: Int?
+    let genres: [Genre]?
+    let credits: RawCredits?
+    let externalIds: RawExternalIDs?
+
+    var details: MovieDetails {
+        MovieDetails(
+            summary: MediaSummary(
+                id: id,
+                kind: .movie,
+                title: title ?? originalTitle ?? "",
+                originalTitle: originalTitle ?? title ?? "",
+                overview: overview ?? "",
+                posterPath: posterPath,
+                backdropPath: backdropPath,
+                date: releaseDate.flatMap { $0.isEmpty ? nil : $0 },
+                voteAverage: voteAverage ?? 0
+            ),
+            tagline: tagline.flatMap { $0.isEmpty ? nil : $0 },
+            runtime: runtime.flatMap { $0 > 0 ? $0 : nil },
+            genres: genres ?? [],
+            imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
+            cast: Array((credits?.cast ?? []).prefix(20))
+        )
+    }
+}
+
+struct RawShow: Decodable {
+    let id: Int
+    let name: String?
+    let originalName: String?
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let firstAirDate: String?
+    let voteAverage: Double?
+    let numberOfEpisodes: Int?
+    let genres: [Genre]?
+    let seasons: [SeasonSummary]?
+    let credits: RawCredits?
+    let externalIds: RawExternalIDs?
+
+    var details: ShowDetails {
+        ShowDetails(
+            summary: MediaSummary(
+                id: id,
+                kind: .tv,
+                title: name ?? originalName ?? "",
+                originalTitle: originalName ?? name ?? "",
+                overview: overview ?? "",
+                posterPath: posterPath,
+                backdropPath: backdropPath,
+                date: firstAirDate.flatMap { $0.isEmpty ? nil : $0 },
+                voteAverage: voteAverage ?? 0
+            ),
+            genres: genres ?? [],
+            imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
+            seasons: seasons ?? [],
+            numberOfEpisodes: numberOfEpisodes,
+            cast: Array((credits?.cast ?? []).prefix(20))
+        )
+    }
+}
+
+struct RawSeason: Decodable {
+    let seasonNumber: Int
+    let episodes: [Episode]?
+}
+
+extension MediaSummary {
+    func withOverview(_ text: String) -> MediaSummary {
+        MediaSummary(
+            id: id, kind: kind, title: title, originalTitle: originalTitle,
+            overview: text, posterPath: posterPath, backdropPath: backdropPath,
+            date: date, voteAverage: voteAverage
+        )
+    }
+}
+
+extension MovieDetails {
+    func withOverview(_ text: String) -> MovieDetails {
+        MovieDetails(
+            summary: summary.withOverview(text), tagline: tagline, runtime: runtime,
+            genres: genres, imdbID: imdbID, cast: cast
+        )
+    }
+}
+
+extension ShowDetails {
+    func withOverview(_ text: String) -> ShowDetails {
+        ShowDetails(
+            summary: summary.withOverview(text), genres: genres, imdbID: imdbID,
+            seasons: seasons, numberOfEpisodes: numberOfEpisodes, cast: cast
+        )
+    }
+}

@@ -13,3 +13,6 @@ Grain.xcodeproj/
 
 # Настройки редактора
 .vscode/
+
+# Личные ключи
+App/Config/Secrets.xcconfig

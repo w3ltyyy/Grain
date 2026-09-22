@@ -73,6 +73,29 @@ final class JacRedTests: XCTestCase {
         }
     }
 
+    /// Пак из нескольких сезонов делит размер на все их серии. Иначе
+    /// битрейт и разрешение завышаются во столько раз, сколько сезонов.
+    func testMultiSeasonPackDividesSizeAcrossAllSeasons() throws {
+        let raw = try load("jacred-breakingbad")
+        let query = IndexerQuery(
+            imdbID: "tt0903747", title: "Во все тяжкие",
+            mediaType: .series, runtimeMinutes: 47, episodesInSeason: 13
+        )
+        let packs = raw.filter { ($0.seasons ?? []).count >= 5 }
+        XCTAssertFalse(packs.isEmpty, "в фикстуре нет паков на все сезоны")
+
+        for pack in packs.prefix(10) {
+            guard let candidate = indexer.convert(pack, query: query),
+                  candidate.parsed.resolutionConfidence == .inferred,
+                  let resolution = candidate.parsed.resolution else { continue }
+            // 62 серии по 47 минут: даже крупный пак не тянет на 4K.
+            let perEpisodeGB = Double(pack.size) / 1e9 / Double(13 * candidate.parsed.seasons.count)
+            if perEpisodeGB < 4 {
+                XCTAssertLessThan(resolution, .uhd2160, pack.title)
+            }
+        }
+    }
+
     func testSeriesFixtureParsesSeasons() throws {
         let raw = try load("jacred-breakingbad")
         let query = IndexerQuery(

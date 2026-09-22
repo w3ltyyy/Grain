@@ -40,6 +40,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Grain обменивается данными с пирами в локальной сети, чтобы быстрее загружать видео.</string>
+	<key>TMDBReadToken</key>
+	<string>$(TMDB_READ_TOKEN)</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>
