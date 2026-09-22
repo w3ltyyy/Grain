@@ -1,0 +1,15 @@
+# Сборка
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Проект генерируется из project.yml командой `xcodegen generate`
+Grain.xcodeproj/
+
+# Системное
+.DS_Store
+
+# Настройки редактора
+.vscode/

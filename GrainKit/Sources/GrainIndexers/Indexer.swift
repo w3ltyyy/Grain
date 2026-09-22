@@ -1,0 +1,84 @@
+import Foundation
+import GrainCore
+
+public enum MediaType: String, Sendable, Codable, Hashable {
+    case movie, series
+}
+
+/// Запрос к индексатору.
+///
+/// Внешние идентификаторы важнее названия: JacRed резолвит `tt…`, `kp…`
+/// и `tmdb…` во внутренний точный поиск, и это снимает всю возню с
+/// транслитерациями, альтернативными названиями и годами.
+public struct IndexerQuery: Sendable, Hashable {
+    public var imdbID: String?
+    public var tmdbID: Int?
+    public var kinopoiskID: Int?
+    public var title: String
+    public var originalTitle: String?
+    public var year: Int?
+    public var season: Int?
+    public var mediaType: MediaType
+
+    /// Хронометраж из TMDB. Без него разрешение не восстановить у 41%
+    /// раздач — в заголовке его просто нет.
+    public var runtimeMinutes: Int?
+    /// Сколько серий в сезоне, чтобы поделить размер пака.
+    public var episodesInSeason: Int?
+
+    public init(
+        imdbID: String? = nil,
+        tmdbID: Int? = nil,
+        kinopoiskID: Int? = nil,
+        title: String,
+        originalTitle: String? = nil,
+        year: Int? = nil,
+        season: Int? = nil,
+        mediaType: MediaType = .movie,
+        runtimeMinutes: Int? = nil,
+        episodesInSeason: Int? = nil
+    ) {
+        self.imdbID = imdbID
+        self.tmdbID = tmdbID
+        self.kinopoiskID = kinopoiskID
+        self.title = title
+        self.originalTitle = originalTitle
+        self.year = year
+        self.season = season
+        self.mediaType = mediaType
+        self.runtimeMinutes = runtimeMinutes
+        self.episodesInSeason = episodesInSeason
+    }
+}
+
+public enum IndexerError: Error, Sendable, Equatable {
+    case unreachable(String)
+    case unauthorized
+    case badResponse(status: Int)
+    case decoding(String)
+
+    /// Текст для пользователя. «Индексатор недоступен» и «ничего не
+    /// найдено» — разные ситуации, и показывать их одинаково нельзя.
+    public var message: String {
+        switch self {
+        case .unreachable: "Не удалось связаться с индексатором"
+        case .unauthorized: "Индексатор не принял ключ доступа"
+        case .badResponse(let status): "Индексатор ответил ошибкой \(status)"
+        case .decoding: "Индексатор вернул ответ в неизвестном формате"
+        }
+    }
+}
+
+public struct IndexerHealth: Sendable, Hashable {
+    public let isReachable: Bool
+    public let requiresAPIKey: Bool
+    public let version: String?
+    public let databaseUpdatedAt: String?
+}
+
+public protocol Indexer: Sendable {
+    var id: String { get }
+    var displayName: String { get }
+    func search(_ query: IndexerQuery) async throws -> [TorrentCandidate]
+    func health() async -> IndexerHealth
+}

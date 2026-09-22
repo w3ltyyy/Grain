@@ -1,0 +1,137 @@
+import Foundation
+
+/// Настройки встроенного движка.
+///
+/// Имена ключей и умолчания сверены с живой конфигурацией, которую движок
+/// печатает при старте. Умолчания рассчитаны на десктоп и на телефоне
+/// ведут себя плохо: кэш держится в памяти (`UseDisk` выключен), отдача
+/// включена, а Bonjour и LPD шумят в локальной сети — на iOS это ещё и
+/// повод для системного запроса доступа к ней.
+public struct EngineSettings: Sendable, Hashable, Codable {
+
+    /// Верхняя граница кэша в памяти, байты.
+    public var cacheSize: Int
+    /// Держать ли куски на диске. Без этого весь фильм окажется в RAM.
+    public var useDisk: Bool
+    /// Куда складывать куски.
+    public var torrentsSavePath: String
+    /// Чистить кэш при выгрузке торрента.
+    public var removeCacheOnDrop: Bool
+    /// Насколько агрессивно читать вперёд, проценты.
+    public var readerReadAHead: Int
+    /// Размер преднабора перед стартом воспроизведения.
+    /// Целое число, а не флаг: в живой конфигурации движка это 50.
+    public var preloadCache: Int
+
+    /// Отдача. Выключена: на телефоне это расход батареи и трафика,
+    /// и разница между потреблением и распространением.
+    public var disableUpload: Bool
+    /// Потолок числа соединений. Каждое будит радиомодуль.
+    public var connectionsLimit: Int
+    /// UPnP на сотовой сети бесполезен и только добавляет задержки.
+    public var disableUPNP: Bool
+    /// DHT и PEX нужны, чтобы вообще найти пиров.
+    public var disableDHT: Bool
+    public var disablePEX: Bool
+    /// Через сколько секунд выгружать неиспользуемый торрент.
+    public var torrentDisconnectTimeout: Int
+    /// Ограничение скорости загрузки, байт/с. 0 — без ограничения.
+    public var downloadRateLimit: Int
+
+    /// Объявление себя в локальной сети. На iOS выключено: приложению
+    /// это не нужно, а включённое — лишний повод для системного запроса
+    /// доступа к локальной сети и лишний трафик в эфире.
+    public var enableBonjour: Bool
+    /// Local Peer Discovery — многоадресная рассылка в локальной сети.
+    public var enableLPD: Bool
+    public var enableDLNA: Bool
+
+    public init(
+        cacheSize: Int,
+        useDisk: Bool,
+        torrentsSavePath: String,
+        removeCacheOnDrop: Bool = true,
+        readerReadAHead: Int = 95,
+        preloadCache: Int = 50,
+        disableUpload: Bool = true,
+        connectionsLimit: Int,
+        disableUPNP: Bool = true,
+        disableDHT: Bool = false,
+        disablePEX: Bool = false,
+        torrentDisconnectTimeout: Int = 30,
+        downloadRateLimit: Int = 0,
+        enableBonjour: Bool = false,
+        enableLPD: Bool = false,
+        enableDLNA: Bool = false
+    ) {
+        self.cacheSize = cacheSize
+        self.useDisk = useDisk
+        self.torrentsSavePath = torrentsSavePath
+        self.removeCacheOnDrop = removeCacheOnDrop
+        self.readerReadAHead = readerReadAHead
+        self.preloadCache = preloadCache
+        self.disableUpload = disableUpload
+        self.connectionsLimit = connectionsLimit
+        self.disableUPNP = disableUPNP
+        self.disableDHT = disableDHT
+        self.disablePEX = disablePEX
+        self.torrentDisconnectTimeout = torrentDisconnectTimeout
+        self.downloadRateLimit = downloadRateLimit
+        self.enableBonjour = enableBonjour
+        self.enableLPD = enableLPD
+        self.enableDLNA = enableDLNA
+    }
+
+    /// Класс устройства. Отличается не вкусом, а физикой: предел памяти,
+    /// ёмкость батареи и стоимость трафика.
+    public enum DeviceClass: Sendable {
+        case phone, tablet, desktop
+    }
+
+    public static func mobileDefaults(
+        for device: DeviceClass,
+        cachePath: String,
+        cellular: Bool = false
+    ) -> EngineSettings {
+        let cache: Int
+        let connections: Int
+        switch device {
+        case .phone: (cache, connections) = (128 << 20, 40)
+        case .tablet: (cache, connections) = (192 << 20, 80)
+        case .desktop: (cache, connections) = (512 << 20, 200)
+        }
+
+        return EngineSettings(
+            cacheSize: cache,
+            useDisk: true,
+            torrentsSavePath: cachePath,
+            connectionsLimit: cellular ? min(connections, 25) : connections,
+            // В сотовой сети упираемся в потолок сознательно: пользователь
+            // платит за трафик, а забег на полной скорости этого не стоит.
+            downloadRateLimit: cellular ? 8 << 20 : 0
+        )
+    }
+
+    /// Тело для `POST /settings`. Ключи — те, что понимает Go-часть,
+    /// поэтому написаны как есть, а не выведены из имён свойств.
+    public var wireRepresentation: [String: Any] {
+        [
+            "CacheSize": cacheSize,
+            "UseDisk": useDisk,
+            "TorrentsSavePath": torrentsSavePath,
+            "RemoveCacheOnDrop": removeCacheOnDrop,
+            "ReaderReadAHead": readerReadAHead,
+            "PreloadCache": preloadCache,
+            "DisableUpload": disableUpload,
+            "ConnectionsLimit": connectionsLimit,
+            "DisableUPNP": disableUPNP,
+            "DisableDHT": disableDHT,
+            "DisablePEX": disablePEX,
+            "TorrentDisconnectTimeout": torrentDisconnectTimeout,
+            "DownloadRateLimit": downloadRateLimit,
+            "EnableBonjour": enableBonjour,
+            "EnableLPD": enableLPD,
+            "EnableDLNA": enableDLNA,
+        ]
+    }
+}

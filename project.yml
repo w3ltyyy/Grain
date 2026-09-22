@@ -1,0 +1,64 @@
+name: Grain
+options:
+  bundleIdPrefix: app.grain
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: ru
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  GrainKit:
+    path: GrainKit
+targets:
+  Grain:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Grain
+        CFBundleDevelopmentRegion: ru
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        # Воспроизведение не должно обрываться при сворачивании.
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Движок слушает только 127.0.0.1 — достаточно разрешить петлю,
+        # произвольные HTTP-адреса открывать не нужно.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Магнит-ссылки из браузера и мессенджеров открываются в Grain.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.grain.magnet
+            CFBundleURLSchemes: [magnet]
+            CFBundleTypeRole: Viewer
+        NSLocalNetworkUsageDescription: Grain обменивается данными с пирами в локальной сети, чтобы быстрее загружать видео.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.grain.Grain
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - package: GrainKit
+        product: GrainCore
+      - package: GrainKit
+        product: GrainRelease
+      - package: GrainKit
+        product: GrainIndexers
+      - package: GrainKit
+        product: GrainTorrent
