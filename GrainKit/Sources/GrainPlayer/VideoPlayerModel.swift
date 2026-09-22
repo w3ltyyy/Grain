@@ -3,6 +3,7 @@ import Foundation
 import UIKit
 import SwiftUI
 import MobileVLCKit
+import AVFoundation
 
 /// Плеер на VLCKit.
 ///
@@ -56,6 +57,7 @@ public final class VideoPlayerModel: NSObject {
         subtitles: [LabeledTrack] = [],
         voice: String? = nil
     ) {
+        activateAudioSession()
         preferredVoice = voice
         appliedPreferences = false
         externalAudioLabels = externalAudio.map(\.label)
@@ -103,6 +105,20 @@ public final class VideoPlayerModel: NSObject {
 
     public func stop() {
         player.stop()
+        // Другие приложения — музыка, подкасты — получают звук обратно.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Сессия воспроизведения фильма.
+    ///
+    /// Без неё iOS применяет категорию по умолчанию, которая подчиняется
+    /// переключателю беззвучного режима: фильм на телефоне в беззвучном
+    /// режиме шёл бы без звука. И фоновый звук, объявленный в Info.plist,
+    /// без активной сессии воспроизведения не работает.
+    private func activateAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+        try? session.setActive(true)
     }
 
     // MARK: - Состояние

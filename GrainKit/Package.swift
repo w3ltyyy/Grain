@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "GrainTorrent", targets: ["GrainTorrent"]),
         .library(name: "GrainMetadata", targets: ["GrainMetadata"]),
         .library(name: "GrainPlayer", targets: ["GrainPlayer"]),
+        .library(name: "GrainLibrary", targets: ["GrainLibrary"]),
     ],
     targets: [
         .target(name: "GrainCore"),
@@ -26,6 +27,8 @@ let package = Package(
             dependencies: [.target(name: "MobileVLCKit", condition: .when(platforms: [.iOS]))]
         ),
         .testTarget(name: "GrainPlayerTests", dependencies: ["GrainPlayer"]),
+        .target(name: "GrainLibrary", dependencies: ["GrainCore", "GrainMetadata"]),
+        .testTarget(name: "GrainLibraryTests", dependencies: ["GrainLibrary"]),
         .testTarget(
             name: "GrainMetadataTests",
             dependencies: ["GrainMetadata"],

@@ -13,6 +13,8 @@ struct PlayerScreen: View {
     @State private var controlsVisible = true
     @State private var scrubbing: Double?
     @State private var hideTask: Task<Void, Never>?
+    @State private var resumed = false
+    @State private var resumeBanner: TimeInterval?
 
     var body: some View {
         ZStack {
@@ -42,6 +44,11 @@ struct PlayerScreen: View {
                 controls
                     .transition(.opacity)
             }
+
+            if let resumeBanner {
+                resumeNotice(resumeBanner)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .contentShape(.rect)
         .onTapGesture { toggleControls() }
@@ -57,8 +64,23 @@ struct PlayerScreen: View {
             )
             scheduleHide()
         }
-        .onDisappear { model.stop() }
-        .onChange(of: model.status) { scheduleHide() }
+        .onDisappear {
+            saveProgress()
+            model.stop()
+        }
+        .onChange(of: model.status) {
+            scheduleHide()
+            resumeIfNeeded()
+        }
+        .onChange(of: model.duration) { resumeIfNeeded() }
+        // Позиция сохраняется раз в десять секунд: если приложение
+        // выгрузят посреди фильма, потеряется не больше.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                saveProgress()
+            }
+        }
     }
 
     // MARK: - Управление
@@ -197,6 +219,53 @@ struct PlayerScreen: View {
         }
     }
 
+    // MARK: - Продолжение
+
+    /// Прыгает на сохранённую позицию, как только известна длительность —
+    /// раньше перемотка по доле файла невозможна.
+    private func resumeIfNeeded() {
+        guard !resumed, let position = request.resumeAt,
+              model.status == .playing, model.duration > 0 else { return }
+        resumed = true
+        model.seek(to: position)
+        withAnimation(.snappy) { resumeBanner = position }
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.snappy) { resumeBanner = nil }
+        }
+    }
+
+    private func resumeNotice(_ position: TimeInterval) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 12) {
+                Text("Продолжаем с \(Self.format(position))")
+                    .font(.subheadline.weight(.semibold))
+                Button("С начала") {
+                    model.seek(to: 0)
+                    withAnimation(.snappy) { resumeBanner = nil }
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Palette.lamp)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial, in: .capsule)
+            .padding(.bottom, controlsVisible ? 110 : 40)
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// Пока перемотка к сохранённому месту не случилась, плеер стоит в
+    /// начале файла. Сохранение в этот момент затёрло бы настоящую позицию
+    /// первыми секундами — фильм, закрытый во время буферизации, пропадал
+    /// из «Продолжить просмотр».
+    private func saveProgress() {
+        guard model.duration > 0, model.time > 0 else { return }
+        guard request.resumeAt == nil || resumed else { return }
+        request.onProgress?(model.time, model.duration)
+    }
+
     // MARK: - Видимость
 
     private func toggleControls() {
@@ -231,6 +300,10 @@ struct PlaybackRequest: Identifiable {
     /// Перевод, выбранный в листе «Как смотреть», — по нему включится
     /// совпадающая дорожка.
     var voice: String?
+    /// С какого места продолжить.
+    var resumeAt: TimeInterval?
+    /// Сохранение позиции для «Продолжить просмотр».
+    var onProgress: (@MainActor (TimeInterval, TimeInterval) -> Void)?
 
     var id: URL { url }
 }

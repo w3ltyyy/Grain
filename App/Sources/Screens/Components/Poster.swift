@@ -84,3 +84,19 @@ struct PosterCard: View {
         .frame(width: width, alignment: .leading)
     }
 }
+
+/// Тонкая полоска просмотренного.
+struct ProgressBar: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.25))
+                Capsule().fill(Palette.lamp)
+                    .frame(width: proxy.size.width * max(0, min(1, fraction)))
+            }
+        }
+        .frame(height: 3)
+    }
+}

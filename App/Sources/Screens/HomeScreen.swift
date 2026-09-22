@@ -1,5 +1,6 @@
 import SwiftUI
 import GrainMetadata
+import GrainLibrary
 
 /// Главная: ленты каталога.
 struct HomeScreen: View {
@@ -31,6 +32,7 @@ struct HomeScreen: View {
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 28) {
+                            continueShelf
                             ForEach(rows) { row in
                                 shelf(row)
                             }
@@ -47,6 +49,59 @@ struct HomeScreen: View {
             }
         }
         .task { if rows.isEmpty { await load() } }
+    }
+
+    /// «Продолжить просмотр» — первой строкой, над всеми лентами.
+    @ViewBuilder
+    private var continueShelf: some View {
+        let items = model.history.continueWatching()
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Продолжить просмотр")
+                    .font(.title3.weight(.bold))
+                    .padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(items) { item in
+                            NavigationLink(value: route(for: item)) {
+                                ContinueCard(item: item, images: model.images)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Убрать из списка", systemImage: "eye.slash") {
+                                    model.forget(titleKey: item.progress.titleKey)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
+    }
+
+    /// Недосмотренное продолжается на той же раздаче. Следующая серия
+    /// открывается через карточку: её ещё надо найти, возможно в другой
+    /// раздаче, но с тем же переводом.
+    private func route(for item: ContinueItem) -> Route {
+        switch item {
+        case .resume(let progress):
+            return .preparation(WatchSession(
+                item: progress.item,
+                candidate: progress.candidate,
+                target: progress.season.flatMap { s in progress.episode.map { EpisodeTarget(season: s, episode: $0) } },
+                voice: progress.voice
+            ))
+        case .next(let progress, let season, let episode):
+            let target = EpisodeTarget(season: season, episode: episode)
+            if let catalog = progress.item {
+                return .title(catalog, autoplay: target)
+            }
+            // Магнит без карточки: следующая серия ищется в той же раздаче.
+            return .preparation(WatchSession(
+                item: nil, candidate: progress.candidate, target: target, voice: progress.voice
+            ))
+        }
     }
 
     private func shelf(_ row: Row) -> some View {
@@ -97,10 +152,10 @@ struct RouteView: View {
 
     var body: some View {
         switch route {
-        case .title(let item):
-            TitleScreen(item: item)
-        case .preparation(let candidate, let target, let voice):
-            PreparationScreen(candidate: candidate, target: target, voice: voice)
+        case .title(let item, let autoplay):
+            TitleScreen(item: item, autoplay: autoplay)
+        case .preparation(let session):
+            PreparationScreen(session: session)
         }
     }
 }

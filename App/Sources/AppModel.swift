@@ -3,6 +3,7 @@ import GrainCore
 import GrainIndexers
 import GrainTorrent
 import GrainMetadata
+import GrainLibrary
 
 /// Общее состояние приложения: индексатор, движок, предпочтения.
 @MainActor
@@ -32,6 +33,41 @@ final class AppModel {
 
     var memory = ChoiceMemory.load() {
         didSet { memory.save() }
+    }
+
+    /// История просмотра — основа «Продолжить». Лежит файлом в
+    /// Application Support, а не в UserDefaults: записей сотни, и каждая
+    /// несёт раздачу целиком.
+    private(set) var history: WatchHistory = AppModel.loadHistory()
+
+    func record(_ progress: WatchProgress) {
+        history.record(progress)
+        saveHistory()
+    }
+
+    func forget(titleKey: String) {
+        history.remove(titleKey: titleKey)
+        saveHistory()
+    }
+
+    private static var historyURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("History.json")
+    }
+
+    private static func loadHistory() -> WatchHistory {
+        guard let data = try? Data(contentsOf: historyURL),
+              let history = try? JSONDecoder().decode(WatchHistory.self, from: data)
+        else { return WatchHistory() }
+        return history
+    }
+
+    private func saveHistory() {
+        guard let data = try? JSONEncoder().encode(history) else { return }
+        try? FileManager.default.createDirectory(
+            at: Self.historyURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try? data.write(to: Self.historyURL, options: .atomic)
     }
 
     var indexer: JacRedIndexer {

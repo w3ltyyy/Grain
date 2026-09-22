@@ -3,6 +3,7 @@ import GrainCore
 import GrainRelease
 import GrainTorrent
 import GrainPlayer
+import GrainLibrary
 
 /// Подготовка к просмотру.
 ///
@@ -11,11 +12,11 @@ import GrainPlayer
 /// Без этого экрана зритель видит чёрный экран и считает, что приложение
 /// зависло.
 struct PreparationScreen: View {
-    let candidate: TorrentCandidate
-    /// Какую серию открыть. Для фильма не задаётся.
-    var target: EpisodeTarget? = nil
-    /// Перевод из листа «Как смотреть» — плеер включит эту дорожку.
-    var voice: String? = nil
+    let session: WatchSession
+
+    private var candidate: TorrentCandidate { session.candidate }
+    private var target: EpisodeTarget? { session.target }
+    private var voice: String? { session.voice }
 
     @Environment(AppModel.self) private var model
     @State private var stage = Stage.connecting
@@ -67,11 +68,18 @@ struct PreparationScreen: View {
                         file = entry.video
                     }
                 }
-
-                playButton
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+        // Кнопка закреплена внизу: в конце прокрутки её не видно ни в
+        // горизонтальном положении, ни под длинным списком серий пака.
+        .safeAreaInset(edge: .bottom) {
+            playButton
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+                .background(.ultraThinMaterial)
         }
         .background(Palette.ground)
         .navigationTitle(navigationTitle)
@@ -134,12 +142,38 @@ struct PreparationScreen: View {
             )
         }
 
+        // Серия берётся из раскладки файлов: у магнита, открытого из
+        // браузера, цели нет, но номер серии в паке всё равно известен.
+        let season = target?.season ?? entry?.season
+        let episode = target?.episode ?? entry?.episode
+        let saved = model.history.progress(titleKey: session.titleKey, season: season, episode: episode)
+        // Продолжаем только на той же раздаче: у другого рипа может быть
+        // другой монтаж, и позиция промахнётся.
+        let resume = saved?.candidate.infoHash == candidate.infoHash ? saved?.resumePosition : nil
+
+        let title = session.item?.title ?? candidate.title
+        let session = self.session
+        let model = self.model
         return PlaybackRequest(
             url: stream(file),
-            title: entry?.label ?? candidate.title,
+            title: entry.map { "\(title) · \($0.label)" } ?? title,
             externalAudio: audio,
             subtitles: subtitles,
-            voice: voice
+            voice: voice,
+            resumeAt: resume,
+            onProgress: { position, duration in
+                model.record(WatchProgress(
+                    titleKey: session.titleKey,
+                    item: session.item,
+                    title: title,
+                    season: season,
+                    episode: episode,
+                    position: position,
+                    duration: duration,
+                    candidate: session.candidate,
+                    voice: session.voice
+                ))
+            }
         )
     }
 

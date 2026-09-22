@@ -6,7 +6,10 @@ import Foundation
 /// заголовка. Разделение важно: поля индексатора местами недостоверны
 /// (`quality` равно 480 у 42% раздач и означает «не распознано»), поэтому
 /// интерфейс и ранжирование смотрят в `parsed`, а не в исходные значения.
-public struct TorrentCandidate: Sendable, Hashable, Identifiable {
+/// Кодируется, чтобы «Продолжить просмотр» открывал ту же самую раздачу,
+/// а не искал заново: другой рип того же фильма может отличаться монтажом,
+/// и сохранённая позиция на нём промахнётся.
+public struct TorrentCandidate: Sendable, Hashable, Identifiable, Codable {
     public let infoHash: InfoHash
     public var id: String { infoHash.value }
 

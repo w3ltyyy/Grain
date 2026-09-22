@@ -73,6 +73,8 @@ targets:
         product: GrainMetadata
       - package: GrainKit
         product: GrainPlayer
+      - package: GrainKit
+        product: GrainLibrary
 
 schemes:
   Grain:

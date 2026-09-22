@@ -31,7 +31,7 @@ struct GrainApp: App {
             }
             .sheet(item: $openedMagnet) { candidate in
                 NavigationStack {
-                    PreparationScreen(candidate: candidate)
+                    PreparationScreen(session: WatchSession(candidate: candidate))
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Закрыть") { openedMagnet = nil }
