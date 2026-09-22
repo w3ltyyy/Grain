@@ -60,7 +60,7 @@ public struct TorrServerClient: Sendable {
         poster: String = "",
         persist: Bool = false
     ) async throws -> EngineTorrent {
-        try await decode(await send("/torrents", body: [
+        try decode(await send("/torrents", body: [
             "action": "add",
             "link": link,
             "title": title,
@@ -70,13 +70,13 @@ public struct TorrServerClient: Sendable {
     }
 
     public func torrent(hash: String) async throws -> EngineTorrent {
-        try await decode(await send("/torrents", body: [
+        try decode(await send("/torrents", body: [
             "action": "get", "hash": hash.lowercased(),
         ]))
     }
 
     public func list() async throws -> [EngineTorrent] {
-        try await decode(await send("/torrents", body: ["action": "list"]))
+        try decode(await send("/torrents", body: ["action": "list"]))
     }
 
     /// Убирает раздачу из базы движка.
@@ -114,7 +114,7 @@ public struct TorrServerClient: Sendable {
     // MARK: - Кэш
 
     public func cache(hash: String) async throws -> CacheState {
-        try await decode(await send("/cache", body: [
+        try decode(await send("/cache", body: [
             "action": "get", "hash": hash.lowercased(),
         ]))
     }
