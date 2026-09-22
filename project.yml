@@ -69,3 +69,17 @@ targets:
         product: GrainTorrent
       - package: GrainKit
         product: GrainMetadata
+
+schemes:
+  Grain:
+    build:
+      targets:
+        Grain: all
+    run:
+      config: Debug
+      # Только для симулятора в отладочной сборке: локальный HTTP-прокси
+      # VPN-клиента на Mac. Без VPN переменную можно убрать или выключить.
+      environmentVariables:
+        GRAIN_DEV_PROXY: 127.0.0.1:10809
+    archive:
+      config: Release

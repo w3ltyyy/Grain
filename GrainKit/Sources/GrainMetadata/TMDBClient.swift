@@ -63,8 +63,26 @@ public struct TMDBClient: Sendable {
     }
 
     /// Поиск фильмов и сериалов. Люди из выдачи убираются.
+    ///
+    /// Год в конце запроса («Интерстеллар 2014») мультипоиск TMDB не
+    /// понимает и возвращает пустоту. Поэтому год отрезается, а тайтлы
+    /// этого года поднимаются наверх.
     public func search(_ query: String) async throws -> [MediaSummary] {
-        try await list("search/multi", query: [URLQueryItem(name: "query", value: query)])
+        let (text, year) = Self.splitYear(query)
+        let results = try await list("search/multi", query: [URLQueryItem(name: "query", value: text)])
+        guard let year else { return results }
+        return results.filter { $0.year == year } + results.filter { $0.year != year }
+    }
+
+    /// «Интерстеллар 2014» -> («Интерстеллар», 2014). Одинокий год без
+    /// названия не отрезается: «1917» — это фильм.
+    static func splitYear(_ query: String) -> (text: String, year: Int?) {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let parts = trimmed.split(separator: " ")
+        guard parts.count >= 2, let last = parts.last,
+              last.count == 4, let year = Int(last), (1900...2100).contains(year)
+        else { return (trimmed, nil) }
+        return (parts.dropLast().joined(separator: " "), year)
     }
 
     // MARK: - Карточки

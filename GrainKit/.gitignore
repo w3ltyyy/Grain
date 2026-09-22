@@ -1,8 +1,8 @@
 .build/
 .swiftpm/
-*.xcuserdatastate
 DerivedData/
+*.xcuserdatastate
 
-# Фреймворк движка не хранится в репозитории: 200 МБ распакованного
-# бинарника. Качается скриптом из релизов TorrServer.
-Frameworks/TorrServerKit.xcframework/
+# Бинарные фреймворки не хранятся в репозитории: сотни мегабайт.
+# Движок качается скриптом Frameworks/fetch.sh из релизов TorrServer.
+Frameworks/*.xcframework/

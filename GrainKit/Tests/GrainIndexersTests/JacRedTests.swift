@@ -23,6 +23,15 @@ final class JacRedTests: XCTestCase {
         XCTAssertTrue(raw.allSatisfy { $0.size > 0 })
     }
 
+    /// Пустую выдачу JacRed отдаёт пустым объектом, а не массивом.
+    /// Это должно значить «ничего не нашлось», а не «сломанный ответ».
+    func testEmptyObjectMeansNoResults() throws {
+        XCTAssertEqual(try JacRedIndexer.decodeResults(Data("{}".utf8)).count, 0)
+        XCTAssertEqual(try JacRedIndexer.decodeResults(Data("[]".utf8)).count, 0)
+        XCTAssertThrowsError(try JacRedIndexer.decodeResults(Data(#"{"error":"bad key"}"#.utf8)))
+        XCTAssertThrowsError(try JacRedIndexer.decodeResults(Data("<html>".utf8)))
+    }
+
     /// Индексатор отдаёт две разные формы даты в соседних полях одного
     /// объекта, и обе должны разбираться.
     func testParsesBothDateFormats() {

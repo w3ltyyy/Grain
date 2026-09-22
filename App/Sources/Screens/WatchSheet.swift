@@ -53,13 +53,23 @@ struct WatchSheet: View {
                     .padding(.top, 24)
 
                 voices
-                quality
                 details
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 110)
+            .padding(.bottom, 24)
         }
-        .safeAreaInset(edge: .bottom) { startButton }
+        // Качество и кнопка закреплены внизу: в половинной высоте листа
+        // должны быть видны сразу и перевод, и качество, и «Смотреть».
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 14) {
+                quality
+                startButton
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            .background(.ultraThinMaterial)
+        }
         .background(Palette.ground)
         .onChange(of: voiceKey) {
             // Сохраняем ступень, если она есть и в новой озвучке.
@@ -113,8 +123,7 @@ struct WatchSheet: View {
     @ViewBuilder
     private var quality: some View {
         if let voice {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(text: "Качество")
+            VStack(alignment: .leading, spacing: 8) {
                 Picker("Качество", selection: $tier) {
                     ForEach(voice.tiers) { item in
                         Text(item.tier.label).tag(item.tier)
@@ -176,9 +185,6 @@ struct WatchSheet: View {
                 .foregroundStyle(Palette.onLamp)
         }
         .disabled(selectedTier == nil)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 10)
-        .background(.ultraThinMaterial)
     }
 
     private func summary(_ candidate: TorrentCandidate) -> String {

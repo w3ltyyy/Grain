@@ -2,20 +2,55 @@ import SwiftUI
 import GrainMetadata
 
 /// Картинка каталога с заглушкой на время загрузки и при отсутствии.
+///
+/// Своя загрузка вместо `AsyncImage`: тот ходит мимо сессии приложения
+/// и не пользуется её дисковым кэшем.
 struct CatalogImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
 
+    @State private var image: UIImage?
+
     var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-            switch phase {
-            case .success(let image):
-                image.resizable().aspectRatio(contentMode: contentMode)
-            default:
-                Rectangle().fill(Palette.raised)
+        // Картинка лежит в overlay, а не в стеке: заполняющее изображение
+        // сообщает родителю свой натуральный размер, и широкий кадр
+        // растягивал бы весь экран. `.clipped()` режет только отрисовку,
+        // а overlay на раскладку не влияет вовсе.
+        Rectangle()
+            .fill(Palette.raised)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .transition(.opacity)
+                }
             }
-        }
+            .clipped()
+            .task(id: url) { await load() }
     }
+
+    private func load() async {
+        guard let url else { image = nil; return }
+        if let cached = ImageMemory.shared.object(forKey: url as NSURL) {
+            image = cached
+            return
+        }
+        guard let (data, _) = try? await AppNetwork.session.data(from: url),
+              let decoded = UIImage(data: data) else { return }
+        ImageMemory.shared.setObject(decoded, forKey: url as NSURL)
+        withAnimation(.easeOut(duration: 0.2)) { image = decoded }
+    }
+}
+
+/// Уже декодированные картинки: при прокрутке ленты туда-обратно
+/// декодировать заново незачем.
+private enum ImageMemory {
+    nonisolated(unsafe) static let shared: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 80 << 20
+        return cache
+    }()
 }
 
 /// Постер в ленте: картинка, название, год.

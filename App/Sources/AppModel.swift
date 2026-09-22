@@ -37,7 +37,11 @@ final class AppModel {
     var indexer: JacRedIndexer {
         let url = URL(string: indexerAddress.trimmingCharacters(in: .whitespaces))
             ?? URL(string: Self.defaultIndexerAddress)!
-        return JacRedIndexer(baseURL: url, apiKey: indexerKey.isEmpty ? nil : indexerKey)
+        return JacRedIndexer(
+            baseURL: url,
+            apiKey: indexerKey.isEmpty ? nil : indexerKey,
+            session: AppNetwork.session
+        )
     }
 
     private let engine: TorrentEngine
@@ -58,7 +62,7 @@ final class AppModel {
         engine = TorrentEngine(dataDirectory: engineDirectory)
 
         let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String ?? ""
-        catalog = TMDBClient(token: token)
+        catalog = TMDBClient(token: token, session: AppNetwork.session)
 
         let defaults = UserDefaults.standard
         indexerAddress = defaults.string(forKey: Keys.indexerAddress) ?? Self.defaultIndexerAddress

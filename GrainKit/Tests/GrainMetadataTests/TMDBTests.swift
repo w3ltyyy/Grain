@@ -104,6 +104,16 @@ final class TMDBTests: XCTestCase {
         XCTAssertEqual(item.overview, "")
     }
 
+    func testYearIsSplitFromQuery() {
+        XCTAssertEqual(TMDBClient.splitYear("Интерстеллар 2014").text, "Интерстеллар")
+        XCTAssertEqual(TMDBClient.splitYear("Интерстеллар 2014").year, 2014)
+        XCTAssertNil(TMDBClient.splitYear("Интерстеллар").year)
+        // Фильм «1917» — это название, а не год.
+        XCTAssertEqual(TMDBClient.splitYear("1917").text, "1917")
+        XCTAssertNil(TMDBClient.splitYear("1917").year)
+        XCTAssertEqual(TMDBClient.splitYear("Бегущий по лезвию 2049").year, 2049)
+    }
+
     // MARK: - Картинки
 
     func testImageURLs() {

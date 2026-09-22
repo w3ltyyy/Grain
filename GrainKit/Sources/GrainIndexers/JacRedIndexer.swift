@@ -89,6 +89,25 @@ public struct JacRedIndexer: Indexer, Sendable {
             }
         }
 
+        return try Self.decodeResults(data)
+    }
+
+    /// Разбирает выдачу.
+    ///
+    /// Когда раздач нет, JacRed отвечает не пустым массивом, а пустым
+    /// объектом `{}`. Строгое декодирование принимало это за сломанный
+    /// ответ, и поиск обрывался на первом же варианте запроса, не
+    /// попробовав следующий — по названию.
+    static func decodeResults(_ data: Data) throws -> [JacRedTorrent] {
+        if let results = try? JSONDecoder().decode([JacRedTorrent].self, from: data) {
+            return results
+        }
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if object.isEmpty { return [] }
+            if let message = object["error"] as? String {
+                throw IndexerError.decoding(message)
+            }
+        }
         do {
             return try JSONDecoder().decode([JacRedTorrent].self, from: data)
         } catch {
