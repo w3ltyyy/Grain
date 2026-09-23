@@ -28,6 +28,10 @@ struct TitleScreen: View {
     @State private var similar: [MediaSummary] = []
     @State private var overviewExpanded = false
     @State private var playingTrailer: Trailer?
+    /// Поиск раздач, начатый заранее — пока зритель читает карточку. Нажатие
+    /// «Смотреть» или на серию тогда не ждёт индексатор. Ключ — сезон,
+    /// у фильма — ноль.
+    @State private var searches: [Int: Task<[TorrentCandidate], Error>] = [:]
 
     @State private var watch = WatchState.idle
     @State private var sheet: SheetContent?
@@ -87,6 +91,7 @@ struct TitleScreen: View {
         .onAppear { model.warmUpEngine() }
         .task(id: selectedSeason) {
             await loadSeason()
+            prefetch(season: item.kind == .tv ? selectedSeason : nil)
             await autoplayIfNeeded()
         }
         .task { await autoplayMovieIfNeeded() }
@@ -121,16 +126,12 @@ struct TitleScreen: View {
     /// кадр растёт от нижнего края, при прокрутке вверх отстаёт.
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
+            // Затемнение — часть кадра, а не слой поверх: при параллаксе
+            // они двигаются вместе. Раньше кадр уезжал из-под затемнения,
+            // и низ картинки оказывался голым.
             CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
                 .frame(height: 440)
                 .frame(maxWidth: .infinity)
-                .clipped()
-                .visualEffect { content, proxy in
-                    let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
-                    return content
-                        .scaleEffect(y > 0 ? 1 + y / 440 : 1, anchor: .bottom)
-                        .offset(y: y < 0 ? -y * 0.4 : 0)
-                }
                 .overlay {
                     LinearGradient(
                         stops: [
@@ -141,6 +142,13 @@ struct TitleScreen: View {
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
+                }
+                .clipped()
+                .visualEffect { content, proxy in
+                    let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
+                    return content
+                        .scaleEffect(y > 0 ? 1 + y / 440 : 1, anchor: .bottom)
+                        .offset(y: y < 0 ? -y * 0.4 : 0)
                 }
 
             HStack(alignment: .bottom, spacing: 14) {
@@ -428,8 +436,7 @@ struct TitleScreen: View {
     private func startWatching(target: EpisodeTarget?, forceSheet: Bool) async {
         watch = .searching
         do {
-            let query = try await indexerQuery(season: target?.season)
-            let candidates = try await model.indexer.search(query)
+            let candidates = try await candidates(season: target?.season)
             let options = WatchOptionsBuilder().build(
                 from: candidates,
                 preferences: model.preferences,
@@ -544,6 +551,30 @@ struct TitleScreen: View {
         }
     }
 
+    // MARK: - Раздачи заранее
+
+    private func prefetch(season: Int?) {
+        let key = season ?? 0
+        guard searches[key] == nil else { return }
+        searches[key] = Task { [model] in
+            let query = try await indexerQuery(season: season)
+            return try await model.indexer.search(query)
+        }
+    }
+
+    /// Раздачи сезона или фильма. Упавший заранее поиск не залипает:
+    /// следующее нажатие пробует снова.
+    private func candidates(season: Int?) async throws -> [TorrentCandidate] {
+        let key = season ?? 0
+        if searches[key] == nil { prefetch(season: season) }
+        do {
+            return try await searches[key]!.value
+        } catch {
+            searches[key] = nil
+            throw error
+        }
+    }
+
     // MARK: - Люди и похожее
 
     private var castRow: some View {
@@ -604,6 +635,7 @@ struct TitleScreen: View {
             switch item.kind {
             case .movie:
                 movie = try await model.catalog.movie(id: item.id)
+                prefetch(season: nil)
             case .tv:
                 let details = try await model.catalog.show(id: item.id)
                 show = details

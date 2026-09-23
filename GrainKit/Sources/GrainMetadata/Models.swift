@@ -158,3 +158,27 @@ public struct EpisodeRef: Sendable, Hashable, Codable {
     /// «S2E6» — ключ, по которому видно, что вышло новое.
     public var code: String { "S\(seasonNumber)E\(episodeNumber)" }
 }
+
+/// Человек в выдаче поиска.
+public struct PersonSummary: Sendable, Hashable, Identifiable {
+    public let id: Int
+    public let name: String
+    public let profilePath: String?
+    public let department: String?
+    /// Названия, по которым его знают: «Во все тяжкие, Бегущий человек».
+    public let knownFor: [String]
+    public let popularity: Double
+}
+
+/// Выдача поиска: тайтлы и люди.
+public struct SearchResults: Sendable, Hashable {
+    public var media: [MediaSummary]
+    public var people: [PersonSummary]
+
+    public init(media: [MediaSummary] = [], people: [PersonSummary] = []) {
+        self.media = media
+        self.people = people
+    }
+
+    public var isEmpty: Bool { media.isEmpty && people.isEmpty }
+}

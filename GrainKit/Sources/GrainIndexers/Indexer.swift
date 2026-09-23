@@ -61,7 +61,8 @@ public enum IndexerError: Error, Sendable, Equatable {
     /// найдено» — разные ситуации, и показывать их одинаково нельзя.
     public var message: String {
         switch self {
-        case .unreachable: "Не удалось связаться с индексатором"
+        case .unreachable(let reason):
+            reason.isEmpty ? "Не удалось связаться с индексатором" : "Не удалось связаться с индексатором: \(reason)"
         case .unauthorized: "Индексатор не принял ключ доступа"
         case .badResponse(let status): "Индексатор ответил ошибкой \(status)"
         case .decoding: "Индексатор вернул ответ в неизвестном формате"

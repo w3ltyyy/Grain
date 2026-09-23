@@ -24,6 +24,20 @@ struct RawItem: Decodable {
     let voteAverage: Double?
     let voteCount: Int?
     let popularity: Double?
+    // Поля людей в мультипоиске.
+    let profilePath: String?
+    let knownForDepartment: String?
+    let knownFor: [RawItem]?
+
+    var person: PersonSummary? {
+        guard mediaType == "person", let name, !name.isEmpty else { return nil }
+        return PersonSummary(
+            id: id, name: name, profilePath: profilePath,
+            department: knownForDepartment,
+            knownFor: (knownFor ?? []).compactMap { ($0.title ?? $0.name) }.prefix(3).map { $0 },
+            popularity: popularity ?? 0
+        )
+    }
 
     func summary(defaultKind: MediaKind?) -> MediaSummary? {
         let kind: MediaKind

@@ -98,6 +98,20 @@ public struct TMDBClient: Sendable {
         return results.filter { $0.year == year } + results.filter { $0.year != year }
     }
 
+    /// Поиск тайтлов и людей разом. Люди — отдельно и только заметные:
+    /// в мультипоиске полно однофамильцев с парой эпизодических ролей.
+    public func searchAll(_ query: String) async throws -> SearchResults {
+        let (text, year) = Self.splitYear(query)
+        let page: RawPage = try await get("search/multi", query: [URLQueryItem(name: "query", value: text)])
+        var media = page.results.compactMap { $0.summary(defaultKind: nil) }
+        if let year {
+            media = media.filter { $0.year == year } + media.filter { $0.year != year }
+        }
+        let people = page.results.compactMap(\.person)
+            .filter { $0.profilePath != nil || $0.popularity > 2 }
+        return SearchResults(media: media, people: people)
+    }
+
     /// «Интерстеллар 2014» -> («Интерстеллар», 2014). Одинокий год без
     /// названия не отрезается: «1917» — это фильм.
     static func splitYear(_ query: String) -> (text: String, year: Int?) {

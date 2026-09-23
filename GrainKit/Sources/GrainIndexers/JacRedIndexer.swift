@@ -70,16 +70,10 @@ public struct JacRedIndexer: Indexer, Sendable {
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 20
+        request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw IndexerError.unreachable(error.localizedDescription)
-        }
+        let (data, response) = try await load(request)
 
         if let http = response as? HTTPURLResponse {
             switch http.statusCode {
@@ -90,6 +84,46 @@ public struct JacRedIndexer: Indexer, Sendable {
         }
 
         return try Self.decodeResults(data)
+    }
+
+    /// Запрос с повторами. На телефоне соединение с индексатором часто
+    /// рвётся не по вине сервера: iOS пытается переиспользовать соединение,
+    /// которое уже умерло, пока приложение было свёрнуто, или сеть на
+    /// секунду пропала при смене вышки. Второй попытки обычно хватает.
+    private func load(_ request: URLRequest, attempts: Int = 3) async throws -> (Data, URLResponse) {
+        var lastError: Error?
+        for attempt in 0..<attempts {
+            do {
+                return try await session.data(for: request)
+            } catch let error as URLError where Self.isRetryable(error) && attempt < attempts - 1 {
+                lastError = error
+                try await Task.sleep(for: .milliseconds(600 * (attempt + 1)))
+            } catch {
+                throw IndexerError.unreachable(Self.describe(error))
+            }
+        }
+        throw IndexerError.unreachable(lastError.map(Self.describe) ?? "нет ответа")
+    }
+
+    static func isRetryable(_ error: URLError) -> Bool {
+        [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed,
+         .cannotFindHost, .secureConnectionFailed, .notConnectedToInternet, .dataNotAllowed]
+            .contains(error.code)
+    }
+
+    /// Причина человеческими словами — чтобы по сообщению было понятно,
+    /// что делать: включить сеть, подождать или сменить индексатор.
+    static func describe(_ error: Error) -> String {
+        guard let error = error as? URLError else { return error.localizedDescription }
+        switch error.code {
+        case .timedOut: return "индексатор долго не отвечает"
+        case .notConnectedToInternet, .dataNotAllowed: return "нет интернета"
+        case .cannotFindHost, .dnsLookupFailed: return "адрес индексатора не находится — возможно, он заблокирован"
+        case .cannotConnectToHost: return "индексатор не принимает соединения"
+        case .networkConnectionLost: return "соединение оборвалось"
+        case .secureConnectionFailed, .serverCertificateUntrusted: return "не удалось установить защищённое соединение"
+        default: return error.localizedDescription
+        }
     }
 
     /// Разбирает выдачу.
