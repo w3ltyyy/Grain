@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import GrainPlayer
 import GrainLibrary
 
@@ -29,6 +30,8 @@ final class PlayerCenter {
     private(set) var switchingTo: String?
     /// Почему следующая серия не включилась — плашка в плеере.
     private(set) var nextError: String?
+    /// Системный плеер на время AirPlay. Пока он есть, VLC стоит.
+    private(set) var airPlayer: AVPlayer?
     /// Позиция уже восстановлена — до этого сохранять нельзя, иначе
     /// начало файла затрёт настоящее место.
     private(set) var resumed = false
@@ -64,6 +67,8 @@ final class PlayerCenter {
     func close() {
         guard let request else { return }
         saveProgress()
+        airPlayer?.pause()
+        airPlayer = nil
         learnCredits()
         video.stop()
         nextTask?.cancel()
@@ -164,6 +169,38 @@ final class PlayerCenter {
         }
     }
 
+    // MARK: - AirPlay
+
+    /// Можно ли отдать текущее видео через AirPlay.
+    var canAirPlay: Bool {
+        guard let url = request?.url else { return false }
+        return AirPlay.isSupported(url) && AirPlay.reachableURL(for: url) != nil
+    }
+
+    /// Переключает на системный плеер с той же секунды. Устройство зритель
+    /// выбирает значком AirPlay — системный плеер его показывает.
+    func startAirPlay() {
+        guard let url = request?.url, let reachable = AirPlay.reachableURL(for: url) else { return }
+        let position = video.time
+        video.pause()
+        let player = AVPlayer(url: reachable)
+        player.allowsExternalPlayback = true
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+        player.play()
+        withAnimation(.snappy) { airPlayer = player }
+    }
+
+    /// Обратно на телефон — с того места, где остановился телевизор.
+    func stopAirPlay() {
+        guard let player = airPlayer else { return }
+        let position = player.currentTime().seconds
+        player.pause()
+        withAnimation(.snappy) { airPlayer = nil }
+        if position.isFinite, position > 0 { video.seek(to: position) }
+        video.resume()
+    }
+
     // MARK: - Заставка
 
     var showsSkipIntro: Bool {
@@ -228,7 +265,17 @@ final class PlayerCenter {
     }
 
     func saveProgress() {
-        guard let request, resumed, video.duration > 0, video.time > 0 else { return }
+        guard let request else { return }
+        // Во время AirPlay время знает системный плеер.
+        if let airPlayer, let item = airPlayer.currentItem {
+            let time = airPlayer.currentTime().seconds
+            let duration = item.duration.seconds
+            if time.isFinite, duration.isFinite, time > 0, duration > 0 {
+                request.onProgress?(time, duration)
+            }
+            return
+        }
+        guard resumed, video.duration > 0, video.time > 0 else { return }
         request.onProgress?(video.time, video.duration)
     }
 }

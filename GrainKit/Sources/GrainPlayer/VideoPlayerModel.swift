@@ -202,7 +202,7 @@ public final class VideoPlayerModel: NSObject {
         let previous = castingTo
         // Через приёмник VLC, если он его видит: так надёжнее всего.
         let item = target.flatMap { target in
-            discoverers.flatMap(\.renderers).first { $0.name == target.name }
+            discoverers.flatMap(\.renderers).first { $0.name == (target.rendererName ?? target.name) }
         }
         if let target, let item {
             player.setRendererItem(item)
@@ -228,18 +228,37 @@ public final class VideoPlayerModel: NSObject {
     }
 
     fileprivate func refreshCastTargets() {
-        let vlcTargets = discoverers.flatMap(\.renderers).map { CastTarget(name: $0.name, type: $0.type) }
-        // Один и тот же телевизор виден обоими путями — оставляем с адресом.
-        var byName: [String: CastTarget] = [:]
-        for target in vlcTargets + bonjourTargets {
-            if let existing = byName[target.name], existing.host != nil { continue }
-            byName[target.name] = target
+        castTargets = Self.merge(
+            vlc: discoverers.flatMap(\.renderers).map { CastTarget(name: $0.name, type: $0.type) },
+            bonjour: bonjourTargets
+        )
+    }
+
+    /// Один телевизор виден обоими путями и под разными именами: Bonjour
+    /// даёт «KD-55XF8577», VLC — «KD-55XF8577 (BRAVIA 4K GB ATV3)». Это одна
+    /// строка: с адресом из Bonjour и приёмником VLC, если он есть.
+    static func merge(vlc: [CastTarget], bonjour: [CastTarget]) -> [CastTarget] {
+        var remaining = vlc
+        var merged: [CastTarget] = []
+        for var target in bonjour {
+            if let index = remaining.firstIndex(where: { $0.name.hasPrefix(target.name) || target.name.hasPrefix($0.name) }) {
+                target.rendererName = remaining.remove(at: index).name
+            }
+            merged.append(target)
         }
-        castTargets = byName.values.sorted { $0.name < $1.name }
+        return (merged + remaining).sorted { $0.name < $1.name }
     }
 
     public func togglePlay() {
         if player.isPlaying { player.pause() } else { player.play() }
+    }
+
+    public func pause() {
+        if player.isPlaying { player.pause() }
+    }
+
+    public func resume() {
+        if !player.isPlaying { player.play() }
     }
 
     public func seek(to seconds: TimeInterval) {
@@ -470,6 +489,8 @@ public struct CastTarget: Sendable, Hashable, Identifiable {
     /// Адрес и порт — если телевизор найден через Bonjour.
     public var host: String? = nil
     public var port: Int? = nil
+    /// Имя того же телевизора у поиска VLC, если он его тоже видит.
+    public var rendererName: String? = nil
 
     public var id: String { name }
     /// Chromecast или что-то другое — для иконки.

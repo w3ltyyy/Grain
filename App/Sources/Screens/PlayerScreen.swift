@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 import GrainPlayer
 
 /// Полноэкранный плеер.
@@ -166,6 +167,11 @@ struct PlayerScreen: View {
                     }
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .allowsHitTesting(false)
+                }
+
+                if let airPlayer = center.airPlayer {
+                    airPlayOverlay(airPlayer, request: request)
+                        .transition(.opacity)
                 }
 
                 if let label = center.switchingTo {
@@ -638,6 +644,41 @@ struct PlayerScreen: View {
         }
         .foregroundStyle(.white)
         .allowsHitTesting(false)
+    }
+
+    // MARK: - AirPlay
+
+    /// Во время AirPlay — системный плеер со своим значком AirPlay и
+    /// кнопка вернуть видео на телефон.
+    private func airPlayOverlay(_ player: AVPlayer, request: PlaybackRequest) -> some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            AirPlayPlayerView(player: player)
+                .ignoresSafeArea()
+            HStack(spacing: 12) {
+                Button { center.stopAirPlay() } label: {
+                    Label("На телефон", systemImage: "iphone")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: .capsule)
+                }
+                Spacer()
+                AirPlayRoutePicker()
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: .circle)
+                Button { center.minimize() } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.headline)
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: .circle)
+                }
+            }
+            .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+        }
     }
 
     // MARK: - Блокировка

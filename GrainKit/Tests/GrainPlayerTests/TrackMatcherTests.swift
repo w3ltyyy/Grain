@@ -96,4 +96,5 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertNil(TrackMatcher.containsStudio("Закадровый многоголосый", in: tracks))
         XCTAssertNil(TrackMatcher.containsStudio("LostFilm", in: [PlayerTrack(id: 1, name: "Track 1")]))
     }
+
 }

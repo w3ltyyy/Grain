@@ -124,6 +124,44 @@ struct CastSheet: View {
 
     private var video: VideoPlayerModel { model.player.video }
 
+    /// AirPlay — Apple TV и телевизоры Samsung, LG, Sony с AirPlay 2.
+    @ViewBuilder
+    private var airPlaySection: some View {
+        let center = model.player
+        Section {
+            if center.airPlayer != nil {
+                Button {
+                    center.stopAirPlay()
+                    dismiss()
+                } label: {
+                    Label("Вернуть на телефон", systemImage: "iphone")
+                }
+            } else {
+                Button {
+                    center.startAirPlay()
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("AirPlay", systemImage: "airplayvideo")
+                            .foregroundStyle(center.canAirPlay ? .white : .secondary)
+                        Text("Apple TV, Samsung, LG, Sony")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!center.canAirPlay)
+            }
+        } header: {
+            Text("AirPlay")
+        } footer: {
+            if center.canAirPlay || center.airPlayer != nil {
+                Text("Откроется системный плеер — нажмите в нём значок AirPlay и выберите телевизор.")
+            } else if let ext = center.request?.url.pathExtension.uppercased(), !ext.isEmpty {
+                Text("Этот файл — \(ext), а AirPlay принимает только MP4. Выберите раздачу в MP4 или включите «Повтор экрана» в Пункте управления.")
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -135,6 +173,8 @@ struct CastSheet: View {
                         Label("Смотреть на телефоне", systemImage: "iphone")
                     }
                 }
+
+                airPlaySection
 
                 if video.castPermissionDenied {
                     Section {
@@ -177,9 +217,11 @@ struct CastSheet: View {
                             }
                             .foregroundStyle(.white)
                         }
+                    } header: {
+                        Text("Chromecast и Google TV")
                     } footer: {
                         if searchedLong, video.castTargets.isEmpty {
-                            Text("Не нашли ни одного. Поддерживаются Chromecast, Google TV и Android TV — телефон и телевизор должны быть в одной сети Wi‑Fi. Для Apple TV, Samsung и LG с AirPlay откройте Пункт управления → «Повтор экрана».")
+                            Text("Не нашли ни одного. Поддерживаются Chromecast, Google TV и Android TV — телефон и телевизор должны быть в одной сети Wi‑Fi.")
                         } else {
                             Text("Chromecast, Google TV и Android TV в той же сети Wi‑Fi.")
                         }
@@ -187,6 +229,7 @@ struct CastSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .tint(Palette.accent)
             .navigationTitle("На телевизор")
             .navigationBarTitleDisplayMode(.inline)
             .animation(Motion.spring, value: video.castTargets)
