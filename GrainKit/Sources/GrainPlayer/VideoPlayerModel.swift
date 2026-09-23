@@ -4,6 +4,7 @@ import UIKit
 import SwiftUI
 import MobileVLCKit
 import AVFoundation
+import Network
 
 /// Плеер на VLCKit.
 ///
@@ -45,6 +46,9 @@ public final class VideoPlayerModel: NSObject {
     @ObservationIgnored private var externalSubtitleLabels: [String] = []
     @ObservationIgnored private var lastLoad: (url: URL, audio: [LabeledTrack], subtitles: [LabeledTrack], voice: String?)?
     @ObservationIgnored private var pendingRestore: Restore?
+    @ObservationIgnored private var lastStyle = SubtitleStyle()
+    /// Параметры потока на Chromecast, когда трансляция идёт напрямую.
+    @ObservationIgnored private var castOptions: [String: Any]?
 
     private struct Restore {
         let position: TimeInterval
@@ -80,6 +84,7 @@ public final class VideoPlayerModel: NSObject {
         externalAudioLabels = externalAudio.map(\.label)
         externalSubtitleLabels = subtitles.map(\.label)
         lastLoad = (url, externalAudio, subtitles, voice)
+        lastStyle = style
         // Следующая серия грузится в тот же плеер — состояние прошлой
         // не должно в неё протечь.
         status = .opening
@@ -96,6 +101,8 @@ public final class VideoPlayerModel: NSObject {
         // картинка будет замирать на каждом провале скорости.
         media.addOptions(["network-caching": 5000])
         media.addOptions(style.vlcOptions)
+        // Идёт трансляция напрямую на Chromecast — и следующая серия туда же.
+        if let castOptions { media.addOptions(castOptions) }
         player.media = media
 
         for audio in externalAudio {
@@ -111,7 +118,13 @@ public final class VideoPlayerModel: NSObject {
     /// Перезапуск с той же секунды и теми же дорожками — чтобы применить
     /// новый стиль субтитров.
     public func reload(style: SubtitleStyle) {
+        restart(style: style)
+    }
+
+    /// Открывает то же видео заново с той же секунды и дорожками.
+    private func restart(style: SubtitleStyle? = nil) {
         guard let last = lastLoad else { return }
+        let style = style ?? lastStyle
         let position = time
         let audio = currentAudio
         let subtitle = currentSubtitle
@@ -133,16 +146,26 @@ public final class VideoPlayerModel: NSObject {
 
     // MARK: - Трансляция
 
-    /// Телевизоры и приставки в сети, на которые VLC умеет отдавать видео.
+    /// Телевизоры и приставки в сети, на которые можно отдать видео.
     public private(set) var castTargets: [CastTarget] = []
     public private(set) var castingTo: CastTarget?
+    /// iOS запретила доступ к локальной сети — искать бесполезно.
+    public private(set) var castPermissionDenied = false
     @ObservationIgnored private var discoverers: [VLCRendererDiscoverer] = []
     @ObservationIgnored private var castHelper: CastDelegate?
+    @ObservationIgnored private var bonjour: BonjourCastBrowser?
+    @ObservationIgnored private var bonjourTargets: [CastTarget] = []
 
-    /// Начинает искать телевизоры. iOS при первом поиске спросит доступ
-    /// к локальной сети — поэтому только по нажатию, не при старте.
+    /// Начинает искать телевизоры двумя путями сразу.
+    ///
+    /// Поиск самого VLC шлёт многоадресные запросы в сеть, а iOS пускает их
+    /// только приложениям с особым правом Apple — у поставленного со
+    /// своего Apple ID его нет, и VLC не находит ничего. Системный Bonjour
+    /// такого права не требует: достаточно разрешения на локальную сеть.
+    /// Найденный им Chromecast получает видео напрямую по адресу.
     public func startCastDiscovery() {
-        guard discoverers.isEmpty else { return }
+        guard discoverers.isEmpty, bonjour == nil else { return }
+        castPermissionDenied = false
         let helper = CastDelegate { [weak self] in self?.refreshCastTargets() }
         castHelper = helper
         for description in VLCRendererDiscoverer.list() ?? [] {
@@ -150,26 +173,66 @@ public final class VideoPlayerModel: NSObject {
             discoverer.delegate = helper
             if discoverer.start() { discoverers.append(discoverer) }
         }
+        let browser = BonjourCastBrowser(
+            onChange: { [weak self] targets in
+                Task { @MainActor in
+                    self?.bonjourTargets = targets
+                    self?.refreshCastTargets()
+                }
+            },
+            onDenied: { [weak self] in
+                Task { @MainActor in self?.castPermissionDenied = true }
+            }
+        )
+        bonjour = browser
+        browser.start()
     }
 
     public func stopCastDiscovery() {
         discoverers.forEach { $0.stop() }
         discoverers = []
+        bonjour?.stop()
+        bonjour = nil
     }
 
     public func cast(to target: CastTarget?) {
+        let previous = castingTo
+        // Через приёмник VLC, если он его видит: так надёжнее всего.
         let item = target.flatMap { target in
-            discoverers.flatMap(\.renderers).first { $0.name == target.name && $0.type == target.type }
+            discoverers.flatMap(\.renderers).first { $0.name == target.name }
         }
-        player.setRendererItem(item)
-        castingTo = item == nil ? nil : target
+        if let target, let item {
+            player.setRendererItem(item)
+            castingTo = target
+            return
+        }
+        if previous != nil, castOptions == nil { player.setRendererItem(nil) }
+
+        // Иначе — поток прямо на найденный Bonjour адрес Chromecast.
+        if let target, let host = target.host {
+            castOptions = [
+                "sout": "#chromecast{ip=\(host),port=\(target.port ?? 8009)}",
+                "demux-filter": "demux_chromecast",
+            ]
+            castingTo = target
+            restart()
+        } else {
+            let wasDirect = castOptions != nil
+            castOptions = nil
+            castingTo = nil
+            if wasDirect { restart() }
+        }
     }
 
     fileprivate func refreshCastTargets() {
-        let items = discoverers.flatMap(\.renderers)
-        let targets = items.map { CastTarget(name: $0.name, type: $0.type) }
-        var seen = Set<CastTarget>()
-        castTargets = targets.filter { seen.insert($0).inserted }
+        let vlcTargets = discoverers.flatMap(\.renderers).map { CastTarget(name: $0.name, type: $0.type) }
+        // Один и тот же телевизор виден обоими путями — оставляем с адресом.
+        var byName: [String: CastTarget] = [:]
+        for target in vlcTargets + bonjourTargets {
+            if let existing = byName[target.name], existing.host != nil { continue }
+            byName[target.name] = target
+        }
+        castTargets = byName.values.sorted { $0.name < $1.name }
     }
 
     public func togglePlay() {
@@ -395,8 +458,11 @@ private final class SurfaceContainer: UIView {
 public struct CastTarget: Sendable, Hashable, Identifiable {
     public let name: String
     public let type: String
+    /// Адрес и порт — если телевизор найден через Bonjour.
+    public var host: String? = nil
+    public var port: Int? = nil
 
-    public var id: String { type + ":" + name }
+    public var id: String { name }
     /// Chromecast или что-то другое — для иконки.
     public var isChromecast: Bool { type.lowercased().contains("chromecast") }
 }
@@ -416,6 +482,90 @@ private final class CastDelegate: NSObject, VLCRendererDiscovererDelegate, @unch
     func rendererDiscovererItemDeleted(_ rendererDiscoverer: VLCRendererDiscoverer, item: VLCRendererItem) {
         let onChange = onChange
         Task { @MainActor in onChange() }
+    }
+}
+
+/// Поиск Chromecast через системный Bonjour и выяснение его адреса.
+final class BonjourCastBrowser: @unchecked Sendable {
+    private let onChange: @Sendable ([CastTarget]) -> Void
+    private let onDenied: @Sendable () -> Void
+    private let queue = DispatchQueue(label: "app.grain.cast")
+    private var browser: NWBrowser?
+    private var resolved: [String: CastTarget] = [:]
+    private var pending: [String: NWConnection] = [:]
+
+    init(onChange: @escaping @Sendable ([CastTarget]) -> Void, onDenied: @escaping @Sendable () -> Void) {
+        self.onChange = onChange
+        self.onDenied = onDenied
+    }
+
+    func start() {
+        let browser = NWBrowser(
+            for: .bonjourWithTXTRecord(type: "_googlecast._tcp", domain: nil),
+            using: NWParameters()
+        )
+        browser.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed(let error), .waiting(let error):
+                if case .dns(let code) = error, code == -65570 { self?.onDenied() }
+            default: break
+            }
+        }
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            self?.update(results)
+        }
+        self.browser = browser
+        browser.start(queue: queue)
+    }
+
+    func stop() {
+        browser?.cancel()
+        browser = nil
+        pending.values.forEach { $0.cancel() }
+        pending = [:]
+    }
+
+    private func update(_ results: Set<NWBrowser.Result>) {
+        for result in results {
+            guard case .service(let service, _, _, _) = result.endpoint else { continue }
+            guard resolved[service] == nil, pending[service] == nil else { continue }
+            // У Chromecast человеческое имя — в поле fn записи TXT.
+            var name = service
+            if case .bonjour(let record) = result.metadata, let friendly = record["fn"] {
+                name = friendly
+            }
+            resolve(result.endpoint, service: service, name: name)
+        }
+    }
+
+    /// Адрес выясняется пробным соединением: Bonjour даёт только имя
+    /// службы, а VLC нужен IPv4-адрес.
+    private func resolve(_ endpoint: NWEndpoint, service: String, name: String) {
+        let parameters = NWParameters.tcp
+        if let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
+            ip.version = .v4
+        }
+        let connection = NWConnection(to: endpoint, using: parameters)
+        pending[service] = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection else { return }
+            switch state {
+            case .ready:
+                if case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint {
+                    let address = "\(host)".components(separatedBy: "%").first ?? "\(host)"
+                    self.resolved[service] = CastTarget(
+                        name: name, type: "chromecast", host: address, port: Int(port.rawValue)
+                    )
+                    self.onChange(Array(self.resolved.values))
+                }
+                connection.cancel()
+                self.pending[service] = nil
+            case .failed, .cancelled:
+                self.pending[service] = nil
+            default: break
+            }
+        }
+        connection.start(queue: queue)
     }
 }
 

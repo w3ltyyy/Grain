@@ -115,10 +115,12 @@ struct PlaybackSettingsSheet: View {
     }
 }
 
-/// Трансляция на телевизор: Chromecast и другие приёмники в сети.
+/// Трансляция на телевизор: Chromecast, Google TV и Android TV в сети.
 struct CastSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var searchedLong = false
 
     private var video: VideoPlayerModel { model.player.video }
 
@@ -133,39 +135,67 @@ struct CastSheet: View {
                         Label("Смотреть на телефоне", systemImage: "iphone")
                     }
                 }
-                Section {
-                    if video.castTargets.isEmpty {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("Ищем телевизоры в сети…")
+
+                if video.castPermissionDenied {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Нет доступа к локальной сети")
+                                .font(.headline)
+                            Text("Без него телевизор не найти. Включите «Локальная сеть» для Grain в настройках iPhone.")
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                            Button("Открыть настройки") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.accent)
                         }
+                        .padding(.vertical, 4)
                     }
-                    ForEach(video.castTargets) { target in
-                        Button {
-                            video.cast(to: target)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Label(target.name, systemImage: target.isChromecast ? "tv.and.mediabox" : "tv")
-                                Spacer()
-                                if video.castingTo == target {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(Palette.accent)
-                                }
+                } else {
+                    Section {
+                        if video.castTargets.isEmpty {
+                            HStack(spacing: 12) {
+                                ProgressView()
+                                Text("Ищем телевизоры в сети…")
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                        .foregroundStyle(.white)
+                        ForEach(video.castTargets) { target in
+                            Button {
+                                video.cast(to: target)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Label(target.name, systemImage: target.isChromecast ? "tv.and.mediabox" : "tv")
+                                    Spacer()
+                                    if video.castingTo?.name == target.name {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(Palette.accent)
+                                    }
+                                }
+                            }
+                            .foregroundStyle(.white)
+                        }
+                    } footer: {
+                        if searchedLong, video.castTargets.isEmpty {
+                            Text("Не нашли ни одного. Поддерживаются Chromecast, Google TV и Android TV — телефон и телевизор должны быть в одной сети Wi‑Fi. Для Apple TV, Samsung и LG с AirPlay откройте Пункт управления → «Повтор экрана».")
+                        } else {
+                            Text("Chromecast, Google TV и Android TV в той же сети Wi‑Fi.")
+                        }
                     }
-                } footer: {
-                    Text("Телефон и телевизор должны быть в одной сети Wi-Fi. Работает с Chromecast и приставками с поддержкой трансляции.")
                 }
             }
             .scrollContentBackground(.hidden)
             .navigationTitle("На телевизор")
             .navigationBarTitleDisplayMode(.inline)
             .animation(Motion.spring, value: video.castTargets)
+            .animation(Motion.spring, value: searchedLong)
         }
         .onAppear { video.startCastDiscovery() }
+        .task {
+            try? await Task.sleep(for: .seconds(8))
+            searchedLong = true
+        }
     }
 }
