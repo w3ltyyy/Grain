@@ -23,8 +23,8 @@ struct SettingsScreen: View {
     var body: some View {
         @Bindable var model = model
 
-        NavigationStack {
-            Form {
+        // Без своего стека: настройки открываются из профиля.
+        Form {
                 Section {
                     Picker("Потолок размера", selection: $model.preferences.maxSizeBytes) {
                         ForEach(SizeBudget.allCases) { budget in
@@ -110,7 +110,6 @@ struct SettingsScreen: View {
             } message: {
                 Text("Раздачи, которые сейчас в работе, придётся набирать заново.")
             }
-        }
     }
 
     @ViewBuilder

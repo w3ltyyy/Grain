@@ -7,8 +7,10 @@ import GrainLibrary
 
 /// Карточка фильма или сериала.
 ///
-/// «Смотреть» запускает сразу, если для тайтла уже выбран перевод, — тогда
-/// рядом с кнопкой видно, какой, и его можно сменить. В первый раз
+/// Сверху — кадр во всю ширину, в нём постер и название. Под ним главное
+/// действие «Смотреть» и три второстепенных: «Буду смотреть», трейлер,
+/// поделиться. Дальше — описание, серии, актёры и похожее. «Смотреть»
+/// запускает сразу, если для тайтла уже выбран перевод; в первый раз
 /// выезжает лист «Как смотреть».
 struct TitleScreen: View {
     let item: MediaSummary
@@ -22,6 +24,10 @@ struct TitleScreen: View {
     @State private var season: SeasonDetails?
     @State private var selectedSeason = 1
     @State private var loadError: String?
+    @State private var trailers: [Trailer] = []
+    @State private var similar: [MediaSummary] = []
+    @State private var overviewExpanded = false
+    @State private var playingTrailer: Trailer?
 
     @State private var watch = WatchState.idle
     @State private var sheet: SheetContent?
@@ -48,24 +54,22 @@ struct TitleScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
-                VStack(alignment: .leading, spacing: 20) {
-                    header
+                VStack(alignment: .leading, spacing: 22) {
+                    chips
                         .appear()
                     watchButton
-                        .appear(delay: 0.06)
-                    if !overview.isEmpty {
-                        Text(overview)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.secondary)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .appear(delay: 0.12)
-                    }
-                    if show != nil { episodes.appear(delay: 0.16) }
-                    if !cast.isEmpty { castRow.appear(delay: 0.2) }
+                        .appear(delay: 0.05)
+                    secondaryActions
+                        .appear(delay: 0.08)
+                    about
+                        .appear(delay: 0.11)
+                    if show != nil { episodes.appear(delay: 0.14) }
+                    if !cast.isEmpty { castRow.appear(delay: 0.17) }
+                    if !similar.isEmpty { similarRow.appear(delay: 0.2) }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .padding(.top, 18)
+                .padding(.bottom, 40)
             }
         }
         .scrollIndicators(.hidden)
@@ -79,6 +83,7 @@ struct TitleScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await loadDetails() }
+        .task { await loadExtras() }
         .onAppear { model.warmUpEngine() }
         .task(id: selectedSeason) {
             await loadSeason()
@@ -86,7 +91,7 @@ struct TitleScreen: View {
         }
         .task { await autoplayMovieIfNeeded() }
         .sheet(item: $sheet) { content in
-            WatchSheet(title: item.title, options: content.options, initial: remembered) { voice, tier in
+            WatchSheet(title: item.title, item: item, options: content.options, target: content.target, initial: remembered) { voice, tier in
                 model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
                 sheet = nil
                 destination = .preparation(WatchSession(
@@ -96,7 +101,14 @@ struct TitleScreen: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
-            .presentationBackground(Palette.ground)
+            .presentationBackground(.ultraThinMaterial)
+            .presentationCornerRadius(32)
+        }
+        .sheet(item: $playingTrailer) { trailer in
+            TrailerSheet(trailer: trailer, title: item.title)
+                .presentationDetents([.medium])
+                .presentationBackground(.black)
+                .preferredColorScheme(.dark)
         }
         .navigationDestination(item: $destination) { route in
             RouteView(route: route)
@@ -105,59 +117,109 @@ struct TitleScreen: View {
 
     // MARK: - Шапка
 
-    /// Кадр во всю ширину. При оттягивании вниз растёт от нижнего края,
-    /// при прокрутке вверх уезжает медленнее содержимого.
+    /// Кадр во всю ширину, в нём постер и название. При оттягивании вниз
+    /// кадр растёт от нижнего края, при прокрутке вверх отстаёт.
     private var hero: some View {
-        CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
-            .frame(height: 340)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .visualEffect { content, proxy in
-                let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
-                return content
-                    .scaleEffect(y > 0 ? 1 + y / 340 : 1, anchor: .bottom)
-                    .offset(y: y < 0 ? -y * 0.4 : 0)
-            }
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: Palette.ground.opacity(0.25), location: 0),
-                        .init(color: .clear, location: 0.35),
-                        .init(color: Palette.ground, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            }
-    }
+        ZStack(alignment: .bottomLeading) {
+            CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
+                .frame(height: 440)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .visualEffect { content, proxy in
+                    let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
+                    return content
+                        .scaleEffect(y > 0 ? 1 + y / 440 : 1, anchor: .bottom)
+                        .offset(y: y < 0 ? -y * 0.4 : 0)
+                }
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.45), location: 0),
+                            .init(color: .clear, location: 0.25),
+                            .init(color: Palette.ground.opacity(0.55), location: 0.6),
+                            .init(color: Palette.ground, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(item.title)
-                .font(.system(size: 34, weight: .heavy))
-                .fixedSize(horizontal: false, vertical: true)
-            if item.originalTitle != item.title {
-                Text(item.originalTitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.tertiary)
+            HStack(alignment: .bottom, spacing: 14) {
+                CatalogImage(url: model.images.url(item.posterPath, .poster))
+                    .frame(width: 104, height: 156)
+                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(.white.opacity(0.15))
+                    }
+                    .shadow(color: .black.opacity(0.55), radius: 18, y: 10)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.title)
+                        .font(.system(size: 30, weight: .heavy))
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.65)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if item.originalTitle != item.title {
+                        Text(item.originalTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.secondary)
+                            .lineLimit(1)
+                    }
+                    if !facts.isEmpty {
+                        Text(facts)
+                            .font(.footnote.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Palette.secondary)
+                            .contentTransition(.opacity)
+                            .animation(Motion.spring, value: facts)
+                    }
+                }
+                .padding(.bottom, 4)
             }
-            Text(facts)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.secondary)
-                .contentTransition(.opacity)
-                .animation(Motion.spring, value: facts)
+            .padding(.horizontal, 16)
+            .appear()
         }
-        .padding(.top, -70)
     }
 
+    /// Год, длительность, сезоны.
     private var facts: String {
         var parts: [String] = []
-        if item.voteAverage > 0 { parts.append("★ " + String(format: "%.1f", item.voteAverage)) }
         if let year = item.year { parts.append(String(year)) }
-        if let runtime = movie?.runtime { parts.append(Self.duration(runtime)) }
-        if let show { parts.append("\(show.regularSeasons.count) сез.") }
-        let genres = (movie?.genres ?? show?.genres ?? []).prefix(2).map(\.name)
-        parts.append(contentsOf: genres)
+        if let runtime = movie?.runtime, runtime > 0 { parts.append(Self.duration(runtime)) }
+        if let show {
+            let count = show.regularSeasons.count
+            parts.append("\(count) " + Plural.form(count, "сезон", "сезона", "сезонов"))
+        }
         return parts.joined(separator: " · ")
+    }
+
+    /// Оценка и жанры — капсулами.
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if item.voteAverage > 0 {
+                    Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(item.voteAverage >= 7.5 ? Palette.onAccent : .primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background {
+                            if item.voteAverage >= 7.5 {
+                                Capsule().fill(Palette.accentGradient)
+                            } else {
+                                Capsule().fill(Palette.surface)
+                            }
+                        }
+                }
+                ForEach((movie?.genres ?? show?.genres ?? []).prefix(4)) { genre in
+                    Text(genre.name.capitalized(with: Locale(identifier: "ru")))
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Palette.surface, in: .capsule)
+                        .overlay { Capsule().strokeBorder(Palette.line) }
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 
     private var overview: String { movie?.summary.overview ?? show?.summary.overview ?? item.overview }
@@ -166,7 +228,7 @@ struct TitleScreen: View {
     // MARK: - Смотреть
 
     private var watchButton: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Button {
                 if let resume = resumable {
                     destination = .preparation(session(resuming: resume))
@@ -183,13 +245,22 @@ struct TitleScreen: View {
             .buttonStyle(.pressable(scale: 0.97))
             .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
 
+            if let resume = resumable, resume.duration > 0 {
+                ProgressBar(fraction: resume.fraction)
+                    .padding(.horizontal, 4)
+            }
+
             if let remembered, let label = rememberedLabel(remembered) {
                 HStack(spacing: 6) {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(Palette.accent)
                     Text(label)
                         .foregroundStyle(Palette.secondary)
+                    Spacer()
                     Button("Изменить") {
                         Task { await startWatching(target: defaultTarget, forceSheet: true) }
                     }
+                    .fontWeight(.semibold)
                     .foregroundStyle(Palette.accent)
                 }
                 .font(.footnote)
@@ -203,6 +274,63 @@ struct TitleScreen: View {
             }
         }
         .animation(Motion.spring, value: watch)
+    }
+
+    /// «Буду смотреть», трейлер, поделиться — ровным рядом под «Смотреть».
+    private var secondaryActions: some View {
+        let saved = model.isInWatchlist(item)
+        return HStack(spacing: 10) {
+            ActionTile(
+                title: saved ? "В списке" : "Буду смотреть",
+                systemImage: saved ? "heart.fill" : "heart",
+                highlighted: saved
+            ) {
+                withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: saved)
+            ActionTile(title: "Трейлер", systemImage: "play.rectangle", dimmed: trailers.isEmpty) {
+                playingTrailer = trailers.first
+            }
+            .disabled(trailers.isEmpty)
+            ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
+                ActionTileLabel(title: "Поделиться", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.pressable)
+        }
+    }
+
+    private var shareURL: URL {
+        URL(string: "https://www.themoviedb.org/\(item.kind == .movie ? "movie" : "tv")/\(item.id)")!
+    }
+
+    /// Слоган и описание: четыре строки, остальное — по «Ещё».
+    @ViewBuilder
+    private var about: some View {
+        if movie?.tagline?.isEmpty == false || !overview.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                if let tagline = movie?.tagline, !tagline.isEmpty {
+                    // В каталоге слоган бывает уже в кавычках — не удваиваем.
+                    Text("«\(tagline.trimmingCharacters(in: CharacterSet(charactersIn: "«»\"“” ")))»")
+                        .font(.subheadline.italic().weight(.medium))
+                        .foregroundStyle(Palette.accentSoft)
+                }
+                if !overview.isEmpty {
+                    Text(overview)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.secondary)
+                        .lineSpacing(3)
+                        .lineLimit(overviewExpanded ? nil : 4)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if overview.count > 220 {
+                        Button(overviewExpanded ? "Свернуть" : "Ещё") {
+                            withAnimation(Motion.spring) { overviewExpanded.toggle() }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                    }
+                }
+            }
+        }
     }
 
     private var watchTitle: String {
@@ -345,21 +473,17 @@ struct TitleScreen: View {
         }
         guard let show else { throw IndexerError.decoding("карточка ещё не загружена") }
         let details = number == season?.seasonNumber ? season : nil
-        return IndexerQuery(
-            imdbID: show.imdbID, tmdbID: show.summary.id,
-            title: show.summary.title, originalTitle: show.summary.originalTitle,
-            year: show.summary.year, season: number, mediaType: .series,
-            runtimeMinutes: details?.typicalRuntime,
-            episodesInSeason: details?.episodes.count
-        )
+        return CatalogQuery.show(show, season: number, details: details)
     }
+
 
     // MARK: - Серии
 
     @ViewBuilder
     private var episodes: some View {
         if let show {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(text: "Серии")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(show.regularSeasons) { item in
@@ -369,12 +493,12 @@ struct TitleScreen: View {
                             } label: {
                                 Text("Сезон \(item.seasonNumber)")
                                     .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 9)
                                     .foregroundStyle(isSelected ? Palette.onAccent : .primary)
                                     .background {
                                         if isSelected {
-                                            Capsule().fill(Palette.accent)
+                                            Capsule().fill(Palette.accentGradient)
                                                 .matchedGeometryEffect(id: "pill", in: seasonPill)
                                         } else {
                                             Capsule().fill(Palette.surface)
@@ -383,6 +507,13 @@ struct TitleScreen: View {
                             }
                             .buttonStyle(.pressable)
                         }
+                    }
+                }
+                .scrollClipDisabled()
+
+                if season == nil {
+                    ForEach(0..<3, id: \.self) { _ in
+                        SkeletonBlock(cornerRadius: 16).frame(height: 96)
                     }
                 }
                 ForEach(season?.episodes ?? []) { episode in
@@ -401,7 +532,7 @@ struct TitleScreen: View {
                             }
                         }
                     } label: {
-                        EpisodeRow(episode: episode, images: model.images, progress: progress)
+                        EpisodeCard(episode: episode, images: model.images, progress: progress)
                     }
                     .buttonStyle(.pressable(scale: 0.98))
                     .transition(.asymmetric(
@@ -413,26 +544,56 @@ struct TitleScreen: View {
         }
     }
 
+    // MARK: - Люди и похожее
+
     private var castRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "В ролях")
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "В ролях")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(cast.prefix(12)) { person in
-                        VStack(spacing: 6) {
-                            CatalogImage(url: model.images.url(person.profilePath, .profile))
-                                .frame(width: 64, height: 64)
-                                .clipShape(.circle)
-                            Text(person.name)
-                                .font(.caption2)
-                                .foregroundStyle(Palette.secondary)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(cast.prefix(15)) { person in
+                        NavigationLink(value: Route.person(person.id)) {
+                            VStack(spacing: 6) {
+                                CatalogImage(url: model.images.url(person.profilePath, .profile))
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(.circle)
+                                    .overlay { Circle().strokeBorder(.white.opacity(0.1)) }
+                                Text(person.name)
+                                    .font(.caption.weight(.semibold))
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                if let character = person.character, !character.isEmpty {
+                                    Text(character)
+                                        .font(.caption2)
+                                        .foregroundStyle(Palette.tertiary)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .frame(width: 80)
                         }
-                        .frame(width: 72)
+                        .buttonStyle(.pressable)
                     }
                 }
             }
+            .scrollClipDisabled()
+        }
+    }
+
+    private var similarRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Похожее")
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(similar.prefix(15)) { other in
+                        NavigationLink(value: Route.title(other)) {
+                            PosterCard(item: other, images: model.images, width: 108)
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+            }
+            .scrollClipDisabled()
         }
     }
 
@@ -463,48 +624,20 @@ struct TitleScreen: View {
         withAnimation(Motion.spring) { season = loaded }
     }
 
+    /// Трейлеры и похожее — вторым потоком: карточка не должна их ждать.
+    private func loadExtras() async {
+        async let videos = model.catalog.trailers(for: item)
+        async let related = model.catalog.recommendations(for: item)
+        let loadedTrailers = (try? await videos) ?? []
+        let loadedSimilar = ((try? await related) ?? []).filter { $0.posterPath != nil }
+        withAnimation(Motion.spring) {
+            trailers = loadedTrailers
+            similar = loadedSimilar
+        }
+    }
+
     private static func duration(_ minutes: Int) -> String {
         minutes >= 60 ? "\(minutes / 60) ч \(minutes % 60) мин" : "\(minutes) мин"
     }
 }
 
-private struct EpisodeRow: View {
-    let episode: Episode
-    let images: TMDBImages
-    var progress: WatchProgress?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            CatalogImage(url: images.url(episode.stillPath, .still))
-                .frame(width: 136, height: 77)
-                .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                .overlay(alignment: .bottomLeading) {
-                    Image(systemName: progress?.isFinished == true ? "checkmark" : "play.fill")
-                        .font(.caption)
-                        .padding(6)
-                        .background(.ultraThinMaterial, in: .circle)
-                        .padding(6)
-                }
-                .overlay(alignment: .bottom) {
-                    if let progress, !progress.isFinished, progress.fraction > 0.01 {
-                        ProgressBar(fraction: progress.fraction)
-                            .padding(.horizontal, 6)
-                            .padding(.bottom, 4)
-                    }
-                }
-                .opacity(progress?.isFinished == true ? 0.6 : 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("\(episode.episodeNumber). \(episode.name)")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
-                if let runtime = episode.runtime, runtime > 0 {
-                    Text("\(runtime) мин")
-                        .font(.caption)
-                        .foregroundStyle(Palette.tertiary)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .contentShape(.rect)
-    }
-}

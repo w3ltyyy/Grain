@@ -37,7 +37,9 @@ targets:
           UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
         # Воспроизведение не должно обрываться при сворачивании.
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, fetch]
+        # Фоновая проверка новых серий.
+        BGTaskSchedulerPermittedIdentifiers: [app.grain.episodes]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -55,6 +57,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: app.grain.magnet
             CFBundleURLSchemes: [magnet]
+            CFBundleTypeRole: Viewer
+          # Ссылки виджета «Продолжить просмотр».
+          - CFBundleURLName: app.grain.link
+            CFBundleURLSchemes: [grain]
             CFBundleTypeRole: Viewer
         NSLocalNetworkUsageDescription: Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.
         # Chromecast и другие приёмники объявляют себя через Bonjour.

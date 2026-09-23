@@ -66,6 +66,37 @@ final class AppModel {
     let player = PlayerCenter()
     /// Магнит, открытый из браузера или мессенджера.
     var openedMagnet: TorrentCandidate?
+    /// Выбранная вкладка — чтобы уведомление или виджет могли открыть главную.
+    var selectedTab = "home"
+    /// Куда перейти на главной: карточка из уведомления или «Продолжить» из виджета.
+    var pendingRoute: Route?
+
+    func open(_ route: Route) {
+        player.minimize()
+        selectedTab = "home"
+        pendingRoute = route
+    }
+
+    /// Ссылка `grain://continue?key=tv:123` из виджета «Продолжить просмотр».
+    func handle(_ url: URL) -> Bool {
+        guard url.scheme == "grain" else { return false }
+        let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "key" }?.value
+        guard let key, let progress = history.latest(titleKey: key) else {
+            selectedTab = "home"
+            return true
+        }
+        if progress.resumePosition != nil {
+            open(.preparation(WatchSession(
+                item: progress.item, candidate: progress.candidate,
+                target: progress.season.flatMap { s in progress.episode.map { EpisodeTarget(season: s, episode: $0) } },
+                voice: progress.voice
+            )))
+        } else if let item = progress.item {
+            open(.title(item))
+        }
+        return true
+    }
 
     var subtitleStyle: SubtitleStyle = AppModel.load(SubtitleStyle.self, key: "subtitleStyle") ?? SubtitleStyle() {
         didSet { Self.store(subtitleStyle, key: "subtitleStyle") }

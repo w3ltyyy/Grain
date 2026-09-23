@@ -76,6 +76,9 @@ public struct ShowDetails: Sendable, Hashable {
     public let seasons: [SeasonSummary]
     public let numberOfEpisodes: Int?
     public let cast: [CastMember]
+    /// Последняя вышедшая серия и ближайшая объявленная — для уведомлений.
+    public var lastEpisode: EpisodeRef? = nil
+    public var nextEpisode: EpisodeRef? = nil
 
     public var regularSeasons: [SeasonSummary] { seasons.filter { !$0.isSpecials } }
 }
@@ -105,4 +108,53 @@ public struct SeasonDetails: Sendable, Hashable {
         guard !values.isEmpty else { return nil }
         return values[values.count / 2]
     }
+}
+
+/// Трейлер на YouTube.
+public struct Trailer: Sendable, Hashable, Identifiable {
+    public let key: String
+    public let name: String
+    public let language: String?
+
+    public var id: String { key }
+    public var watchURL: URL { URL(string: "https://www.youtube.com/watch?v=\(key)")! }
+}
+
+/// Актёр или режиссёр с фильмографией.
+public struct PersonDetails: Sendable, Hashable {
+    public let id: Int
+    public let name: String
+    public let biography: String
+    public let profilePath: String?
+    public let birthday: String?
+    public let deathday: String?
+    public let placeOfBirth: String?
+    public let department: String?
+    /// Самое заметное — по числу оценок, а не по дате: иначе наверху
+    /// окажутся эпизодические роли в сериалах.
+    public let knownFor: [MediaSummary]
+
+    public var age: Int? {
+        guard let birthday, let born = Int(birthday.prefix(4)) else { return nil }
+        let end = deathday.flatMap { Int($0.prefix(4)) } ?? Calendar.current.component(.year, from: Date())
+        return end - born
+    }
+}
+
+/// Ссылка на серию без подробностей.
+public struct EpisodeRef: Sendable, Hashable, Codable {
+    public let seasonNumber: Int
+    public let episodeNumber: Int
+    public let name: String?
+    public let airDate: String?
+
+    public init(seasonNumber: Int, episodeNumber: Int, name: String?, airDate: String?) {
+        self.seasonNumber = seasonNumber
+        self.episodeNumber = episodeNumber
+        self.name = name
+        self.airDate = airDate
+    }
+
+    /// «S2E6» — ключ, по которому видно, что вышло новое.
+    public var code: String { "S\(seasonNumber)E\(episodeNumber)" }
 }

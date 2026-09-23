@@ -1,9 +1,21 @@
 import SwiftUI
 import GrainCore
+import UserNotifications
 
 @main
 struct GrainApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+    private let notificationRouter = NotificationRouter()
+
+    init() {
+        let model = AppModel()
+        _model = State(initialValue: model)
+        // Фоновая проверка новых серий регистрируется до конца запуска —
+        // позже iOS её не примет.
+        EpisodeAlerts.register(model: model)
+        notificationRouter.model = model
+        UNUserNotificationCenter.current().delegate = notificationRouter
+    }
     @AppStorage("appearance") private var appearance = Appearance.dark
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSplash = true
@@ -11,21 +23,21 @@ struct GrainApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                TabView {
-                    Tab("Главная", systemImage: "play.rectangle.on.rectangle") {
+                TabView(selection: Binding(get: { model.selectedTab }, set: { model.selectedTab = $0 })) {
+                    Tab("Главная", systemImage: "play.rectangle.on.rectangle", value: "home") {
                         HomeScreen()
                     }
                     if model.showsDownloadsTab {
-                        Tab("Загрузки", systemImage: "arrow.down.circle") {
+                        Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
                             DownloadsScreen()
                         }
                         .badge(model.downloads.activeCount)
                     }
-                    Tab("Поиск", systemImage: "magnifyingglass", role: .search) {
+                    Tab("Поиск", systemImage: "magnifyingglass", value: "search", role: .search) {
                         SearchScreen()
                     }
-                    Tab("Настройки", systemImage: "gearshape") {
-                        SettingsScreen()
+                    Tab("Профиль", systemImage: "person.crop.circle", value: "profile") {
+                        ProfileScreen()
                     }
                 }
                 .modifier(PlayerHost())
@@ -38,9 +50,14 @@ struct GrainApp: App {
                 // активна другая вкладка.
                 // Движок мог остановиться, пока приложение было свёрнуто.
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { model.downloads.wake() }
+                    if phase == .active {
+                        model.downloads.wake()
+                        Task { await EpisodeAlerts.checkIfDue(model: model) }
+                    }
+                    if phase == .background { EpisodeAlerts.schedule() }
                 }
                 .onOpenURL { url in
+                    if model.handle(url) { return }
                     model.openedMagnet = TorrentCandidate.fromMagnet(url)
                 }
                 // Движок стартует сразу: пока зритель листает главную, Go-рантайм

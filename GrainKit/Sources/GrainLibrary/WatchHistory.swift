@@ -114,6 +114,29 @@ public struct WatchHistory: Sendable, Codable {
         entries[WatchProgress.id(titleKey: titleKey, season: season, episode: episode)]
     }
 
+    /// По записи на тайтл — последней, свежие первыми. Для истории в профиле.
+    public var recentTitles: [WatchProgress] {
+        Dictionary(grouping: entries.values, by: \.titleKey)
+            .compactMap { $0.value.max { $0.updatedAt < $1.updatedAt } }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Последний тайтл из каталога — от него строятся рекомендации.
+    public var latestItem: MediaSummary? {
+        recentTitles.lazy.compactMap(\.item).first
+    }
+
+    /// Сколько всего просмотрено, секунды.
+    public var totalWatched: TimeInterval {
+        entries.values.reduce(0) { $0 + min($1.position, $1.duration) }
+    }
+
+    /// Сколько фильмов и серий досмотрено.
+    public var finishedCount: (movies: Int, episodes: Int) {
+        let finished = entries.values.filter(\.isFinished)
+        return (finished.filter { $0.episode == nil }.count, finished.filter { $0.episode != nil }.count)
+    }
+
     /// Последнее, что смотрели в этом тайтле.
     public func latest(titleKey: String) -> WatchProgress? {
         entries.values.filter { $0.titleKey == titleKey }.max { $0.updatedAt < $1.updatedAt }

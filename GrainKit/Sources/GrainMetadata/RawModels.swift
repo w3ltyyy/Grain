@@ -22,6 +22,8 @@ struct RawItem: Decodable {
     let releaseDate: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    let voteCount: Int?
+    let popularity: Double?
 
     func summary(defaultKind: MediaKind?) -> MediaSummary? {
         let kind: MediaKind
@@ -105,6 +107,8 @@ struct RawShow: Decodable {
     let seasons: [SeasonSummary]?
     let credits: RawCredits?
     let externalIds: RawExternalIDs?
+    let lastEpisodeToAir: EpisodeRef?
+    let nextEpisodeToAir: EpisodeRef?
 
     var details: ShowDetails {
         ShowDetails(
@@ -123,7 +127,9 @@ struct RawShow: Decodable {
             imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
             seasons: seasons ?? [],
             numberOfEpisodes: numberOfEpisodes,
-            cast: Array((credits?.cast ?? []).prefix(20))
+            cast: Array((credits?.cast ?? []).prefix(20)),
+            lastEpisode: lastEpisodeToAir,
+            nextEpisode: nextEpisodeToAir
         )
     }
 }
@@ -159,4 +165,35 @@ extension ShowDetails {
             seasons: seasons, numberOfEpisodes: numberOfEpisodes, cast: cast
         )
     }
+}
+
+struct RawVideos: Decodable {
+    let results: [RawVideo]
+}
+
+struct RawVideo: Decodable {
+    let key: String
+    let name: String?
+    let site: String?
+    let type: String?
+    let official: Bool?
+    /// `iso_639_1` после перевода из snake_case — `iso6391`.
+    let iso6391: String?
+}
+
+struct RawPerson: Decodable {
+    let id: Int
+    let name: String
+    let biography: String?
+    let profilePath: String?
+    let birthday: String?
+    let deathday: String?
+    let placeOfBirth: String?
+    let knownForDepartment: String?
+    let combinedCredits: RawPersonCredits?
+}
+
+struct RawPersonCredits: Decodable {
+    let cast: [RawItem]?
+    let crew: [RawItem]?
 }

@@ -11,6 +11,8 @@ struct HomeScreen: View {
     @State private var topToday: [MediaSummary] = []
     @State private var nowPlaying: [MediaSummary] = []
     @State private var spotlight: MediaSummary?
+    /// «Потому что вы смотрели…»: от чего рекомендации и сами они.
+    @State private var because: (source: MediaSummary, items: [MediaSummary])?
     @State private var rows: [Row] = []
     @State private var error: String?
     @State private var path: [Route] = []
@@ -47,11 +49,15 @@ struct HomeScreen: View {
                                 }
                                 continueShelf
                                     .appear(delay: 0.05)
+                                watchlistShelf
                                 GenreRow()
                                     .appear(delay: 0.1)
                                 if !topToday.isEmpty {
                                     TopTenRow(items: topToday, images: model.images, zoom: zoom)
                                         .appear(delay: 0.15)
+                                }
+                                if let because {
+                                    shelf(Row(id: "because", title: "Потому что вы смотрели «\(because.source.title)»", items: because.items))
                                 }
                                 if let row = rows.first(where: { $0.id == "shows" }) {
                                     shelf(row).appear(delay: 0.2)
@@ -83,6 +89,13 @@ struct HomeScreen: View {
             }
         }
         .task { if rows.isEmpty { await load() } }
+        // Переход из уведомления или виджета.
+        .onChange(of: model.pendingRoute, initial: true) { _, route in
+            guard let route else { return }
+            path.append(route)
+            model.pendingRoute = nil
+        }
+        .task(id: model.history.continueWatching().first?.progress.titleKey) { await loadBecause() }
     }
 
     /// «Продолжить просмотр» — первой строкой, над всеми лентами.
@@ -115,6 +128,53 @@ struct HomeScreen: View {
                 .scrollTargetBehavior(.viewAligned)
             }
         }
+    }
+
+    /// «Буду смотреть» — сразу под «Продолжить».
+    @ViewBuilder
+    private var watchlistShelf: some View {
+        let items = model.watchlist.items
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    ShelfHeader(title: "Буду смотреть")
+                        .padding(.trailing, -16)
+                    Image(systemName: "heart.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.accentGradient)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(items) { item in
+                            let source = "watchlist-\(item.kind.rawValue)-\(item.id)"
+                            NavigationLink(value: Route.title(item, zoom: source)) {
+                                PosterCard(item: item, images: model.images, width: 112)
+                                    .matchedTransitionSource(id: source, in: zoom)
+                            }
+                            .buttonStyle(.pressable)
+                            .shelfTransition()
+                            .contextMenu {
+                                Button("Убрать из списка", systemImage: "heart.slash") {
+                                    withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+                                }
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 16)
+                }
+                .scrollTargetBehavior(.viewAligned)
+            }
+            .transition(.opacity.combined(with: .move(edge: .leading)))
+        }
+    }
+
+    /// Рекомендации к последнему, что смотрели из каталога.
+    private func loadBecause() async {
+        guard let source = model.history.continueWatching().lazy.compactMap(\.progress.item).first
+                ?? model.history.latestItem else { return }
+        guard let items = try? await model.catalog.recommendations(for: source), !items.isEmpty else { return }
+        withAnimation(Motion.spring) { because = (source, Array(items.filter { $0.posterPath != nil }.prefix(15))) }
     }
 
     /// Недосмотренное продолжается на той же раздаче. Следующая серия
@@ -228,6 +288,8 @@ struct RouteView: View {
             PreparationScreen(session: session)
         case .genre(let index):
             GenreScreen(genre: GenreChoice.all[index], zoom: zoom)
+        case .person(let id):
+            PersonScreen(personID: id)
         }
     }
 }
@@ -263,6 +325,11 @@ private struct HeroCarousel: View {
     /// Когда зритель последний раз листал сам — после этого автолистание
     /// ждёт полный интервал, а не срабатывает посреди чтения.
     @State private var lastTouch = Date()
+    @Environment(AppModel.self) private var model
+    @AppStorage("heroTrailers") private var heroTrailers = true
+    /// Трейлер текущего кадра: ключ YouTube и пошло ли видео на самом деле.
+    @State private var trailer: (itemID: Int, key: String)?
+    @State private var trailerPlaying = false
 
     private let height: CGFloat = 520
 
@@ -301,12 +368,27 @@ private struct HeroCarousel: View {
         }
         .onAppear { if current == nil { current = items.first?.id } }
         .task { await autoAdvance() }
+        .task(id: current) { await loadTrailer() }
     }
 
     private func page(_ item: MediaSummary) -> some View {
         ZStack(alignment: .bottomLeading) {
             CatalogImage(url: images.url(item.backdropPath, .backdropLarge))
                 .frame(height: height)
+                .overlay {
+                    // Беззвучный трейлер поверх кадра. Невидим, пока YouTube
+                    // не сообщит, что видео пошло: недоступный YouTube не
+                    // должен заменить кадр чёрным прямоугольником.
+                    if let trailer, trailer.itemID == item.id {
+                        YouTubePlayer(key: trailer.key, muted: true, controls: false) {
+                            withAnimation(.easeIn(duration: 1.2)) { trailerPlaying = true }
+                        }
+                        .frame(width: height * 16 / 9, height: height)
+                        .opacity(trailerPlaying ? 1 : 0)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .clipped()
                 .overlay {
                     LinearGradient(
                         stops: [
@@ -400,14 +482,29 @@ private struct HeroCarousel: View {
     private func autoAdvance() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
+            // Пока идёт трейлер, кадр держится дольше: его стоит досмотреть.
+            let dwell: TimeInterval = trailerPlaying ? 32 : 7
             guard !isInteracting, items.count > 1,
-                  Date().timeIntervalSince(lastTouch) > 7,
+                  Date().timeIntervalSince(lastTouch) > dwell,
                   let index = items.firstIndex(where: { $0.id == current }) else { continue }
             lastTouch = Date()
             withAnimation(.smooth(duration: 0.8)) {
                 current = items[(index + 1) % items.count].id
             }
         }
+    }
+
+    /// Трейлер подгружается, только если зритель задержался на кадре:
+    /// листание не должно запускать по видео на каждую страницу.
+    private func loadTrailer() async {
+        trailerPlaying = false
+        trailer = nil
+        guard heroTrailers, let id = current, let item = items.first(where: { $0.id == id }) else { return }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled,
+              let key = try? await model.catalog.trailers(for: item).first?.key,
+              !Task.isCancelled else { return }
+        trailer = (id, key)
     }
 }
 

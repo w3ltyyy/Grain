@@ -109,6 +109,55 @@ public struct TMDBClient: Sendable {
         return (parts.dropLast().joined(separator: " "), year)
     }
 
+    // MARK: - Рядом с карточкой
+
+    /// Трейлеры: сначала русские, потом официальные английские.
+    public func trailers(for item: MediaSummary) async throws -> [Trailer] {
+        let path = "\(item.kind == .movie ? "movie" : "tv")/\(item.id)/videos"
+        let raw: RawVideos = try await get(path, query: [
+            URLQueryItem(name: "include_video_language", value: "ru,en,null"),
+        ])
+        let usable = raw.results.filter {
+            $0.site == "YouTube" && ($0.type == "Trailer" || $0.type == "Teaser")
+        }
+        let ranked = usable.sorted { lhs, rhs in
+            func rank(_ video: RawVideo) -> Int {
+                (video.iso6391 == "ru" ? 0 : 10) + (video.type == "Trailer" ? 0 : 3) + (video.official == true ? 0 : 1)
+            }
+            return rank(lhs) < rank(rhs)
+        }
+        return ranked.map { Trailer(key: $0.key, name: $0.name ?? "Трейлер", language: $0.iso6391) }
+    }
+
+    /// «Похожее» — рекомендации TMDB к тайтлу.
+    public func recommendations(for item: MediaSummary) async throws -> [MediaSummary] {
+        try await list("\(item.kind == .movie ? "movie" : "tv")/\(item.id)/recommendations", kind: item.kind)
+    }
+
+    public func person(id: Int) async throws -> PersonDetails {
+        let raw: RawPerson = try await get("person/\(id)", query: [
+            URLQueryItem(name: "append_to_response", value: "combined_credits"),
+        ])
+        var seen = Set<String>()
+        let credits = (raw.combinedCredits?.cast ?? []) + (raw.combinedCredits?.crew ?? [])
+        let known = credits
+            .filter { $0.posterPath != nil }
+            .sorted { ($0.voteCount ?? 0) > ($1.voteCount ?? 0) }
+            .compactMap { $0.summary(defaultKind: nil) }
+            .filter { seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
+        var biography = raw.biography ?? ""
+        // Русской биографии часто нет — тогда английская.
+        if biography.isEmpty, language != "en-US" {
+            let english: RawPerson? = try? await get("person/\(id)", language: "en-US")
+            biography = english?.biography ?? ""
+        }
+        return PersonDetails(
+            id: raw.id, name: raw.name, biography: biography, profilePath: raw.profilePath,
+            birthday: raw.birthday, deathday: raw.deathday, placeOfBirth: raw.placeOfBirth,
+            department: raw.knownForDepartment, knownFor: known
+        )
+    }
+
     // MARK: - Карточки
 
     public func movie(id: Int) async throws -> MovieDetails {

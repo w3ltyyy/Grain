@@ -110,3 +110,18 @@ final class WatchHistoryTests: XCTestCase {
         XCTAssertTrue(nextEpisode(season: 3, episode: 4, episodesInSeason: nil, lastSeason: nil)! == (3, 4))
     }
 }
+
+extension WatchHistoryTests {
+    func testRecentTitlesAndStats() {
+        var history = WatchHistory()
+        history.record(progress("tv:1", s: 1, e: 1, at: 2900, minutesAgo: 30))
+        history.record(progress("tv:1", s: 1, e: 2, at: 600, minutesAgo: 5))
+        history.record(progress("movie:2", at: 2990, minutesAgo: 10))
+
+        XCTAssertEqual(history.recentTitles.map(\.titleKey), ["tv:1", "movie:2"])
+        XCTAssertEqual(history.recentTitles.first?.episode, 2)
+        XCTAssertEqual(history.totalWatched, 2900 + 600 + 2990)
+        XCTAssertEqual(history.finishedCount.movies, 1)
+        XCTAssertEqual(history.finishedCount.episodes, 1)
+    }
+}
