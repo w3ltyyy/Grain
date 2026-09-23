@@ -62,7 +62,7 @@ public struct TorrServerClient: Sendable {
     ) async throws -> EngineTorrent {
         try decode(await send("/torrents", body: [
             "action": "add",
-            "link": link,
+            "link": PublicTrackers.enrich(link),
             "title": title,
             "poster": poster,
             "save_to_db": persist,
@@ -121,10 +121,19 @@ public struct TorrServerClient: Sendable {
 
     // MARK: - Настройки
 
+    /// Применяет настройки поверх текущих.
+    ///
+    /// Движок заменяет конфигурацию целиком: всё, что не передано,
+    /// становится нулём. Так однажды обнулился `RetrackersMode`, и раздачи
+    /// без трекеров в магните (Rutracker, Kinozal) искали пиров только
+    /// через DHT — на телефоне бесконечно. Поэтому сначала читаем текущие
+    /// настройки и меняем только свои ключи.
     public func applySettings(_ settings: EngineSettings) async throws {
+        var merged = (try? await rawSettings()) ?? [:]
+        merged.merge(settings.wireRepresentation) { _, ours in ours }
         _ = try await send("/settings", body: [
             "action": "set",
-            "sets": settings.wireRepresentation,
+            "sets": merged,
         ])
     }
 

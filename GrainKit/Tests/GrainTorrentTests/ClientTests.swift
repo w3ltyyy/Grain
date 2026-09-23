@@ -192,6 +192,46 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(sets["EnableBonjour"] as? Bool, false)
         XCTAssertEqual(sets["ConnectionsLimit"] as? Int, 25)
         XCTAssertEqual(sets["PreloadCache"] as? Int, 50)
+        XCTAssertEqual(sets["RetrackersMode"] as? Int, 1)
+    }
+
+    /// Движок заменяет конфигурацию целиком, поэтому чужие ключи должны
+    /// вернуться к нему нетронутыми, а свои — перезаписать текущие.
+    func testSettingsAreMergedOverCurrentOnes() async throws {
+        let session = MockProtocol.makeSession()
+        nonisolated(unsafe) var sent: [String: Any]?
+        MockProtocol.handler = { request in
+            let body = request.bodyObject
+            if body?["action"] as? String == "get" {
+                return (200, Data(#"{"RetrackersMode":0,"SslPort":8091,"FriendlyName":"x"}"#.utf8))
+            }
+            sent = body
+            return (200, Data("{}".utf8))
+        }
+        let client = TorrServerClient(port: 9999, session: session)
+        try await client.applySettings(.mobileDefaults(for: .phone, cachePath: "/tmp/cache"))
+
+        let sets = try XCTUnwrap(sent?["sets"] as? [String: Any])
+        XCTAssertEqual(sets["SslPort"] as? Int, 8091)
+        XCTAssertEqual(sets["FriendlyName"] as? String, "x")
+        XCTAssertEqual(sets["RetrackersMode"] as? Int, 1)
+        XCTAssertEqual(sets["EnableIPv6"] as? Bool, true)
+    }
+
+    func testMagnetWithoutTrackersGetsPublicOnes() {
+        let magnet = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel"
+        let enriched = PublicTrackers.enrich(magnet)
+        XCTAssertTrue(enriched.hasPrefix(magnet))
+        XCTAssertTrue(enriched.contains("&tr=http%3A%2F%tracker.example%2Fann%3Fmagnet"))
+        XCTAssertEqual(enriched.components(separatedBy: "&tr=").count - 1, PublicTrackers.all.count)
+    }
+
+    func testExistingTrackersAreNotDuplicated() {
+        let magnet = "magnet:?xt=urn:btih:abc&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"
+        let enriched = PublicTrackers.enrich(magnet)
+        XCTAssertEqual(enriched.components(separatedBy: "udp%3A%2F%2Ftracker.opentrackr.org").count - 1, 1)
+        XCTAssertTrue(enriched.contains("http%3A%2F%2Ftracker.opentrackr.org"))
+        XCTAssertEqual(PublicTrackers.enrich("https://example.com/a.torrent"), "https://example.com/a.torrent")
     }
 }
 

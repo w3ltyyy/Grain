@@ -33,6 +33,12 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     /// DHT и PEX нужны, чтобы вообще найти пиров.
     public var disableDHT: Bool
     public var disablePEX: Bool
+    /// Добавлять ли к раздаче трекеры из списка движка: 1 — добавлять.
+    /// Без этого магнит без `tr=` живёт одним DHT и может не найти никого.
+    public var retrackersMode: Int
+    /// IPv6 выключен в движке по умолчанию, а у сотовых операторов за ним
+    /// часто прямые адреса вместо общего NAT — больше пиров достижимо.
+    public var enableIPv6: Bool
     /// Через сколько секунд выгружать неиспользуемый торрент.
     public var torrentDisconnectTimeout: Int
     /// Ограничение скорости загрузки, байт/с. 0 — без ограничения.
@@ -58,6 +64,8 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         disableUPNP: Bool = true,
         disableDHT: Bool = false,
         disablePEX: Bool = false,
+        retrackersMode: Int = 1,
+        enableIPv6: Bool = true,
         torrentDisconnectTimeout: Int = 30,
         downloadRateLimit: Int = 0,
         enableBonjour: Bool = false,
@@ -75,6 +83,8 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         self.disableUPNP = disableUPNP
         self.disableDHT = disableDHT
         self.disablePEX = disablePEX
+        self.retrackersMode = retrackersMode
+        self.enableIPv6 = enableIPv6
         self.torrentDisconnectTimeout = torrentDisconnectTimeout
         self.downloadRateLimit = downloadRateLimit
         self.enableBonjour = enableBonjour
@@ -127,6 +137,8 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             "DisableUPNP": disableUPNP,
             "DisableDHT": disableDHT,
             "DisablePEX": disablePEX,
+            "RetrackersMode": retrackersMode,
+            "EnableIPv6": enableIPv6,
             "TorrentDisconnectTimeout": torrentDisconnectTimeout,
             "DownloadRateLimit": downloadRateLimit,
             "EnableBonjour": enableBonjour,
