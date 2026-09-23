@@ -43,6 +43,15 @@ public final class VideoPlayerModel: NSObject {
     /// безлико — «Track 3», — и без этого выбрать язык невозможно.
     @ObservationIgnored private var externalAudioLabels: [String] = []
     @ObservationIgnored private var externalSubtitleLabels: [String] = []
+    @ObservationIgnored private var lastLoad: (url: URL, audio: [LabeledTrack], subtitles: [LabeledTrack], voice: String?)?
+    @ObservationIgnored private var pendingRestore: Restore?
+
+    private struct Restore {
+        let position: TimeInterval
+        let audio: Int32?
+        let subtitle: Int32?
+        let delays: (TimeInterval, TimeInterval)
+    }
 
     public override init() {
         super.init()
@@ -56,22 +65,37 @@ public final class VideoPlayerModel: NSObject {
     ///     перевод Гоблина в `.ac3` рядом с видео.
     ///   - voice: перевод, выбранный в листе «Как смотреть». Совпадающая
     ///     дорожка включится сама.
+    ///   - style: размер и фон субтитров. VLC читает их при открытии
+    ///     видео, поэтому смена стиля — это ``reload(style:)``.
     public func load(
         _ url: URL,
         externalAudio: [LabeledTrack] = [],
         subtitles: [LabeledTrack] = [],
-        voice: String? = nil
+        voice: String? = nil,
+        style: SubtitleStyle = SubtitleStyle()
     ) {
         activateAudioSession()
         preferredVoice = voice
         appliedPreferences = false
         externalAudioLabels = externalAudio.map(\.label)
         externalSubtitleLabels = subtitles.map(\.label)
+        lastLoad = (url, externalAudio, subtitles, voice)
+        // Следующая серия грузится в тот же плеер — состояние прошлой
+        // не должно в неё протечь.
+        status = .opening
+        time = 0
+        duration = 0
+        videoAspect = nil
+        audioTracks = []
+        subtitleTracks = []
+        currentAudio = nil
+        currentSubtitle = nil
 
         let media = VLCMedia(url: url)
         // Торрент отдаёт данные неровно: без запаса в несколько секунд
         // картинка будет замирать на каждом провале скорости.
         media.addOptions(["network-caching": 5000])
+        media.addOptions(style.vlcOptions)
         player.media = media
 
         for audio in externalAudio {
@@ -81,6 +105,71 @@ public final class VideoPlayerModel: NSObject {
             player.addPlaybackSlave(subtitle.url, type: .subtitle, enforce: false)
         }
         player.play()
+        if rate != 1 { player.rate = rate }
+    }
+
+    /// Перезапуск с той же секунды и теми же дорожками — чтобы применить
+    /// новый стиль субтитров.
+    public func reload(style: SubtitleStyle) {
+        guard let last = lastLoad else { return }
+        let position = time
+        let audio = currentAudio
+        let subtitle = currentSubtitle
+        let delays = (subtitleDelay, audioDelay)
+        load(last.url, externalAudio: last.audio, subtitles: last.subtitles, voice: last.voice, style: style)
+        appliedPreferences = true
+        pendingRestore = Restore(position: position, audio: audio, subtitle: subtitle, delays: delays)
+    }
+
+    /// Субтитры позже (+) или раньше (−), секунды.
+    public var subtitleDelay: TimeInterval = 0 {
+        didSet { player.currentVideoSubTitleDelay = Int(subtitleDelay * 1_000_000) }
+    }
+
+    /// Звук позже (+) или раньше (−), секунды.
+    public var audioDelay: TimeInterval = 0 {
+        didSet { player.currentAudioPlaybackDelay = Int(audioDelay * 1_000_000) }
+    }
+
+    // MARK: - Трансляция
+
+    /// Телевизоры и приставки в сети, на которые VLC умеет отдавать видео.
+    public private(set) var castTargets: [CastTarget] = []
+    public private(set) var castingTo: CastTarget?
+    @ObservationIgnored private var discoverers: [VLCRendererDiscoverer] = []
+    @ObservationIgnored private var castHelper: CastDelegate?
+
+    /// Начинает искать телевизоры. iOS при первом поиске спросит доступ
+    /// к локальной сети — поэтому только по нажатию, не при старте.
+    public func startCastDiscovery() {
+        guard discoverers.isEmpty else { return }
+        let helper = CastDelegate { [weak self] in self?.refreshCastTargets() }
+        castHelper = helper
+        for description in VLCRendererDiscoverer.list() ?? [] {
+            guard let discoverer = VLCRendererDiscoverer(name: description.name) else { continue }
+            discoverer.delegate = helper
+            if discoverer.start() { discoverers.append(discoverer) }
+        }
+    }
+
+    public func stopCastDiscovery() {
+        discoverers.forEach { $0.stop() }
+        discoverers = []
+    }
+
+    public func cast(to target: CastTarget?) {
+        let item = target.flatMap { target in
+            discoverers.flatMap(\.renderers).first { $0.name == target.name && $0.type == target.type }
+        }
+        player.setRendererItem(item)
+        castingTo = item == nil ? nil : target
+    }
+
+    fileprivate func refreshCastTargets() {
+        let items = discoverers.flatMap(\.renderers)
+        let targets = items.map { CastTarget(name: $0.name, type: $0.type) }
+        var seen = Set<CastTarget>()
+        castTargets = targets.filter { seen.insert($0).inserted }
     }
 
     public func togglePlay() {
@@ -114,6 +203,8 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func stop() {
+        if castingTo != nil { cast(to: nil) }
+        stopCastDiscovery()
         player.stop()
         // Другие приложения — музыка, подкасты — получают звук обратно.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -133,16 +224,21 @@ public final class VideoPlayerModel: NSObject {
 
     // MARK: - Состояние
 
+    /// Каждое присваивание наблюдаемому свойству перерисовывает всех, кто
+    /// его читает, — даже тем же значением. Состояние обновляется десятки
+    /// раз в секунду, поэтому пишется только то, что изменилось.
     fileprivate func refreshState() {
+        let next: Status?
         switch player.state {
-        case .opening: status = .opening
-        case .buffering: status = player.isPlaying ? .playing : .buffering
-        case .playing: status = .playing
-        case .paused: status = .paused
-        case .ended, .stopped: status = .ended
-        case .error: status = .failed
-        default: break
+        case .opening: next = .opening
+        case .buffering: next = player.isPlaying ? .playing : .buffering
+        case .playing: next = .playing
+        case .paused: next = .paused
+        case .ended, .stopped: next = .ended
+        case .error: next = .failed
+        default: next = nil
         }
+        if let next, next != status { status = next }
         refreshTracks()
     }
 
@@ -151,12 +247,22 @@ public final class VideoPlayerModel: NSObject {
             let size = player.videoSize
             if size.width > 0, size.height > 0 { videoAspect = size.width / size.height }
         }
-        time = TimeInterval(player.time.intValue) / 1000
+        let now = TimeInterval(player.time.intValue) / 1000
+        if now != time { time = now }
         if let length = player.media?.length.intValue, length > 0 {
-            duration = TimeInterval(length) / 1000
+            let total = TimeInterval(length) / 1000
+            if total != duration { duration = total }
         }
         if status == .opening || status == .buffering, player.isPlaying { status = .playing }
         refreshTracks()
+        if let restore = pendingRestore, duration > 0, player.isPlaying {
+            pendingRestore = nil
+            seek(to: restore.position)
+            if let audio = restore.audio, let track = audioTracks.first(where: { $0.id == audio }) { selectAudio(track) }
+            selectSubtitle(subtitleTracks.first { $0.id == restore.subtitle })
+            subtitleDelay = restore.delays.0
+            audioDelay = restore.delays.1
+        }
     }
 
     private func refreshTracks() {
@@ -165,7 +271,8 @@ public final class VideoPlayerModel: NSObject {
             external: externalAudioLabels
         )
         if audio != audioTracks { audioTracks = audio }
-        currentAudio = player.currentAudioTrackIndex
+        let audioIndex = player.currentAudioTrackIndex
+        if audioIndex != currentAudio { currentAudio = audioIndex }
 
         let subtitles = Self.label(
             Self.tracks(names: player.videoSubTitlesNames, indexes: player.videoSubTitlesIndexes)
@@ -174,7 +281,8 @@ public final class VideoPlayerModel: NSObject {
         )
         if subtitles != subtitleTracks { subtitleTracks = subtitles }
         let subtitle = player.currentVideoSubTitleIndex
-        currentSubtitle = subtitle >= 0 ? subtitle : nil
+        let selected: Int32? = subtitle >= 0 ? subtitle : nil
+        if selected != currentSubtitle { currentSubtitle = selected }
 
         // Дорожки становятся известны только после начала воспроизведения,
         // поэтому выбор применяется здесь и один раз: дальше решает зритель.
@@ -187,6 +295,10 @@ public final class VideoPlayerModel: NSObject {
             // VLC сам включает первые подключённые субтитры — часто на
             // чужом языке. При переводе они выключены, при оригинале — русские.
             selectSubtitle(TrackMatcher.bestSubtitle(in: subtitles, voice: preferredVoice))
+            // Сдвиги зритель подбирает под перевод — у следующей серии
+            // той же раздачи они те же.
+            if subtitleDelay != 0 { player.currentVideoSubTitleDelay = Int(subtitleDelay * 1_000_000) }
+            if audioDelay != 0 { player.currentAudioPlaybackDelay = Int(audioDelay * 1_000_000) }
         }
     }
 
@@ -242,7 +354,90 @@ public struct VideoSurface: UIViewRepresentable {
         self.model = model
     }
 
-    public func makeUIView(context: Context) -> UIView { model.surface }
+    public func makeUIView(context: Context) -> UIView {
+        SurfaceContainer(surface: model.surface)
+    }
+
     public func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// Держатель поверхности. Поверхность у плеера одна, а показывается она
+/// то во весь экран, то в мини-плеере: новый держатель забирает её себе,
+/// как только появляется в окне. Старый, уходя, её уже не держит.
+private final class SurfaceContainer: UIView {
+    private let surface: UIView
+
+    init(surface: UIView) {
+        self.surface = surface
+        super.init(frame: .zero)
+        backgroundColor = .black
+        clipsToBounds = true
+        adopt()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { adopt() }
+    }
+
+    private func adopt() {
+        guard surface.superview !== self else { return }
+        surface.removeFromSuperview()
+        surface.frame = bounds
+        surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(surface)
+    }
+}
+
+/// Телевизор или приставка в сети.
+public struct CastTarget: Sendable, Hashable, Identifiable {
+    public let name: String
+    public let type: String
+
+    public var id: String { type + ":" + name }
+    /// Chromecast или что-то другое — для иконки.
+    public var isChromecast: Bool { type.lowercased().contains("chromecast") }
+}
+
+private final class CastDelegate: NSObject, VLCRendererDiscovererDelegate, @unchecked Sendable {
+    let onChange: @MainActor @Sendable () -> Void
+
+    init(onChange: @escaping @MainActor @Sendable () -> Void) {
+        self.onChange = onChange
+    }
+
+    func rendererDiscovererItemAdded(_ rendererDiscoverer: VLCRendererDiscoverer, item: VLCRendererItem) {
+        let onChange = onChange
+        Task { @MainActor in onChange() }
+    }
+
+    func rendererDiscovererItemDeleted(_ rendererDiscoverer: VLCRendererDiscoverer, item: VLCRendererItem) {
+        let onChange = onChange
+        Task { @MainActor in onChange() }
+    }
+}
+
+/// Внешний вид субтитров.
+public struct SubtitleStyle: Codable, Sendable, Hashable {
+    /// Масштаб текста, проценты: 100 — как задумал VLC.
+    public var scale: Int
+    /// Подложка под текстом — читаемость на светлых кадрах.
+    public var background: Bool
+
+    public init(scale: Int = 100, background: Bool = false) {
+        self.scale = scale
+        self.background = background
+    }
+
+    var vlcOptions: [String: Any] {
+        var options: [String: Any] = ["sub-text-scale": scale]
+        if background {
+            options["freetype-background-opacity"] = 160
+            options["freetype-background-color"] = 0
+        }
+        return options
+    }
 }
 #endif

@@ -5,7 +5,6 @@ import GrainCore
 struct GrainApp: App {
     @State private var model = AppModel()
     @AppStorage("appearance") private var appearance = Appearance.dark
-    @State private var openedMagnet: TorrentCandidate?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -27,6 +26,7 @@ struct GrainApp: App {
                     SettingsScreen()
                 }
             }
+            .modifier(PlayerHost())
             .overlay { FlightLayer() }
             .environment(model)
             .tint(Palette.accent)
@@ -39,15 +39,18 @@ struct GrainApp: App {
                 if phase == .active { model.downloads.wake() }
             }
             .onOpenURL { url in
-                openedMagnet = TorrentCandidate.fromMagnet(url)
+                model.openedMagnet = TorrentCandidate.fromMagnet(url)
             }
-            .sheet(item: $openedMagnet) { candidate in
+            // Движок стартует сразу: пока зритель листает главную, Go-рантайм
+            // и DHT уже прогреваются, и фильм запускается быстрее.
+            .task { model.warmUpEngine() }
+            .sheet(item: Binding(get: { model.openedMagnet }, set: { model.openedMagnet = $0 })) { candidate in
                 NavigationStack {
                     PreparationScreen(session: WatchSession(candidate: candidate))
                         .environment(\.isInSheet, true)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Закрыть") { openedMagnet = nil }
+                                Button("Закрыть") { model.openedMagnet = nil }
                             }
                         }
                 }

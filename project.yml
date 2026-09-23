@@ -53,7 +53,9 @@ targets:
           - CFBundleURLName: app.grain.magnet
             CFBundleURLSchemes: [magnet]
             CFBundleTypeRole: Viewer
-        NSLocalNetworkUsageDescription: Grain обменивается данными с пирами в локальной сети, чтобы быстрее загружать видео.
+        NSLocalNetworkUsageDescription: Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.
+        # Chromecast и другие приёмники объявляют себя через Bonjour.
+        NSBonjourServices: [_googlecast._tcp]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.grain.Grain

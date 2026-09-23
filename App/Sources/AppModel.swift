@@ -4,6 +4,7 @@ import GrainIndexers
 import GrainTorrent
 import GrainMetadata
 import GrainLibrary
+import GrainPlayer
 
 /// Общее состояние приложения: индексатор, движок, предпочтения.
 @MainActor
@@ -52,6 +53,65 @@ final class AppModel {
     func record(_ progress: WatchProgress) {
         history.record(progress)
         saveHistory()
+        // Начатое — уже не «буду смотреть», а «смотрю».
+        if watchlist.items.contains(where: { "\($0.kind.rawValue):\($0.id)" == progress.titleKey }) {
+            watchlist.removeStarted(titleKey: progress.titleKey)
+            saveWatchlist()
+        }
+    }
+
+    // MARK: - Плеер
+
+    /// Плеер один на всё приложение — сворачивается и живёт над экранами.
+    let player = PlayerCenter()
+    /// Магнит, открытый из браузера или мессенджера.
+    var openedMagnet: TorrentCandidate?
+
+    var subtitleStyle: SubtitleStyle = AppModel.load(SubtitleStyle.self, key: "subtitleStyle") ?? SubtitleStyle() {
+        didSet { Self.store(subtitleStyle, key: "subtitleStyle") }
+    }
+
+    /// Выученные заставки и титры сериалов.
+    private var showTimings: [String: ShowTimings] = AppModel.load([String: ShowTimings].self, key: "showTimings") ?? [:]
+
+    func timings(for titleKey: String) -> ShowTimings {
+        showTimings[titleKey] ?? ShowTimings()
+    }
+
+    func storeTimings(_ timings: ShowTimings, for titleKey: String) {
+        showTimings[titleKey] = timings
+        Self.store(showTimings, key: "showTimings")
+    }
+
+    /// Раздача больше не нужна: плеер закрыт и её не качают.
+    func releaseTorrent(hash: String) {
+        guard !downloads.isBusy(hash: hash), !player.isPlaying(hash: hash), let client else { return }
+        Task { try? await client.drop(hash: hash) }
+    }
+
+    // MARK: - Буду смотреть
+
+    private(set) var watchlist: Watchlist = AppModel.load(Watchlist.self, key: "watchlist") ?? Watchlist()
+
+    func isInWatchlist(_ item: MediaSummary) -> Bool { watchlist.contains(item) }
+
+    @discardableResult
+    func toggleWatchlist(_ item: MediaSummary) -> Bool {
+        let added = watchlist.toggle(item)
+        saveWatchlist()
+        return added
+    }
+
+    private func saveWatchlist() { Self.store(watchlist, key: "watchlist") }
+
+    private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private static func store<T: Encodable>(_ value: T, key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 
     func forget(titleKey: String) {
@@ -126,6 +186,7 @@ final class AppModel {
             preferences = initial
         }
         showsDownloadsTab = !downloads.records.isEmpty
+        player.model = self
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.engineClient()

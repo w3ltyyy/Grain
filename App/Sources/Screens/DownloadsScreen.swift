@@ -5,7 +5,6 @@ import GrainPlayer
 /// Скачанное для просмотра без интернета.
 struct DownloadsScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var playing: PlaybackRequest?
 
     private var downloads: DownloadManager { model.downloads }
 
@@ -20,9 +19,6 @@ struct DownloadsScreen: View {
             }
             .background(Palette.ground)
             .navigationTitle("Загрузки")
-            .fullScreenCover(item: $playing) { request in
-                PlayerScreen(request: request)
-            }
         }
     }
 
@@ -111,7 +107,7 @@ struct DownloadsScreen: View {
     // MARK: - Просмотр
 
     private func play(_ record: DownloadRecord) {
-        playing = request(for: record)
+        model.player.play(request(for: record))
     }
 
     /// Запрос к плееру для локального файла. Позиция общая с онлайн-
@@ -119,20 +115,23 @@ struct DownloadsScreen: View {
     private func request(for record: DownloadRecord) -> PlaybackRequest {
         let saved = model.history.progress(titleKey: record.titleKey, season: record.season, episode: record.episode)
         let resume = saved?.candidate.infoHash == record.candidate.infoHash ? saved?.resumePosition : nil
-        let episodeLabel = record.season.flatMap { s in record.episode.map { " · S\(s)E\($0)" } } ?? ""
         let model = self.model
         return PlaybackRequest(
             url: downloads.localURL(record),
-            title: record.title + episodeLabel,
+            title: record.title,
+            item: record.item,
+            titleKey: record.titleKey,
+            season: record.season,
+            episode: record.episode,
             voice: record.voice,
             resumeAt: resume,
             next: nextDownloaded(after: record).map { next in
-                NextUp(label: next.season.flatMap { s in next.episode.map { "Сезон \(s), серия \($0)" } }) {
-                    playing = request(for: next)
+                NextUp(label: next.episode.map { PlaybackBuilder.label(season: next.season, episode: $0) }) {
+                    request(for: next)
                 }
             },
-            onProgress: { position, duration in
-                model.record(WatchProgress(
+            onProgress: { [weak model] position, duration in
+                model?.record(WatchProgress(
                     titleKey: record.titleKey,
                     item: record.item,
                     title: record.title,

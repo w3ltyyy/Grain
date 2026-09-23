@@ -15,6 +15,9 @@ struct WatchSession: Hashable {
     var target: EpisodeTarget? = nil
     /// Перевод из листа «Как смотреть» — плеер включит эту дорожку.
     var voice: String? = nil
+    /// Запасные раздачи того же качества и перевода: подготовка открывает
+    /// их вместе с основной и берёт ту, что оживёт первой.
+    var alternates: [TorrentCandidate] = []
 
     /// Ключ тайтла в истории просмотра.
     var titleKey: String {

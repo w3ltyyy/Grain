@@ -90,7 +90,8 @@ struct TitleScreen: View {
                 model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
                 sheet = nil
                 destination = .preparation(WatchSession(
-                    item: item, candidate: tier.best, target: content.target, voice: voice.identity.label
+                    item: item, candidate: tier.best, target: content.target, voice: voice.identity.label,
+                    alternates: tier.alternatives
                 ))
             }
             .presentationDetents([.medium, .large])
@@ -319,7 +320,8 @@ struct TitleScreen: View {
                let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) {
                 destination = .preparation(WatchSession(
-                    item: item, candidate: tier.best, target: target, voice: voice.identity.label
+                    item: item, candidate: tier.best, target: target, voice: voice.identity.label,
+                    alternates: tier.alternatives
                 ))
             } else {
                 sheet = SheetContent(options: options, target: target)

@@ -14,10 +14,9 @@ import GrainLibrary
 struct PreparationScreen: View {
     let session: WatchSession
 
-    private var candidate: TorrentCandidate { session.candidate }
-    /// Серия, которую смотрим сейчас. После автоперехода к следующей
-    /// серии пака она уже не та, с которой экран открылся.
-    private var target: EpisodeTarget? { current ?? session.target }
+    /// Раздача, победившая в гонке, — до её окончания основная.
+    private var candidate: TorrentCandidate { chosen ?? session.candidate }
+    private var target: EpisodeTarget? { session.target }
     private var voice: String? { session.voice }
 
     @Environment(AppModel.self) private var model
@@ -26,13 +25,11 @@ struct PreparationScreen: View {
     @State private var layout: MediaLayout?
     @State private var file: TorrentFile?
     @State private var client: TorrServerClient?
-    @State private var playing: PlaybackRequest?
+    @State private var chosen: TorrentCandidate?
+    @Environment(\.dismiss) private var dismiss
     @State private var attempt = 0
     /// Фильм уже запускался сам — после возврата из плеера повторно не стартуем.
     @State private var autoStarted = false
-    @State private var current: EpisodeTarget?
-    /// Следующая серия, которой нет в этой раздаче, — ищется через карточку.
-    @State private var nextRoute: Route?
     /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
     @State private var now = Date()
@@ -96,12 +93,7 @@ struct PreparationScreen: View {
         .onChange(of: stage) { autoStartIfReady() }
         .onDisappear(perform: release)
         .sensoryFeedback(.success, trigger: stage == .ready)
-        .fullScreenCover(item: $playing) { request in
-            PlayerScreen(request: request)
-        }
-        .navigationDestination(item: $nextRoute) { route in
-            RouteView(route: route)
-        }
+
     }
 
     // MARK: - Текст
@@ -178,23 +170,19 @@ struct PreparationScreen: View {
             }
             .buttonStyle(.pressable)
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
-        } else if file != nil {
-            // Запуск сам по готовности буфера; кнопка — для нетерпеливых
-            // и для возврата из плеера.
+        } else if file != nil, stage != .ready {
+            // Запуск сам по готовности буфера; кнопка — для нетерпеливых.
+            // Когда буфер набран, фильм уже стартует, и её нет.
             Button {
-                playing = playbackRequest()
+                startPlayback()
             } label: {
-                if stage == .ready {
-                    AccentButtonLabel(title: "Смотреть")
-                } else {
-                    Label("Смотреть сейчас", systemImage: "play.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .background(.white.opacity(0.1), in: .capsule)
-                        .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
-                }
+                Label("Смотреть сейчас", systemImage: "play.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(.white.opacity(0.1), in: .capsule)
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
             }
             .buttonStyle(.pressable(scale: 0.97))
             .transition(.opacity)
@@ -281,7 +269,7 @@ struct PreparationScreen: View {
         let entry = layout?.episodes.first { $0.video.id == file.id }
         do {
             try model.downloads.enqueue(
-                session: session, file: file, details: details,
+                session: liveSession, file: file, details: details,
                 season: target?.season ?? entry?.season,
                 episode: target?.episode ?? entry?.episode
             )
@@ -389,103 +377,41 @@ struct PreparationScreen: View {
 
     /// Буфер набран — фильм стартует сам, один раз.
     private func autoStartIfReady() {
-        guard stage == .ready, !autoStarted, playing == nil else { return }
+        guard stage == .ready, !autoStarted else { return }
         autoStarted = true
         Task {
-            // Мгновение на галочку и отклик — иначе экран мелькает.
-            try? await Task.sleep(for: .milliseconds(450))
-            guard stage == .ready, playing == nil else { return }
-            playing = playbackRequest()
+            // Мгновение на отклик — иначе экран мелькает.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard stage == .ready else { return }
+            startPlayback()
         }
     }
 
     // MARK: - Плеер
 
-    /// Собирает запрос к плееру: видео, внешние дорожки и субтитры.
-    ///
-    /// Внешние дорожки берутся из раскладки серии — например, перевод
-    /// Гоблина отдельным `.ac3` рядом с видео. У фильма субтитры обычно
-    /// лежат в раздаче россыпью, и подключаются все.
+    /// Сессия с раздачей, победившей в гонке.
+    private var liveSession: WatchSession {
+        WatchSession(item: session.item, candidate: candidate, target: session.target, voice: session.voice)
+    }
+
     private func playbackRequest() -> PlaybackRequest? {
         guard let file, let client, let torrent else { return nil }
-        let stream = { (item: TorrentFile) in
-            client.streamURL(hash: torrent.hash, fileID: item.id, name: item.name)
-        }
-        let entry = layout?.episodes.first { $0.video.id == file.id }
-
-        // Звук подписывается папкой, в которой лежит: это и есть название
-        // перевода — «Goblin», «LostFilm».
-        let audio = (entry?.audioTracks ?? []).map { track in
-            LabeledTrack(url: stream(track.file), label: track.label ?? track.file.name)
-        }
-        let subtitleFiles: [(file: TorrentFile, folder: String?)] = entry.map {
-            $0.subtitles.map { ($0.file, $0.label) }
-        } ?? torrent.subtitleFiles.map { ($0, nil) }
-        let subtitles = subtitleFiles.map { item in
-            LabeledTrack(
-                url: stream(item.file),
-                label: TrackMatcher.subtitleLabel(fileName: item.file.name, folder: item.folder)
-            )
-        }
-
-        // Серия берётся из раскладки файлов: у магнита, открытого из
-        // браузера, цели нет, но номер серии в паке всё равно известен.
-        let season = target?.season ?? entry?.season
-        let episode = target?.episode ?? entry?.episode
-        let saved = model.history.progress(titleKey: session.titleKey, season: season, episode: episode)
-        // Продолжаем только на той же раздаче: у другого рипа может быть
-        // другой монтаж, и позиция промахнётся.
-        let resume = saved?.candidate.infoHash == candidate.infoHash ? saved?.resumePosition : nil
-
-        let title = session.item?.title ?? candidate.title
-        let next = nextUp(after: entry, season: season, episode: episode)
-        let session = self.session
-        let model = self.model
-        return PlaybackRequest(
-            url: stream(file),
-            title: entry.map { "\(title) · \($0.label)" } ?? title,
-            externalAudio: audio,
-            subtitles: subtitles,
-            voice: voice,
-            resumeAt: resume,
-            next: next,
-            onProgress: { position, duration in
-                model.record(WatchProgress(
-                    titleKey: session.titleKey,
-                    item: session.item,
-                    title: title,
-                    season: season,
-                    episode: episode,
-                    position: position,
-                    duration: duration,
-                    candidate: session.candidate,
-                    voice: session.voice
-                ))
-            }
+        return PlaybackBuilder.request(
+            .init(session: liveSession, client: client, torrent: torrent, layout: layout),
+            file: file, target: target, model: model
         )
     }
 
-    /// Следующая серия. Сначала — в этой же раздаче: пак сезона качается
-    /// одним торрентом, и переход мгновенный. Иначе у сериала из каталога
-    /// карточка найдёт следующую серию сама, с тем же переводом.
-    private func nextUp(after entry: EpisodeEntry?, season: Int?, episode: Int?) -> NextUp? {
-        if let layout, let entry,
-           let index = layout.episodes.firstIndex(where: { $0.video.id == entry.video.id }),
-           index + 1 < layout.episodes.count {
-            let next = layout.episodes[index + 1]
-            let nextSeason = next.season ?? season
-            return NextUp(label: nextSeason.map { "Сезон \($0), серия \(next.episode)" } ?? "Серия \(next.episode)") {
-                current = nextSeason.map { EpisodeTarget(season: $0, episode: next.episode) }
-                autoStarted = false
-                file = next.video
-            }
+    /// Отдаёт фильм общему плееру и уходит: свернёшь плеер — под ним
+    /// карточка фильма, а не экран раздачи.
+    private func startPlayback() {
+        guard let request = playbackRequest() else { return }
+        model.player.play(request)
+        if isInSheet {
+            model.openedMagnet = nil
+        } else {
+            dismiss()
         }
-        if let item = session.item, item.kind == .tv, let season, let episode {
-            return NextUp(label: nil) {
-                nextRoute = .title(item, autoplay: EpisodeTarget(season: season, episode: episode))
-            }
-        }
-        return nil
     }
 
     // MARK: - Работа с движком
@@ -498,19 +424,9 @@ struct PreparationScreen: View {
             self.client = client
 
             stage = .fetchingInfo
-            let added = try await client.add(link: candidate.magnet, title: candidate.title)
-            torrent = added
-
-            // Ждём метаданные, обновляя статистику, чтобы было видно пиров.
-            let deadline = Date().addingTimeInterval(120)
-            while !Task.isCancelled, Date() < deadline {
-                let current = try await client.torrent(hash: added.hash)
-                torrent = current
-                track(current)
-                if current.status.isReady, !current.files.isEmpty { break }
-                try await Task.sleep(for: .milliseconds(500))
-            }
-            guard let ready = torrent, !ready.files.isEmpty else {
+            chosen = nil
+            let ready = try await race(client)
+            guard let ready, !ready.files.isEmpty else {
                 stage = .failed("За две минуты раздача так и не ответила. Попробуйте другую — или выключите VPN, если он включён.")
                 return
             }
@@ -534,6 +450,59 @@ struct PreparationScreen: View {
         } catch {
             stage = .failed(error.localizedDescription)
         }
+    }
+
+    /// Гонка раздач: основная и до двух запасных того же перевода и
+    /// качества открываются разом, побеждает та, что первой отдала список
+    /// файлов с живыми пирами. Проигравшие сразу выгружаются.
+    private func race(_ client: TorrServerClient) async throws -> EngineTorrent? {
+        let first = session.candidate
+        var contenders: [(candidate: TorrentCandidate, hash: String)] = []
+        let added = try await client.add(link: first.magnet, title: first.title)
+        contenders.append((first, added.hash))
+        torrent = added
+        for spare in session.alternates.prefix(2) where spare.infoHash != first.infoHash {
+            if let extra = try? await client.add(link: spare.magnet, title: spare.title) {
+                contenders.append((spare, extra.hash))
+            }
+        }
+
+        let started = Date()
+        let deadline = started.addingTimeInterval(120)
+        while !Task.isCancelled, Date() < deadline {
+            var states: [EngineTorrent] = []
+            for contender in contenders {
+                if let state = try? await client.torrent(hash: contender.hash) { states.append(state) }
+            }
+            guard states.count == contenders.count else {
+                try await Task.sleep(for: .milliseconds(500))
+                continue
+            }
+            // На экране — самая живая из раздач, чтобы цифры не стояли на нуле.
+            let liveliest = states.max { $0.activePeers < $1.activePeers } ?? states[0]
+            torrent = liveliest
+            track(liveliest)
+
+            let probes = states.enumerated().map { index, state in
+                CandidateRace.Probe(
+                    index: index, hasFiles: !state.files.isEmpty,
+                    activePeers: state.activePeers, seeders: state.connectedSeeders,
+                    speed: state.downloadSpeed
+                )
+            }
+            if let winner = CandidateRace.winner(probes, waited: Date().timeIntervalSince(started)) {
+                for (index, contender) in contenders.enumerated() where index != winner {
+                    if !model.downloads.isBusy(hash: contender.hash), !model.player.isPlaying(hash: contender.hash) {
+                        try? await client.drop(hash: contender.hash)
+                    }
+                }
+                if winner != 0 { chosen = contenders[winner].candidate }
+                torrent = states[winner]
+                return states[winner]
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return nil
     }
 
     /// Отмечает, с какого момента загрузка стоит: пока нет списка файлов,
@@ -595,6 +564,8 @@ struct PreparationScreen: View {
     /// Выгружает раздачу из памяти, чтобы не греть устройство впустую.
     private func release() {
         guard let client, let hash = torrent?.hash else { return }
+        // Фильм смотрят в общем плеере — раздача нужна ему.
+        guard !model.player.isPlaying(hash: hash) else { return }
         // Раздачу качают в загрузки — выгрузка оборвала бы их.
         guard !model.downloads.isBusy(hash: hash) else { return }
         Task { try? await client.drop(hash: hash) }
