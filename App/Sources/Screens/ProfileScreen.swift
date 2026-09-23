@@ -138,9 +138,15 @@ struct ProfileScreen: View {
 
     private var stats: some View {
         let hours = Int(model.history.totalWatched / 3600)
+        let minutes = Int(model.history.totalWatched / 60)
         let finished = model.history.finishedCount
         return HStack(spacing: 10) {
-            statTile(value: hours, label: Plural.form(hours, "час", "часа", "часов"), icon: "clock.fill")
+            // Пока не набрался час — в минутах: «0 часов» выглядит как ничего.
+            if hours > 0 {
+                statTile(value: hours, label: Plural.form(hours, "час", "часа", "часов"), icon: "clock.fill")
+            } else {
+                statTile(value: minutes, label: Plural.form(minutes, "минута", "минуты", "минут"), icon: "clock.fill")
+            }
             statTile(value: finished.movies, label: Plural.form(finished.movies, "фильм", "фильма", "фильмов"), icon: "film.fill")
             statTile(value: finished.episodes, label: Plural.form(finished.episodes, "серия", "серии", "серий"), icon: "tv.fill")
         }
@@ -226,7 +232,8 @@ struct ProfileScreen: View {
     private static func since(_ timestamp: TimeInterval) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "ru")
-        formatter.dateFormat = "LLLL yyyy"
+        // MMMM в русской локали — родительный падеж: «с сентября».
+        formatter.dateFormat = "MMMM yyyy"
         return formatter.string(from: Date(timeIntervalSince1970: timestamp))
     }
 }

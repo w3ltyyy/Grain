@@ -20,6 +20,10 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources/Assets.xcassets
+      - path: Shared
+    # Группа приложений — общая папка с виджетом.
+    entitlements:
+      path: App/Grain.entitlements
     configFiles:
       Debug: App/Config/App.xcconfig
       Release: App/Config/App.xcconfig
@@ -73,6 +77,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: YES
     dependencies:
+      - target: GrainWidget
       - package: GrainKit
         product: GrainCore
       - package: GrainKit
@@ -87,6 +92,30 @@ targets:
         product: GrainPlayer
       - package: GrainKit
         product: GrainLibrary
+
+  GrainWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes: ["*.entitlements"]
+      - path: Shared
+    entitlements:
+      path: Widget/GrainWidget.entitlements
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Grain
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.grain.Grain.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
 
 schemes:
   Grain:

@@ -53,6 +53,7 @@ final class AppModel {
     func record(_ progress: WatchProgress) {
         history.record(progress)
         saveHistory()
+        WidgetPublisher.publish(model: self)
         // Начатое — уже не «буду смотреть», а «смотрю».
         if watchlist.items.contains(where: { "\($0.kind.rawValue):\($0.id)" == progress.titleKey }) {
             watchlist.removeStarted(titleKey: progress.titleKey)
@@ -148,6 +149,7 @@ final class AppModel {
     func forget(titleKey: String) {
         history.remove(titleKey: titleKey)
         saveHistory()
+        WidgetPublisher.publish(model: self)
     }
 
     private static var historyURL: URL {

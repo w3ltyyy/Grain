@@ -36,6 +36,16 @@ if lipo -info "${VLC}" | grep -q armv7; then
   mv "${VLC}.arm64" "${VLC}"
 fi
 
+# Подпись без сертификата — только чтобы вшить права на группу
+# приложений: без неё у виджета нет общей с приложением папки. SideStore
+# и AltStore читают права из подписи и переносят в свою.
+BUNDLE="${STAGE}/Payload/Grain.app"
+for framework in "${BUNDLE}"/Frameworks/*; do
+  codesign -f -s - "${framework}" 2>/dev/null
+done
+codesign -f -s - --entitlements "${ROOT}/Widget/GrainWidget.entitlements" "${BUNDLE}/PlugIns/GrainWidget.appex"
+codesign -f -s - --entitlements "${ROOT}/App/Grain.entitlements" "${BUNDLE}"
+
 (cd "${STAGE}" && zip -qry ../Grain.ipa Payload)
 rm -rf "${STAGE}" "${DERIVED}"
 
