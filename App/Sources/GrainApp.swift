@@ -6,6 +6,7 @@ struct GrainApp: App {
     @State private var model = AppModel()
     @AppStorage("appearance") private var appearance = Appearance.dark
     @State private var openedMagnet: TorrentCandidate?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -13,6 +14,10 @@ struct GrainApp: App {
                 Tab("Главная", systemImage: "play.rectangle.on.rectangle") {
                     HomeScreen()
                 }
+                Tab("Загрузки", systemImage: "arrow.down.circle") {
+                    DownloadsScreen()
+                }
+                .badge(model.downloads.activeCount)
                 Tab("Поиск", systemImage: "magnifyingglass", role: .search) {
                     SearchScreen()
                 }
@@ -26,6 +31,10 @@ struct GrainApp: App {
             // Магнит из браузера или мессенджера открывается поверх любой
             // вкладки: обработчик на одном экране терял бы ссылки, пока
             // активна другая вкладка.
+            // Движок мог остановиться, пока приложение было свёрнуто.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.downloads.wake() }
+            }
             .onOpenURL { url in
                 openedMagnet = TorrentCandidate.fromMagnet(url)
             }

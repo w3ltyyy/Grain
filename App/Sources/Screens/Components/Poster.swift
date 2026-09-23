@@ -19,6 +19,21 @@ struct CatalogImage: View {
         Rectangle()
             .fill(Palette.raised)
             .overlay {
+                // Картинки нет совсем — тёмный градиент акцента с плёнкой,
+                // а не серый прямоугольник.
+                if url == nil {
+                    ZStack {
+                        LinearGradient(
+                            colors: [Palette.accent.opacity(0.35), Palette.raised],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                        Image(systemName: "film")
+                            .font(.title2)
+                            .foregroundStyle(.white.opacity(0.35))
+                    }
+                }
+            }
+            .overlay {
                 if let image {
                     Image(uiImage: image)
                         .resizable()

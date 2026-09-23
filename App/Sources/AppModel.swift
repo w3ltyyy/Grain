@@ -30,6 +30,8 @@ final class AppModel {
     /// Info.plist и в исходниках не лежит.
     let catalog: TMDBClient
     let images = TMDBImages()
+    /// Загрузки для просмотра без интернета.
+    let downloads = DownloadManager()
 
     var memory = ChoiceMemory.load() {
         didSet { memory.save() }
@@ -115,6 +117,10 @@ final class AppModel {
                 cellular: false
             )
             preferences = initial
+        }
+        downloads.clientProvider = { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await self.engineClient()
         }
     }
 

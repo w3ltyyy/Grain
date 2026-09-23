@@ -5,8 +5,9 @@ import GrainPlayer
 ///
 /// Жесты как в привычных плеерах: тап — показать управление, двойной тап
 /// слева или справа — десять секунд назад или вперёд, щипок — заполнить
-/// экран без чёрных полос. Озвучку, субтитры и скорость можно сменить
-/// прямо здесь.
+/// экран без чёрных полос, вертикальный свайп слева — яркость, справа —
+/// громкость. Озвучку, субтитры и скорость можно сменить прямо здесь.
+/// В конце серии плеер предлагает следующую и запускает её сам.
 struct PlayerScreen: View {
     let request: PlaybackRequest
 
@@ -22,11 +23,28 @@ struct PlayerScreen: View {
     /// Накопленная перемотка двойными тапами: −30, +20…
     @State private var skipBurst: SkipBurst?
     @State private var skipResetTask: Task<Void, Never>?
+    /// Что сейчас крутит вертикальный свайп и где он начался.
+    @State private var adjust: Adjust?
+    @State private var adjustStart: Float?
+    @State private var adjustHide: Task<Void, Never>?
+    /// Яркость до плеера — возвращается при выходе.
+    @State private var initialBrightness: Float?
+    /// Обратный отсчёт до следующей серии.
+    @State private var nextCountdown: Int?
+    @State private var nextTask: Task<Void, Never>?
+    @State private var nextCancelled = false
+    @State private var nextStarted = false
 
     private struct SkipBurst: Equatable {
         var forward: Bool
         var seconds: Int
         var tick: Int
+    }
+
+    private struct Adjust: Equatable {
+        enum Kind { case brightness, volume }
+        var kind: Kind
+        var level: Float
     }
 
     var body: some View {
@@ -42,7 +60,11 @@ struct PlayerScreen: View {
                     // жестов плеера они бы не доходили.
                     .allowsHitTesting(false)
 
-                gestureLayer(width: proxy.size.width)
+                VolumeHost()
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+
+                gestureLayer(size: proxy.size)
 
                 if model.status == .opening || model.status == .buffering {
                     LoadingArc()
@@ -60,9 +82,20 @@ struct PlayerScreen: View {
                         .allowsHitTesting(false)
                 }
 
+                if let adjust {
+                    adjustIndicator(adjust)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+
                 if controlsVisible {
                     controls
                         .transition(.opacity)
+                }
+
+                if isNextVisible, let next = request.next {
+                    nextCard(next)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
 
                 if let resumeBanner {
@@ -71,6 +104,7 @@ struct PlayerScreen: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: model.status)
+            .animation(Motion.spring, value: isNextVisible)
         }
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(.hidden)
@@ -78,6 +112,7 @@ struct PlayerScreen: View {
         .sensoryFeedback(.impact(weight: .light), trigger: skipBurst?.tick)
         .sensoryFeedback(.selection, trigger: filled)
         .onAppear {
+            initialBrightness = Brightness.level
             model.load(
                 request.url,
                 externalAudio: request.externalAudio,
@@ -89,10 +124,16 @@ struct PlayerScreen: View {
         .onDisappear {
             saveProgress()
             model.stop()
+            nextTask?.cancel()
+            if let initialBrightness { Brightness.set(initialBrightness) }
         }
         .onChange(of: model.status) {
             scheduleHide()
             resumeIfNeeded()
+            if model.status == .ended, request.next != nil, !nextCancelled { playNext() }
+        }
+        .onChange(of: isNextVisible) { _, visible in
+            visible ? startCountdown() : stopCountdown()
         }
         .onChange(of: model.duration) { resumeIfNeeded() }
         // Позиция сохраняется раз в десять секунд: если приложение
@@ -110,8 +151,9 @@ struct PlayerScreen: View {
     /// Одиночный тап ждёт, не будет ли второго, — иначе двойной тап
     /// сначала показывал бы управление. Двойной объявлен первым: так
     /// SwiftUI сам откладывает одиночный.
-    private func gestureLayer(width: CGFloat) -> some View {
-        Color.clear
+    private func gestureLayer(size: CGSize) -> some View {
+        let width = size.width
+        return Color.clear
             .contentShape(.rect)
             .ignoresSafeArea()
             .onTapGesture(count: 2) { location in
@@ -124,13 +166,184 @@ struct PlayerScreen: View {
                 }
             }
             .onTapGesture { toggleControls() }
-            .gesture(
+            .gesture(adjustGesture(in: size))
+            .simultaneousGesture(
                 MagnifyGesture()
                     .onEnded { value in
                         if value.magnification > 1.1 { filled = true }
                         if value.magnification < 0.9 { filled = false }
                     }
             )
+    }
+
+    /// Вертикальный свайп: левая половина — яркость, правая — громкость.
+    /// Горизонтальные движения и касания у краёв, где живут системные
+    /// жесты, не трогаются.
+    private func adjustGesture(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { drag in
+                if adjustStart == nil {
+                    let vertical = abs(drag.translation.height) > abs(drag.translation.width) * 1.3
+                    let y = drag.startLocation.y
+                    guard vertical, y > 60, y < size.height - 60 else { return }
+                    let kind: Adjust.Kind = drag.startLocation.x < size.width / 2 ? .brightness : .volume
+                    let level = kind == .brightness ? Brightness.level : SystemVolume.level
+                    adjustStart = level
+                    adjust = Adjust(kind: kind, level: level)
+                }
+                guard let start = adjustStart, var current = adjust else { return }
+                let delta = Float(-drag.translation.height / (size.height * 0.55))
+                current.level = max(0, min(1, start + delta))
+                switch current.kind {
+                case .brightness: Brightness.set(current.level)
+                case .volume: SystemVolume.set(current.level)
+                }
+                adjustHide?.cancel()
+                withAnimation(.easeOut(duration: 0.15)) { adjust = current }
+            }
+            .onEnded { _ in
+                adjustStart = nil
+                adjustHide = Task {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.3)) { adjust = nil }
+                }
+            }
+    }
+
+    private func adjustIndicator(_ adjust: Adjust) -> some View {
+        let icon: String
+        switch adjust.kind {
+        case .brightness:
+            icon = adjust.level < 0.3 ? "sun.min.fill" : "sun.max.fill"
+        case .volume:
+            icon = adjust.level == 0 ? "speaker.slash.fill"
+                : adjust.level < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill"
+        }
+        return HStack {
+            if adjust.kind == .volume { Spacer() }
+            VStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(height: 22)
+                GeometryReader { proxy in
+                    ZStack(alignment: .bottom) {
+                        Capsule().fill(.white.opacity(0.18))
+                        Capsule()
+                            .fill(Palette.accentGradient)
+                            .frame(height: proxy.size.height * CGFloat(adjust.level))
+                            .shadow(color: Palette.accent.opacity(0.6), radius: 6)
+                    }
+                }
+                .frame(width: 6, height: 150)
+                Text("\(Int((adjust.level * 100).rounded()))")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText())
+            }
+            .foregroundStyle(.white)
+            .padding(.vertical, 16)
+            .frame(width: 52)
+            .background(.ultraThinMaterial, in: .capsule)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 28)
+            if adjust.kind == .brightness { Spacer() }
+        }
+    }
+
+    // MARK: - Следующая серия
+
+    /// Карточка появляется за 25 секунд до конца — примерно там, где
+    /// начинаются титры. У коротких видео её нет: это не сериал.
+    private var isNextVisible: Bool {
+        guard request.next != nil, !nextCancelled, !nextStarted,
+              model.duration > 300, model.status != .opening else { return false }
+        return model.duration - model.time <= 25
+    }
+
+    private func nextCard(_ next: NextUp) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("СЛЕДУЮЩАЯ СЕРИЯ")
+                            .font(.caption2.weight(.heavy))
+                            .tracking(1)
+                            .foregroundStyle(Palette.accentSoft)
+                        Text(next.label ?? "Найдём с тем же переводом")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    Button(action: playNext) {
+                        ZStack {
+                            Circle().stroke(.white.opacity(0.2), lineWidth: 3)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(nextCountdown ?? 10) / 10)
+                                .stroke(Palette.accentGradient, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 15, weight: .bold))
+                        }
+                        .frame(width: 46, height: 46)
+                    }
+                    .buttonStyle(.pressable(scale: 0.9))
+                    Button {
+                        nextCancelled = true
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 28, height: 28)
+                            .background(.white.opacity(0.12), in: .circle)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.leading, 18)
+                .padding(.trailing, 12)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Palette.accent.opacity(0.35))
+                }
+                .environment(\.colorScheme, .dark)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, controlsVisible ? 120 : 36)
+        }
+    }
+
+    private func startCountdown() {
+        nextTask?.cancel()
+        nextCountdown = 10
+        nextTask = Task {
+            while let left = nextCountdown, left > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                withAnimation(.linear(duration: 1)) { nextCountdown = left - 1 }
+            }
+            guard !Task.isCancelled else { return }
+            playNext()
+        }
+    }
+
+    private func stopCountdown() {
+        nextTask?.cancel()
+        nextTask = nil
+        nextCountdown = nil
+    }
+
+    /// Серия засчитывается досмотренной, плеер закрывается, подготовка
+    /// берётся за следующую.
+    private func playNext() {
+        guard let next = request.next, !nextStarted else { return }
+        nextStarted = true
+        stopCountdown()
+        saveProgress()
+        dismiss()
+        next.start()
     }
 
     /// Во сколько раз увеличить кадр, чтобы он закрыл экран целиком.
@@ -559,8 +772,17 @@ struct PlaybackRequest: Identifiable {
     var voice: String?
     /// С какого места продолжить.
     var resumeAt: TimeInterval?
+    /// Следующая серия — плеер предложит её в конце.
+    var next: NextUp?
     /// Сохранение позиции для «Продолжить просмотр».
     var onProgress: (@MainActor (TimeInterval, TimeInterval) -> Void)?
 
     var id: URL { url }
+}
+
+/// Следующая серия: подпись и как её запустить.
+struct NextUp {
+    /// «Сезон 1, серия 4». Нет, когда серию ещё предстоит найти.
+    let label: String?
+    let start: @MainActor () -> Void
 }

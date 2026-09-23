@@ -15,7 +15,9 @@ struct PreparationScreen: View {
     let session: WatchSession
 
     private var candidate: TorrentCandidate { session.candidate }
-    private var target: EpisodeTarget? { session.target }
+    /// Серия, которую смотрим сейчас. После автоперехода к следующей
+    /// серии пака она уже не та, с которой экран открылся.
+    private var target: EpisodeTarget? { current ?? session.target }
     private var voice: String? { session.voice }
 
     @Environment(AppModel.self) private var model
@@ -28,6 +30,9 @@ struct PreparationScreen: View {
     @State private var attempt = 0
     /// Фильм уже запускался сам — после возврата из плеера повторно не стартуем.
     @State private var autoStarted = false
+    @State private var current: EpisodeTarget?
+    /// Следующая серия, которой нет в этой раздаче, — ищется через карточку.
+    @State private var nextRoute: Route?
     /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
     @State private var now = Date()
@@ -57,6 +62,19 @@ struct PreparationScreen: View {
             .padding(.horizontal, 28)
             .padding(.bottom, 36)
         }
+        .overlay(alignment: .top) {
+            if let downloadMessage {
+                Label(downloadMessage, systemImage: "arrow.down.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .environment(\.colorScheme, .dark)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .ignoresSafeArea(edges: .top)
         .background(.black)
         .preferredColorScheme(.dark)
@@ -65,6 +83,7 @@ struct PreparationScreen: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { episodeMenu }
+        .toolbar { downloadButton }
         .task(id: attempt) { await start() }
         .task(id: file?.id) { await buffer() }
         .onChange(of: stage) { autoStartIfReady() }
@@ -72,6 +91,9 @@ struct PreparationScreen: View {
         .sensoryFeedback(.success, trigger: stage == .ready)
         .fullScreenCover(item: $playing) { request in
             PlayerScreen(request: request)
+        }
+        .navigationDestination(item: $nextRoute) { route in
+            RouteView(route: route)
         }
     }
 
@@ -175,7 +197,7 @@ struct PreparationScreen: View {
     /// Серия пака — только когда её выбирает зритель, а не карточка.
     @ToolbarContentBuilder
     private var episodeMenu: some ToolbarContent {
-        if target == nil, let layout, layout.episodes.count > 1 {
+        if session.target == nil, let layout, layout.episodes.count > 1 {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ForEach(layout.episodes.prefix(80)) { entry in
@@ -198,6 +220,71 @@ struct PreparationScreen: View {
                     .labelStyle(.titleAndIcon)
                 }
             }
+        }
+    }
+
+    // MARK: - Загрузка
+
+    @State private var downloadMessage: String?
+
+    private var downloaded: DownloadRecord? {
+        guard let file else { return nil }
+        return model.downloads.record(infoHash: candidate.infoHash, fileID: file.id)
+    }
+
+    @ToolbarContentBuilder
+    private var downloadButton: some ToolbarContent {
+        if let file {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    download(file)
+                } label: {
+                    Image(systemName: downloadIcon)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .disabled(!canDownload)
+                .sensoryFeedback(.success, trigger: downloaded?.id)
+            }
+        }
+    }
+
+    /// Качать можно новое или то, что сорвалось.
+    private var canDownload: Bool {
+        guard let downloaded else { return true }
+        if case .failed = downloaded.status { return true }
+        return false
+    }
+
+    private var downloadIcon: String {
+        guard let downloaded else { return "arrow.down.circle" }
+        switch downloaded.status {
+        case .finished: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.arrow.circlepath"
+        default: return "arrow.down.circle.dotted"
+        }
+    }
+
+    private func download(_ file: TorrentFile) {
+        let entry = layout?.episodes.first { $0.video.id == file.id }
+        do {
+            try model.downloads.enqueue(
+                session: session, file: file, details: details,
+                season: target?.season ?? entry?.season,
+                episode: target?.episode ?? entry?.episode
+            )
+            flash("Добавлено в загрузки")
+        } catch let error as DownloadManager.EnqueueError {
+            flash(error.message)
+        } catch {
+            flash(error.localizedDescription)
+        }
+    }
+
+    private func flash(_ message: String) {
+        withAnimation(Motion.spring) { downloadMessage = message }
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            withAnimation(Motion.spring) { downloadMessage = nil }
         }
     }
 
@@ -317,6 +404,7 @@ struct PreparationScreen: View {
         let resume = saved?.candidate.infoHash == candidate.infoHash ? saved?.resumePosition : nil
 
         let title = session.item?.title ?? candidate.title
+        let next = nextUp(after: entry, season: season, episode: episode)
         let session = self.session
         let model = self.model
         return PlaybackRequest(
@@ -326,6 +414,7 @@ struct PreparationScreen: View {
             subtitles: subtitles,
             voice: voice,
             resumeAt: resume,
+            next: next,
             onProgress: { position, duration in
                 model.record(WatchProgress(
                     titleKey: session.titleKey,
@@ -340,6 +429,29 @@ struct PreparationScreen: View {
                 ))
             }
         )
+    }
+
+    /// Следующая серия. Сначала — в этой же раздаче: пак сезона качается
+    /// одним торрентом, и переход мгновенный. Иначе у сериала из каталога
+    /// карточка найдёт следующую серию сама, с тем же переводом.
+    private func nextUp(after entry: EpisodeEntry?, season: Int?, episode: Int?) -> NextUp? {
+        if let layout, let entry,
+           let index = layout.episodes.firstIndex(where: { $0.video.id == entry.video.id }),
+           index + 1 < layout.episodes.count {
+            let next = layout.episodes[index + 1]
+            let nextSeason = next.season ?? season
+            return NextUp(label: nextSeason.map { "Сезон \($0), серия \(next.episode)" } ?? "Серия \(next.episode)") {
+                current = nextSeason.map { EpisodeTarget(season: $0, episode: next.episode) }
+                autoStarted = false
+                file = next.video
+            }
+        }
+        if let item = session.item, item.kind == .tv, let season, let episode {
+            return NextUp(label: nil) {
+                nextRoute = .title(item, autoplay: EpisodeTarget(season: season, episode: episode))
+            }
+        }
+        return nil
     }
 
     // MARK: - Работа с движком
@@ -445,6 +557,8 @@ struct PreparationScreen: View {
     /// Выгружает раздачу из памяти, чтобы не греть устройство впустую.
     private func release() {
         guard let client, let hash = torrent?.hash else { return }
+        // Раздачу качают в загрузки — выгрузка оборвала бы их.
+        guard !model.downloads.isBusy(hash: hash) else { return }
         Task { try? await client.drop(hash: hash) }
     }
 }
