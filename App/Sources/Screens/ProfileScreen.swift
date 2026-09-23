@@ -2,84 +2,43 @@ import SwiftUI
 import GrainMetadata
 import GrainLibrary
 
-/// Профиль: кто смотрит, сколько, что и что дальше.
+/// Профиль: кто смотрит, сколько и что.
 ///
-/// Всё хранится на телефоне — аккаунтов нет. Здесь же история, «Буду
-/// смотреть» и настройки.
+/// Спокойный, как страница в хорошей библиотеке: имя, три цифры, вкус
+/// одной строкой, неделя за неделей — сколько смотрели, дальше полки и
+/// история по датам. Настройки — шестерёнкой в углу. Всё на телефоне,
+/// аккаунтов нет.
 struct ProfileScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("profileName") private var name = "Зритель"
-    @AppStorage("heroTrailers") private var heroTrailers = true
-    @AppStorage("episodeAlerts") private var episodeAlerts = false
     @AppStorage("firstLaunch") private var firstLaunch = Date().timeIntervalSince1970
 
     @State private var editingName = false
     @State private var confirmClear = false
-    @State private var path: [Route] = []
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                header
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
-
-                stats
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-
-                if !model.watchlist.items.isEmpty {
-                    Section {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(model.watchlist.items) { item in
-                                    NavigationLink(value: Route.title(item)) {
-                                        PosterCard(item: item, images: model.images, width: 96)
-                                    }
-                                    .buttonStyle(.pressable)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                    } header: {
-                        sectionHeader("Буду смотреть", count: model.watchlist.items.count)
-                    }
+        NavigationStack(path: Binding(get: { model.profilePath }, set: { model.profilePath = $0 })) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 32) {
+                    header
+                    stats
+                    if let taste = tasteLine { tasteView(taste) }
+                    activity
+                    continueRow
+                    watchlistRow
+                    history
                 }
-
-                historySection
-
-                Section {
-                    Toggle(isOn: $heroTrailers) {
-                        Label("Трейлеры в афише", systemImage: "play.rectangle.on.rectangle")
-                    }
-                    Toggle(isOn: $episodeAlerts) {
-                        Label("Новые серии", systemImage: "bell.badge")
-                    }
-                    .onChange(of: episodeAlerts) { _, enabled in
-                        if enabled { Task { await EpisodeAlerts.enable(model: model) } }
-                    }
-                    NavigationLink {
-                        SettingsScreen()
-                    } label: {
-                        Label("Настройки", systemImage: "gearshape")
-                    }
-                } header: {
-                    sectionHeader("Приложение")
-                } footer: {
-                    Text("Уведомим, когда у сериалов из истории и «Буду смотреть» выйдет новая серия.")
-                }
-                .listRowBackground(Palette.surface)
-                .tint(Palette.accent)
+                .padding(.vertical, 12)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .background(Palette.ground)
-            .navigationTitle("Профиль")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: Route.settings) {
+                        Image(systemName: "gearshape")
+                    }
+                }
+            }
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route)
             }
@@ -102,87 +61,195 @@ struct ProfileScreen: View {
     // MARK: - Шапка
 
     private var header: some View {
-        VStack(spacing: 12) {
-            Button { editingName = true } label: {
-                ZStack {
-                    Circle()
-                        .fill(Palette.accentGradient)
-                        .frame(width: 96, height: 96)
-                        .shadow(color: Palette.accent.opacity(0.55), radius: 22)
+        HStack(spacing: 14) {
+            // Пока имя не задано — силуэт: «З» от «Зрителя» читается как тройка.
+            Group {
+                if name == "Зритель" || name.isEmpty {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(Palette.secondary)
+                } else {
                     Text(String(name.prefix(1)).uppercased())
-                        .font(.system(size: 42, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.primary)
                 }
             }
-            .buttonStyle(.pressable)
-            Button { editingName = true } label: {
-                HStack(spacing: 6) {
+            .frame(width: 56, height: 56)
+            .background(Palette.raised, in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Button { editingName = true } label: {
                     Text(name)
-                        .font(.title2.weight(.heavy))
-                    Image(systemName: "pencil")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Palette.tertiary)
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
-                .foregroundStyle(.primary)
+                .buttonStyle(.plain)
+                Text("Смотрит с \(Self.since(firstLaunch))")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.secondary)
             }
-            .buttonStyle(.plain)
-            Text("Смотрит с \(Self.since(firstLaunch))")
-                .font(.footnote)
-                .foregroundStyle(Palette.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
-        .appear()
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
     }
 
+    /// Три цифры в ряд — без плиток и значков.
     private var stats: some View {
-        let hours = Int(model.history.totalWatched / 3600)
-        let minutes = Int(model.history.totalWatched / 60)
+        let seconds = model.history.totalWatched
+        let hours = Int(seconds / 3600)
         let finished = model.history.finishedCount
-        return HStack(spacing: 10) {
-            // Пока не набрался час — в минутах: «0 часов» выглядит как ничего.
-            if hours > 0 {
-                statTile(value: hours, label: Plural.form(hours, "час", "часа", "часов"), icon: "clock.fill")
-            } else {
-                statTile(value: minutes, label: Plural.form(minutes, "минута", "минуты", "минут"), icon: "clock.fill")
-            }
-            statTile(value: finished.movies, label: Plural.form(finished.movies, "фильм", "фильма", "фильмов"), icon: "film.fill")
-            statTile(value: finished.episodes, label: Plural.form(finished.episodes, "серия", "серии", "серий"), icon: "tv.fill")
+        let time: (Int, String) = hours > 0
+            ? (hours, Plural.form(hours, "час", "часа", "часов"))
+            : (Int(seconds / 60), Plural.form(Int(seconds / 60), "минута", "минуты", "минут"))
+        return HStack(spacing: 0) {
+            number(time.0, time.1)
+            Divider().frame(height: 36)
+            number(finished.movies, Plural.form(finished.movies, "фильм", "фильма", "фильмов"))
+            Divider().frame(height: 36)
+            number(finished.episodes, Plural.form(finished.episodes, "серия", "серии", "серий"))
         }
-        .appear(delay: 0.05)
+        .padding(.horizontal, 20)
     }
 
-    private func statTile(value: Int, label: String, icon: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.footnote)
-                .foregroundStyle(Palette.accentGradient)
+    private func number(_ value: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
             Text("\(value)")
-                .font(.title2.weight(.heavy).monospacedDigit())
-                .contentTransition(.numericText())
+                .font(.system(size: 28, weight: .semibold).monospacedDigit())
             Text(label)
-                .font(.caption.weight(.medium))
+                .font(.footnote)
                 .foregroundStyle(Palette.secondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(Palette.surface, in: .rect(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.line.opacity(0.6))
+    }
+
+    /// «Чаще всего — криминал, драмы и триллеры».
+    private var tasteLine: String? {
+        let taste = TasteProfile(history: model.history, watchlist: model.watchlist)
+        let names = taste.favoriteGenres.compactMap(GenreNames.name).prefix(3)
+        guard !names.isEmpty else { return nil }
+        let list = names.count > 1
+            ? names.dropLast().joined(separator: ", ") + " и " + names.last!
+            : names[names.startIndex]
+        return list
+    }
+
+    private func tasteView(_ list: String) -> some View {
+        (Text("Чаще всего смотрите ").foregroundStyle(Palette.secondary) + Text(list).foregroundStyle(.primary))
+            .font(.body)
+            .padding(.horizontal, 20)
+    }
+
+    // MARK: - Неделя за неделей
+
+    /// Часы просмотра за последние восемь недель — тонкими столбиками.
+    @ViewBuilder
+    private var activity: some View {
+        let weeks = Self.weeklyHours(model.history)
+        if weeks.contains(where: { $0 > 0 }) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Активность")
+                        .font(.headline)
+                    Spacer()
+                    Text(Self.hoursLabel(weeks.last ?? 0) + " на этой неделе")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.secondary)
+                }
+                let peak = max(weeks.max() ?? 1, 0.5)
+                HStack(alignment: .bottom, spacing: 6) {
+                    ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(index == weeks.count - 1 ? Palette.accent : Palette.raised)
+                            .frame(height: max(3, 64 * value / peak))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 64, alignment: .bottom)
+            }
+            .padding(.horizontal, 20)
         }
     }
 
-    private func sectionHeader(_ title: String, count: Int? = nil) -> some View {
-        HStack {
-            Text(title)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.primary)
-                .textCase(nil)
-            if let count {
-                Text("\(count)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.tertiary)
+    static func weeklyHours(_ history: WatchHistory, weeks: Int = 8, now: Date = Date()) -> [Double] {
+        var buckets = Array(repeating: 0.0, count: weeks)
+        for entry in history.entries.values {
+            let age = now.timeIntervalSince(entry.updatedAt) / (7 * 86_400)
+            guard age >= 0, age < Double(weeks) else { continue }
+            buckets[weeks - 1 - Int(age)] += min(entry.position, entry.duration) / 3600
+        }
+        return buckets
+    }
+
+    private static func hoursLabel(_ hours: Double) -> String {
+        hours >= 1 ? String(format: "%.0f ч", hours) : "\(Int(hours * 60)) мин"
+    }
+
+    // MARK: - Полки
+
+    @ViewBuilder
+    private var continueRow: some View {
+        let items = model.history.continueWatching(limit: 12)
+        if !items.isEmpty {
+            shelf("Смотрю сейчас") {
+                ForEach(items) { item in
+                    let progress = item.progress
+                    Button {
+                        if let catalog = progress.item { model.profilePath.append(.title(catalog)) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            CatalogImage(url: model.images.url(progress.item?.backdropPath ?? progress.item?.posterPath, .backdrop))
+                                .frame(width: 176, height: 99)
+                                .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                                .overlay(alignment: .bottom) {
+                                    if case .resume = item {
+                                        ProgressBar(fraction: progress.fraction)
+                                            .padding(.horizontal, 8)
+                                            .padding(.bottom, 6)
+                                    }
+                                }
+                            Text(progress.item?.title ?? progress.title)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Text(Self.detail(progress))
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondary)
+                        }
+                        .frame(width: 176, alignment: .leading)
+                    }
+                    .buttonStyle(.pressable)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var watchlistRow: some View {
+        let items = model.watchlist.items
+        if !items.isEmpty {
+            shelf("Буду смотреть", count: items.count) {
+                ForEach(items) { item in
+                    NavigationLink(value: Route.title(item)) {
+                        PosterCard(item: item, images: model.images, width: 100)
+                    }
+                    .buttonStyle(.pressable)
+                }
+            }
+        }
+    }
+
+    private func shelf<Content: View>(_ title: String, count: Int? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title).font(.headline)
+                if let count {
+                    Text("\(count)").font(.subheadline).foregroundStyle(Palette.tertiary)
+                }
+            }
+            .padding(.horizontal, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) { content() }
+                    .padding(.horizontal, 20)
             }
         }
     }
@@ -190,43 +257,105 @@ struct ProfileScreen: View {
     // MARK: - История
 
     @ViewBuilder
-    private var historySection: some View {
-        let entries = Array(model.history.recentTitles.prefix(40))
-        Section {
-            if entries.isEmpty {
-                Text("Здесь появится всё, что вы посмотрите.")
+    private var history: some View {
+        let groups = Self.grouped(Array(model.history.recentTitles.prefix(60)))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("История").font(.headline)
+                Spacer()
+                if !groups.isEmpty {
+                    Button("Очистить") { confirmClear = true }
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.secondary)
+                }
+            }
+            if groups.isEmpty {
+                Text("Здесь будет всё, что вы посмотрите.")
                     .font(.subheadline)
                     .foregroundStyle(Palette.secondary)
             }
-            ForEach(entries, id: \.titleKey) { entry in
-                HistoryRow(entry: entry, images: model.images)
-                    .contentShape(.rect)
-                    .background {
-                        if let item = entry.item {
-                            NavigationLink(value: Route.title(item)) { EmptyView() }.opacity(0)
+            ForEach(groups, id: \.title) { group in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(group.title.uppercased())
+                        .font(.caption.weight(.semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(Palette.tertiary)
+                        .padding(.bottom, 6)
+                    ForEach(group.entries, id: \.titleKey) { entry in
+                        historyRow(entry)
+                        if entry.titleKey != group.entries.last?.titleKey {
+                            Divider().padding(.leading, 56)
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            withAnimation(Motion.spring) { model.forget(titleKey: entry.titleKey) }
-                        } label: {
-                            Label("Удалить", systemImage: "trash")
-                        }
-                    }
-            }
-        } header: {
-            HStack {
-                sectionHeader("История")
-                Spacer()
-                if !entries.isEmpty {
-                    Button("Очистить") { confirmClear = true }
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.accent)
-                        .textCase(nil)
                 }
             }
         }
-        .listRowBackground(Palette.surface)
+        .padding(.horizontal, 20)
+    }
+
+    private func historyRow(_ entry: WatchProgress) -> some View {
+        Button {
+            if let item = entry.item { model.profilePath.append(.title(item)) }
+        } label: {
+            HStack(spacing: 12) {
+                CatalogImage(url: model.images.url(entry.item?.posterPath, .posterSmall))
+                    .frame(width: 42, height: 63)
+                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(entry.item?.title ?? entry.title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(Self.detail(entry))
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Удалить из истории", systemImage: "trash", role: .destructive) {
+                withAnimation(Motion.spring) { model.forget(titleKey: entry.titleKey) }
+            }
+        }
+    }
+
+    private static func detail(_ entry: WatchProgress) -> String {
+        var parts: [String] = []
+        if let season = entry.season, let episode = entry.episode {
+            parts.append("Сезон \(season), серия \(episode)")
+        }
+        if entry.isFinished {
+            parts.append("досмотрено")
+        } else {
+            let left = Int(entry.remaining / 60)
+            parts.append(left >= 60 ? "осталось \(left / 60) ч \(left % 60) мин" : "осталось \(max(1, left)) мин")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Сегодня, вчера, на этой неделе, в этом месяце, раньше.
+    static func grouped(_ entries: [WatchProgress], now: Date = Date()) -> [(title: String, entries: [WatchProgress])] {
+        let calendar = Calendar.current
+        func bucket(_ date: Date) -> String {
+            if calendar.isDateInToday(date) { return "Сегодня" }
+            if calendar.isDateInYesterday(date) { return "Вчера" }
+            if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return "На этой неделе" }
+            if calendar.isDate(date, equalTo: now, toGranularity: .month) { return "В этом месяце" }
+            return "Раньше"
+        }
+        var order: [String] = []
+        var groups: [String: [WatchProgress]] = [:]
+        for entry in entries {
+            let title = bucket(entry.updatedAt)
+            if groups[title] == nil { order.append(title) }
+            groups[title, default: []].append(entry)
+        }
+        return order.map { ($0, groups[$0]!) }
     }
 
     private static func since(_ timestamp: TimeInterval) -> String {
@@ -235,47 +364,5 @@ struct ProfileScreen: View {
         // MMMM в русской локали — родительный падеж: «с сентября».
         formatter.dateFormat = "MMMM yyyy"
         return formatter.string(from: Date(timeIntervalSince1970: timestamp))
-    }
-}
-
-/// Строка истории: кадр, название, серия и сколько посмотрено.
-private struct HistoryRow: View {
-    let entry: WatchProgress
-    let images: TMDBImages
-
-    var body: some View {
-        HStack(spacing: 12) {
-            CatalogImage(url: images.url(entry.item?.backdropPath ?? entry.item?.posterPath, .backdrop))
-                .frame(width: 88, height: 50)
-                .clipShape(.rect(cornerRadius: 9, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    if !entry.isFinished {
-                        ProgressBar(fraction: entry.fraction)
-                            .padding(.horizontal, 5)
-                            .padding(.bottom, 4)
-                    }
-                }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.item?.title ?? entry.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(entry.isFinished ? Palette.seed : Palette.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Text(entry.updatedAt, format: .relative(presentation: .named))
-                .font(.caption2)
-                .foregroundStyle(Palette.tertiary)
-        }
-        .padding(.vertical, 2)
-    }
-
-    private var detail: String {
-        var parts: [String] = []
-        if let season = entry.season, let episode = entry.episode { parts.append("S\(season)E\(episode)") }
-        parts.append(entry.isFinished ? "досмотрено" : "\(Int(entry.fraction * 100))%")
-        return parts.joined(separator: " · ")
     }
 }

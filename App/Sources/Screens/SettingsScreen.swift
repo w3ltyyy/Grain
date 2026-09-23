@@ -9,6 +9,8 @@ import GrainIndexers
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = Appearance.dark
+    @AppStorage("heroTrailers") private var heroTrailers = true
+    @AppStorage("episodeAlerts") private var episodeAlerts = false
 
     @State private var health: HealthState = .unknown
     @State private var cacheBytes: Int64?
@@ -91,6 +93,19 @@ struct SettingsScreen: View {
                 }
 
                 Section {
+                    Toggle("Трейлеры в афише", isOn: $heroTrailers)
+                    Toggle("Уведомлять о новых сериях", isOn: $episodeAlerts)
+                        .onChange(of: episodeAlerts) { _, enabled in
+                            if enabled { Task { await EpisodeAlerts.enable(model: model) } }
+                        }
+                } header: {
+                    Text("Главная и уведомления")
+                } footer: {
+                    Text("Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».")
+                }
+                .tint(Palette.accent)
+
+                Section {
                     LabeledContent("Кэш движка") {
                         if let cacheBytes {
                             Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
@@ -114,6 +129,7 @@ struct SettingsScreen: View {
             .scrollContentBackground(.hidden)
             .background(Palette.ground)
             .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
             .task { cacheBytes = await model.cacheSize() }
             .onChange(of: model.indexerAddress) { health = .unknown }
             .onChange(of: model.indexerKey) { health = .unknown }
