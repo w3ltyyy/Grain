@@ -185,9 +185,14 @@ struct TrailerSheet: View {
     }
 }
 
-/// Встроенный плеер YouTube. Сообщает, когда видео реально пошло, — так
-/// афиша плавно показывает трейлер только если он играет, а не чёрный
-/// прямоугольник, когда YouTube недоступен.
+/// Встроенный плеер YouTube.
+///
+/// Два режима. С управлением — обычный встроенный плеер для листа
+/// трейлера. Без управления — фон афиши: страница плеера открывается
+/// напрямую, и в неё подкладываются стили, прячущие кнопки и заголовок
+/// YouTube, — параметр `controls=0` мобильный YouTube не соблюдает. В обоих
+/// режимах плеер сообщает, когда видео реально пошло: недоступный YouTube
+/// не должен подменить кадр чёрным прямоугольником.
 struct YouTubePlayer: UIViewRepresentable {
     let key: String
     var muted = true
@@ -201,11 +206,22 @@ struct YouTubePlayer: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.add(context.coordinator, name: "state")
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: Self.watcher(hideChrome: !controls),
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: false
+        ))
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
-        web.loadHTMLString(html, baseURL: URL(string: "https://www.youtube-nocookie.com"))
+
+        let parameters = "autoplay=1&mute=\(muted ? 1 : 0)&controls=\(controls ? 1 : 0)&playsinline=1"
+            + "&rel=0&modestbranding=1&iv_load_policy=3&loop=1&playlist=\(key)"
+        var request = URLRequest(url: URL(string: "https://www.youtube.com/embed/\(key)?\(parameters)")!)
+        // Без адреса страницы-источника YouTube отказывается играть встроенно.
+        request.setValue("https://grain.app/", forHTTPHeaderField: "Referer")
+        web.load(request)
         return web
     }
 
@@ -216,19 +232,32 @@ struct YouTubePlayer: UIViewRepresentable {
         uiView.loadHTMLString("", baseURL: nil)
     }
 
-    private var html: String {
-        """
-        <!doctype html><html><head>
-        <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-        <style>html,body{margin:0;background:#000;height:100%;overflow:hidden}#p{position:absolute;inset:0;width:100%;height:100%}</style>
-        </head><body><div id="p"></div>
-        <script src="https://www.youtube.com/iframe_api"></script>
-        <script>
-        function onYouTubeIframeAPIReady(){
-          new YT.Player('p',{videoId:'\(key)',playerVars:{autoplay:1,mute:\(muted ? 1 : 0),controls:\(controls ? 1 : 0),playsinline:1,rel:0,modestbranding:1,loop:1,playlist:'\(key)',iv_load_policy:3},
-            events:{onStateChange:function(e){if(e.data===1){window.webkit.messageHandlers.state.postMessage(1)}}}});
-        }
-        </script></body></html>
+    /// Сообщает о старте видео и, для фона, прячет всё, кроме картинки.
+    private static func watcher(hideChrome: Bool) -> String {
+        let css = hideChrome ? """
+        .ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,
+        .ytp-watermark,.ytp-large-play-button,.ytp-spinner,.ytp-cued-thumbnail-overlay,.ytp-paid-content-overlay,
+        .ytmCuedOverlayHost,.player-controls-middle,.player-controls-top,.player-controls-bottom,
+        .ytp-show-cards-title,.ytp-ce-element,.ytp-endscreen-content,.ytp-player-content,
+        .ytp-impression-link,.ytp-youtube-button{display:none!important;opacity:0!important}
+        video{object-fit:cover!important}
+        """ : ""
+        return """
+        (function(){
+          var css = `\(css)`;
+          if (css) { var s=document.createElement('style'); s.textContent=css; document.documentElement.appendChild(s); }
+          var sent=false;
+          function hook(){
+            var v=document.querySelector('video');
+            if(!v){ setTimeout(hook,300); return; }
+            v.muted = \(hideChrome ? "true" : "v.muted");
+            v.addEventListener('playing', function(){
+              if(!sent){ sent=true; window.webkit.messageHandlers.state.postMessage(1); }
+            });
+            if(!v.paused && !sent){ sent=true; window.webkit.messageHandlers.state.postMessage(1); }
+          }
+          hook();
+        })();
         """
     }
 

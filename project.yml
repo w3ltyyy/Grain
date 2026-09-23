@@ -24,6 +24,8 @@ targets:
     # Группа приложений — общая папка с виджетом.
     entitlements:
       path: App/Grain.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.grain.shared]
     configFiles:
       Debug: App/Config/App.xcconfig
       Release: App/Config/App.xcconfig
@@ -102,6 +104,8 @@ targets:
       - path: Shared
     entitlements:
       path: Widget/GrainWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.grain.shared]
     info:
       path: Widget/Info.plist
       properties:

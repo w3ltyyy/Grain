@@ -330,6 +330,12 @@ private struct HeroCarousel: View {
     /// Трейлер текущего кадра: ключ YouTube и пошло ли видео на самом деле.
     @State private var trailer: (itemID: Int, key: String)?
     @State private var trailerPlaying = false
+    @State private var visible = false
+
+    private struct TrailerSlot: Hashable {
+        let current: Int?
+        let visible: Bool
+    }
 
     private let height: CGFloat = 520
 
@@ -368,7 +374,10 @@ private struct HeroCarousel: View {
         }
         .onAppear { if current == nil { current = items.first?.id } }
         .task { await autoAdvance() }
-        .task(id: current) { await loadTrailer() }
+        .task(id: TrailerSlot(current: current, visible: visible)) { await loadTrailer() }
+        // Ушли с главной — трейлер останавливается, вернулись — снова.
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
     }
 
     private func page(_ item: MediaSummary) -> some View {
@@ -381,9 +390,16 @@ private struct HeroCarousel: View {
                     // должен заменить кадр чёрным прямоугольником.
                     if let trailer, trailer.itemID == item.id {
                         YouTubePlayer(key: trailer.key, muted: true, controls: false) {
-                            withAnimation(.easeIn(duration: 1.2)) { trailerPlaying = true }
+                            // YouTube первые секунды держит поверх видео свои
+                            // кнопки и заголовок — показываем, когда уберёт.
+                            Task {
+                                try? await Task.sleep(for: .seconds(2.5))
+                                withAnimation(.easeIn(duration: 1.2)) { trailerPlaying = true }
+                            }
                         }
                         .frame(width: height * 16 / 9, height: height)
+                        // Чуть крупнее кадра: подписи YouTube по краям уходят за обрез.
+                        .scaleEffect(1.25)
                         .opacity(trailerPlaying ? 1 : 0)
                         .allowsHitTesting(false)
                     }
@@ -499,7 +515,7 @@ private struct HeroCarousel: View {
     private func loadTrailer() async {
         trailerPlaying = false
         trailer = nil
-        guard heroTrailers, let id = current, let item = items.first(where: { $0.id == id }) else { return }
+        guard heroTrailers, visible, let id = current, let item = items.first(where: { $0.id == id }) else { return }
         try? await Task.sleep(for: .seconds(2))
         guard !Task.isCancelled,
               let key = try? await model.catalog.trailers(for: item).first?.key,

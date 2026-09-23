@@ -39,12 +39,10 @@ fi
 # Подпись без сертификата — только чтобы вшить права на группу
 # приложений: без неё у виджета нет общей с приложением папки. SideStore
 # и AltStore читают права из подписи и переносят в свою.
+# codesign при подписи без сертификата права выбрасывает, ldid — нет.
 BUNDLE="${STAGE}/Payload/Grain.app"
-for framework in "${BUNDLE}"/Frameworks/*; do
-  codesign -f -s - "${framework}" 2>/dev/null
-done
-codesign -f -s - --entitlements "${ROOT}/Widget/GrainWidget.entitlements" "${BUNDLE}/PlugIns/GrainWidget.appex"
-codesign -f -s - --entitlements "${ROOT}/App/Grain.entitlements" "${BUNDLE}"
+ldid -S"${ROOT}/Widget/GrainWidget.entitlements" "${BUNDLE}/PlugIns/GrainWidget.appex/GrainWidget"
+ldid -S"${ROOT}/App/Grain.entitlements" "${BUNDLE}/Grain"
 
 (cd "${STAGE}" && zip -qry ../Grain.ipa Payload)
 rm -rf "${STAGE}" "${DERIVED}"
