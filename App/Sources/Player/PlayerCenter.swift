@@ -38,8 +38,9 @@ final class PlayerCenter {
     private(set) var resumeBanner: TimeInterval?
     /// Выученное о сериале: заставка и титры.
     private(set) var timings = ShowTimings()
-    /// Зритель нажал «Пропустить заставку» и может ещё докрутить вперёд.
-    private var introSkippedAt: Date?
+    /// Серия перематывается: откуда началась перемотка и где она сейчас.
+    /// Короткие перемотки подряд — одна: так пропускают заставку вручную.
+    @ObservationIgnored private var seekBurst: (from: TimeInterval, to: TimeInterval, at: Date)?
 
     @ObservationIgnored private var nextTask: Task<PlaybackRequest?, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -69,7 +70,7 @@ final class PlayerCenter {
         saveProgress()
         airPlayer?.pause()
         airPlayer = nil
-        learnCredits()
+        learnCreditsFromExit()
         video.stop()
         nextTask?.cancel()
         nextTask = nil
@@ -94,7 +95,7 @@ final class PlayerCenter {
         nextState = .idle
         resumed = false
         resumeBanner = nil
-        introSkippedAt = nil
+        seekBurst = nil
         timings = request.titleKey.flatMap { model?.timings(for: $0) } ?? ShowTimings()
         self.request = request
         video.load(
@@ -112,6 +113,7 @@ final class PlayerCenter {
     /// Вызывается на каждом тике времени и смене состояния.
     func tick() {
         resumeIfNeeded()
+        settleSeekBurst()
         guard let request, video.duration > 0 else { return }
         let remaining = video.duration - video.time
         // Следующая серия готовится за три минуты до конца: к титрам
@@ -120,13 +122,16 @@ final class PlayerCenter {
             prepareNext()
         }
         if video.status == .ended, remaining < 30, request.next != nil {
-            Task { await advance() }
+            Task { await advance(byViewer: false) }
         }
     }
 
-    /// Карточка «Следующая серия» — там, где начинаются титры.
-    var nextCardLead: TimeInterval {
-        timings.nextCardLead(duration: video.duration)
+    /// Что сейчас с кнопкой «Следующая серия»: не видна, спокойная
+    /// кнопка или отсчёт. Отсчёт — только когда титры уже идут.
+    var nextPhase: SegmentGuide.NextPhase {
+        guard request?.next != nil, switchingTo == nil, video.status != .opening,
+              resumed else { return .hidden }
+        return SegmentGuide.nextPhase(at: video.time, duration: video.duration, segments: segments)
     }
 
     func prepareNext() {
@@ -141,9 +146,11 @@ final class PlayerCenter {
 
     /// Следующая серия — в том же плеере. Если её ещё не приготовили,
     /// зритель видит заставку «Серия 4», а не закрытый плеер.
-    func advance() async {
+    ///
+    /// Нажатие зрителя учит, где у сериала титры; переход по отсчёту — нет.
+    func advance(byViewer: Bool = true) async {
         guard let next = request?.next, switchingTo == nil else { return }
-        learnCredits()
+        if byViewer { learnCreditsFromNext() }
         saveProgress()
         withAnimation(.easeInOut(duration: 0.35)) {
             switchingTo = next.label ?? "Следующая серия"
@@ -201,31 +208,71 @@ final class PlayerCenter {
         video.resume()
     }
 
-    // MARK: - Заставка
+    // MARK: - Картинка в картинке
 
-    var showsSkipIntro: Bool {
-        guard request?.isEpisode == true, resumed || request?.resumeAt == nil else { return false }
-        return timings.showsSkipIntro(at: video.time, duration: video.duration)
+    func startPictureInPicture() {
+        video.startPictureInPicture { [weak self] in
+            // Зритель вернул окошко — плеер снова во весь экран.
+            self?.expand()
+        }
     }
 
-    func skipIntro() {
-        video.seek(to: timings.skipTarget(from: video.time))
-        introSkippedAt = Date()
+    // MARK: - Заставка и титры
+
+    /// Где в этой серии заставка, краткое содержание и титры: по главам
+    /// файла, а без них — по выученному у сериала.
+    var segments: Segments {
+        let chapters = video.chapters.map { Chapter(name: $0.name, start: $0.start, duration: $0.duration) }
+        let learned = request?.isEpisode == true ? timings : ShowTimings()
+        return SegmentGuide.segments(chapters: chapters, duration: video.duration, timings: learned)
     }
 
-    /// Перемотка вскоре после «Пропустить заставку» уточняет, где она кончается.
-    func noteSeek(to position: TimeInterval) {
-        guard let skipped = introSkippedAt, Date().timeIntervalSince(skipped) < 20,
+    /// Кнопка «Пропустить…», если сейчас есть что пропускать.
+    var skipOffer: (label: String, target: TimeInterval)? {
+        guard request != nil, airPlayer == nil, resumed, video.duration > 0 else { return nil }
+        return SegmentGuide.skip(at: video.time, in: segments)
+    }
+
+    func skipSegment() {
+        guard let offer = skipOffer else { return }
+        noteSeek(from: video.time, to: offer.target)
+        video.seek(to: offer.target)
+    }
+
+    /// Любая перемотка зрителя. Серия коротких перемоток вперёд в первые
+    /// минуты — это пропущенная вручную заставка: так её и выучиваем.
+    func noteSeek(from origin: TimeInterval, to position: TimeInterval) {
+        if let burst = seekBurst, Date().timeIntervalSince(burst.at) < 4 {
+            seekBurst = (burst.from, position, Date())
+        } else {
+            seekBurst = (origin, position, Date())
+        }
+    }
+
+    private func settleSeekBurst() {
+        guard let burst = seekBurst, Date().timeIntervalSince(burst.at) >= 4 else { return }
+        seekBurst = nil
+        // Главы и так знают границы — учиться нечему.
+        guard request?.isEpisode == true, segments.introSource != .chapter,
               let key = request?.titleKey else { return }
-        timings.learnIntro(end: position)
-        model?.storeTimings(timings, for: key)
+        if timings.learnIntro(from: burst.from, to: burst.to) {
+            model?.storeTimings(timings, for: key)
+        }
     }
 
-    /// Зритель ушёл с серии в самом конце — значит, там титры.
-    private func learnCredits() {
+    /// «Следующая серия» нажата — отсюда у сериала титры.
+    private func learnCreditsFromNext() {
         guard let key = request?.titleKey, request?.isEpisode == true, video.duration > 0 else { return }
         let before = timings
-        timings.learnCredits(remaining: video.duration - video.time, duration: video.duration)
+        timings.learnCreditsFromNext(remaining: video.duration - video.time, duration: video.duration)
+        if timings != before { model?.storeTimings(timings, for: key) }
+    }
+
+    /// Зритель ушёл с серии в самом конце — похоже, там титры.
+    private func learnCreditsFromExit() {
+        guard let key = request?.titleKey, request?.isEpisode == true, video.duration > 0 else { return }
+        let before = timings
+        timings.learnCreditsFromExit(remaining: video.duration - video.time, duration: video.duration)
         if timings != before { model?.storeTimings(timings, for: key) }
     }
 
@@ -276,6 +323,9 @@ final class PlayerCenter {
             return
         }
         guard resumed, video.duration > 0, video.time > 0 else { return }
-        request.onProgress?(video.time, video.duration)
+        // Во время PiP основной плеер стоит, а идёт окошко.
+        let pip = video.pictureInPicture
+        let time = pip.isActive ? pip.time : video.time
+        request.onProgress?(time, video.duration)
     }
 }

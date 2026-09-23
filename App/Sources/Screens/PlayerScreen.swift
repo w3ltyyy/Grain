@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import GrainPlayer
+import GrainLibrary
 
 /// Полноэкранный плеер.
 ///
@@ -67,6 +68,11 @@ struct PlayerScreen: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
+                // Кадры для «картинки в картинке»: окошко вылетает отсюда.
+                PictureInPictureLayer(pip: video.pictureInPicture)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+
                 VideoSurface(model: video)
                     .ignoresSafeArea()
                     .scaleEffect(filled ? fillScale(in: screen) : 1)
@@ -111,14 +117,22 @@ struct PlayerScreen: View {
                     lockOverlay
                 }
 
-                if center.showsSkipIntro, !locked {
-                    skipIntroButton
+                if let offer = center.skipOffer, !locked {
+                    skipButton(offer.label)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
 
-                if isNextVisible(request), let next = request.next, !locked {
-                    nextCard(next)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                if let next = request.next, !locked {
+                    switch nextPhase {
+                    case .countdown:
+                        nextCard(next)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    case .hint:
+                        nextHint(next)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    case .hidden:
+                        EmptyView()
+                    }
                 }
 
                 if let position = center.resumeBanner {
@@ -174,6 +188,11 @@ struct PlayerScreen: View {
                         .transition(.opacity)
                 }
 
+                if video.pictureInPicture.isActive || video.pictureInPicture.isStarting {
+                    pipOverlay
+                        .transition(.opacity)
+                }
+
                 if let label = center.switchingTo {
                     switchingCurtain(label)
                         .transition(.opacity)
@@ -190,8 +209,8 @@ struct PlayerScreen: View {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: video.status)
-            .animation(Motion.spring, value: isNextVisible(request))
-            .animation(Motion.spring, value: center.showsSkipIntro)
+            .animation(Motion.spring, value: nextPhase)
+            .animation(Motion.spring, value: center.skipOffer?.label)
             .animation(Motion.spring, value: locked)
         }
         .statusBarHidden(!controlsVisible || locked)
@@ -214,8 +233,8 @@ struct PlayerScreen: View {
             nextCancelled = false
             stopCountdown()
         }
-        .onChange(of: isNextVisible(request)) { _, visible in
-            visible ? startCountdown() : stopCountdown()
+        .onChange(of: nextPhase == .countdown) { _, counting in
+            counting ? startCountdown() : stopCountdown()
         }
         .sheet(isPresented: $showsSettings) {
             PlaybackSettingsSheet()
@@ -316,8 +335,9 @@ struct PlayerScreen: View {
     }
 
     private func skip(forward: Bool) {
+        let origin = video.time
         video.skip(by: forward ? 10 : -10)
-        center.noteSeek(to: video.time)
+        center.noteSeek(from: origin, to: max(0, origin + (forward ? 10 : -10)))
         var burst = skipBurst ?? SkipBurst(forward: forward, seconds: 0, tick: 0)
         if burst.forward != forward { burst = SkipBurst(forward: forward, seconds: 0, tick: burst.tick) }
         burst.seconds += 10
@@ -450,6 +470,13 @@ struct PlayerScreen: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 2) {
+                if PictureInPicture.isSupported, video.castingTo == nil {
+                    Button { center.startPictureInPicture() } label: {
+                        Image(systemName: "pip.enter")
+                            .frame(width: 38, height: 40)
+                    }
+                    .disabled(!video.canPictureInPicture)
+                }
                 Button { showsCast = true } label: {
                     Image(systemName: video.castingTo == nil ? "tv" : "tv.inset.filled")
                         .foregroundStyle(video.castingTo == nil ? .white : Palette.accentSoft)
@@ -591,8 +618,8 @@ struct PlayerScreen: View {
                 onChange: { scrubbing = $0; hideTask?.cancel() },
                 onCommit: {
                     if let target = scrubbing {
+                        center.noteSeek(from: video.time, to: target)
                         video.seek(to: target)
-                        center.noteSeek(to: target)
                     }
                     scrubbing = nil
                     scheduleHide()
@@ -726,17 +753,59 @@ struct PlayerScreen: View {
         }
     }
 
+    // MARK: - Картинка в картинке
+
+    /// Пока видео в окошке, здесь — подсказка и кнопка вернуть его.
+    private var pipOverlay: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "pip")
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(Palette.accentSoft)
+                    .symbolEffect(.pulse, isActive: video.pictureInPicture.isStarting)
+                Text(video.pictureInPicture.isStarting ? "Открываем окошко…" : "Видео в окошке")
+                    .font(.title3.weight(.bold))
+                Text("Можно свернуть приложение или листать каталог — окошко останется поверх.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 280)
+                HStack(spacing: 12) {
+                    Button { center.minimize() } label: {
+                        Text("Свернуть")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(.white.opacity(0.12), in: .capsule)
+                    }
+                    Button { video.pictureInPicture.restore() } label: {
+                        Label("Вернуть сюда", systemImage: "pip.exit")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Palette.onAccent)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(Palette.accentGradient, in: .capsule)
+                    }
+                }
+                .buttonStyle(.pressable)
+                .padding(.top, 6)
+            }
+            .foregroundStyle(.white)
+        }
+    }
+
     // MARK: - Заставка
 
-    private var skipIntroButton: some View {
+    private func skipButton(_ title: String) -> some View {
         VStack {
             Spacer()
             HStack {
                 Spacer()
                 Button {
-                    center.skipIntro()
+                    center.skipSegment()
                 } label: {
-                    Label("Пропустить заставку", systemImage: "forward.end.fill")
+                    Label(title, systemImage: "forward.end.fill")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -754,12 +823,41 @@ struct PlayerScreen: View {
 
     // MARK: - Следующая серия
 
-    /// Карточка появляется там, где начинаются титры: по выученному у
-    /// этого сериала, а без него — по длине серии.
-    private func isNextVisible(_ request: PlaybackRequest) -> Bool {
-        guard request.next != nil, !nextCancelled, center.switchingTo == nil,
-              video.duration > 300, video.status != .opening else { return false }
-        return video.duration - video.time <= center.nextCardLead
+    /// Отсчёт — только когда идут титры (по главам файла или по тому, где
+    /// зритель жал «Следующая серия» в прошлых сериях). До этого — спокойная
+    /// кнопка: финальная сцена не должна прерываться таймером.
+    private var nextPhase: SegmentGuide.NextPhase {
+        nextCancelled ? .hidden : center.nextPhase
+    }
+
+    private func nextHint(_ next: NextUp) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button {
+                    playNext()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(next.label.map { "Далее: \($0)" } ?? "Следующая серия")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Palette.accentSoft)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.15)) }
+                    .environment(\.colorScheme, .dark)
+                }
+                .buttonStyle(.pressable)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, controlsVisible ? 110 : 36)
+        }
     }
 
     private func nextCard(_ next: NextUp) -> some View {
@@ -849,7 +947,8 @@ struct PlayerScreen: View {
                 withAnimation(.linear(duration: 1)) { nextCountdown = left - 1 }
             }
             guard !Task.isCancelled else { return }
-            playNext()
+            stopCountdown()
+            Task { await center.advance(byViewer: false) }
         }
     }
 

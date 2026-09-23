@@ -35,9 +35,13 @@ public final class VideoPlayerModel: NSObject {
     /// Соотношение сторон кадра — чтобы заполнить экран без полос,
     /// увеличив поверхность ровно настолько, насколько нужно.
     public private(set) var videoAspect: CGFloat?
+    /// Главы файла: у рипов с BluRay и WEB-DL бывают «Opening» и «Credits».
+    public private(set) var chapters: [PlayerChapter] = []
 
     /// Поверхность, на которую VLC рисует видео.
     public let surface = UIView()
+    /// «Картинка в картинке»: пока окошко открыто, этот плеер стоит.
+    public let pictureInPicture = PictureInPicture()
 
     @ObservationIgnored private let player = VLCMediaPlayer()
     @ObservationIgnored private var preferredVoice: String?
@@ -51,6 +55,8 @@ public final class VideoPlayerModel: NSObject {
     @ObservationIgnored private var lastStyle = SubtitleStyle()
     /// Параметры потока на Chromecast, когда трансляция идёт напрямую.
     @ObservationIgnored private var castOptions: [String: Any]?
+    /// Главы читаются один раз, когда длина файла уже известна.
+    @ObservationIgnored private var chaptersRead = false
 
     private struct Restore {
         let position: TimeInterval
@@ -81,6 +87,8 @@ public final class VideoPlayerModel: NSObject {
         style: SubtitleStyle = SubtitleStyle()
     ) {
         activateAudioSession()
+        // Другое видео — окошко прошлого закрывается.
+        pictureInPicture.cancel()
         preferredVoice = voice
         appliedPreferences = false
         externalAudioLabels = externalAudio.map(\.label)
@@ -93,6 +101,8 @@ public final class VideoPlayerModel: NSObject {
         time = 0
         duration = 0
         videoAspect = nil
+        chapters = []
+        chaptersRead = false
         audioTracks = []
         subtitleTracks = []
         currentAudio = nil
@@ -250,6 +260,8 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func togglePlay() {
+        // Видео сейчас в окошке PiP — «play» возвращает его сюда.
+        if pictureInPicture.isActive { return pictureInPicture.restore() }
         if player.isPlaying { player.pause() } else { player.play() }
     }
 
@@ -287,7 +299,41 @@ public final class VideoPlayerModel: NSObject {
         currentSubtitle = track?.id
     }
 
+    // MARK: - Картинка в картинке
+
+    /// PiP возможен: не идёт трансляция и файл уже открыт.
+    public var canPictureInPicture: Bool {
+        PictureInPicture.isSupported && castingTo == nil && duration > 0 && lastLoad != nil
+    }
+
+    /// Окошко PiP с той же секунды, дорожками и субтитрами. Когда его
+    /// закроют, основной плеер продолжит оттуда, где остановилось окошко.
+    public func startPictureInPicture(onRestore: @escaping () -> Void) {
+        guard canPictureInPicture, let last = lastLoad else { return }
+        let wasPlaying = player.isPlaying
+        pictureInPicture.onRestore = onRestore
+        pictureInPicture.onFinish = { [weak self] position, playing in
+            guard let self else { return }
+            self.seek(to: position)
+            if playing { self.resume() }
+        }
+        pictureInPicture.start(PictureInPicture.Source(
+            url: last.url,
+            audio: last.audio.map(\.url),
+            subtitles: last.subtitles.map(\.url),
+            options: lastStyle.vlcOptions,
+            position: time,
+            duration: duration,
+            audioTrack: currentAudio,
+            subtitleTrack: currentSubtitle,
+            delays: (subtitleDelay, audioDelay),
+            rate: rate
+        ))
+        if wasPlaying { player.pause() }
+    }
+
     public func stop() {
+        pictureInPicture.cancel()
         if castingTo != nil { cast(to: nil) }
         stopCastDiscovery()
         player.stop()
@@ -308,6 +354,19 @@ public final class VideoPlayerModel: NSObject {
     }
 
     // MARK: - Состояние
+
+    private func readChapters() {
+        let raw = player.chapterDescriptions(ofTitle: player.currentTitleIndex) as? [[String: Any]] ?? []
+        let list: [PlayerChapter] = raw.compactMap { entry in
+            guard let offset = (entry[VLCChapterDescriptionTimeOffset] as? NSNumber)?.doubleValue,
+                  let length = (entry[VLCChapterDescriptionDuration] as? NSNumber)?.doubleValue else { return nil }
+            let name = entry[VLCChapterDescriptionName] as? String ?? ""
+            return PlayerChapter(name: name, start: offset / 1000, duration: length / 1000)
+        }
+        // Список может прийти не с первого тика — пробуем первые секунды.
+        if !list.isEmpty || time > 10 { chaptersRead = true }
+        if !list.isEmpty { chapters = list }
+    }
 
     /// Каждое присваивание наблюдаемому свойству перерисовывает всех, кто
     /// его читает, — даже тем же значением. Состояние обновляется десятки
@@ -340,6 +399,7 @@ public final class VideoPlayerModel: NSObject {
         }
         if status == .opening || status == .buffering, player.isPlaying { status = .playing }
         refreshTracks()
+        if !chaptersRead, duration > 0, player.isPlaying { readChapters() }
         if let restore = pendingRestore, duration > 0, player.isPlaying {
             pendingRestore = nil
             seek(to: restore.position)
@@ -620,4 +680,17 @@ public struct SubtitleStyle: Codable, Sendable, Hashable {
         return options
     }
 }
+/// Глава внутри видеофайла.
+public struct PlayerChapter: Sendable, Hashable {
+    public let name: String
+    public let start: TimeInterval
+    public let duration: TimeInterval
+
+    public init(name: String, start: TimeInterval, duration: TimeInterval) {
+        self.name = name
+        self.start = start
+        self.duration = duration
+    }
+}
+
 #endif

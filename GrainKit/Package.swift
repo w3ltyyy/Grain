@@ -22,9 +22,14 @@ let package = Package(
         // Как и движок, поставляется только под iOS, поэтому зависимость
         // условная, а подбор дорожек проверяется тестами на Mac.
         .binaryTarget(name: "MobileVLCKit", path: "Frameworks/MobileVLCKit.xcframework"),
+        // Видеоколбэки libvlc — для «картинки в картинке».
+        .target(name: "CVLCVideo"),
         .target(
             name: "GrainPlayer",
-            dependencies: [.target(name: "MobileVLCKit", condition: .when(platforms: [.iOS]))]
+            dependencies: [
+                .target(name: "MobileVLCKit", condition: .when(platforms: [.iOS])),
+                .target(name: "CVLCVideo", condition: .when(platforms: [.iOS])),
+            ]
         ),
         .testTarget(name: "GrainPlayerTests", dependencies: ["GrainPlayer"]),
         .target(name: "GrainLibrary", dependencies: ["GrainCore", "GrainMetadata"]),
