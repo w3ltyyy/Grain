@@ -32,6 +32,13 @@ final class AppModel {
     let images = TMDBImages()
     /// Загрузки для просмотра без интернета.
     let downloads = DownloadManager()
+    /// Вкладка «Загрузки» появляется с первой загрузкой: пустая вкладка
+    /// в панели — лишний шум.
+    var showsDownloadsTab = false
+    /// Иконка загрузки, летящая с кнопки в панель вкладок.
+    private(set) var flight: DownloadFlight?
+    /// Сколько раз иконка долетела — повод для отклика и волны в панели.
+    private(set) var landings = 0
 
     var memory = ChoiceMemory.load() {
         didSet { memory.save() }
@@ -118,9 +125,26 @@ final class AppModel {
             )
             preferences = initial
         }
+        showsDownloadsTab = !downloads.records.isEmpty
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.engineClient()
+        }
+    }
+
+    // MARK: - Перелёт в загрузки
+
+    /// Запускает иконку с кнопки загрузки в панель вкладок.
+    func launchFlight(from frame: CGRect) {
+        flight = DownloadFlight(from: frame)
+    }
+
+    /// Иконка долетела: вкладка появляется, если её ещё не было.
+    func landFlight() {
+        flight = nil
+        landings += 1
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
+            showsDownloadsTab = true
         }
     }
 

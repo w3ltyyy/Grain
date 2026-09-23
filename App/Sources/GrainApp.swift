@@ -14,10 +14,12 @@ struct GrainApp: App {
                 Tab("Главная", systemImage: "play.rectangle.on.rectangle") {
                     HomeScreen()
                 }
-                Tab("Загрузки", systemImage: "arrow.down.circle") {
-                    DownloadsScreen()
+                if model.showsDownloadsTab {
+                    Tab("Загрузки", systemImage: "arrow.down.circle") {
+                        DownloadsScreen()
+                    }
+                    .badge(model.downloads.activeCount)
                 }
-                .badge(model.downloads.activeCount)
                 Tab("Поиск", systemImage: "magnifyingglass", role: .search) {
                     SearchScreen()
                 }
@@ -25,6 +27,7 @@ struct GrainApp: App {
                     SettingsScreen()
                 }
             }
+            .overlay { FlightLayer() }
             .environment(model)
             .tint(Palette.accent)
             .preferredColorScheme(appearance.colorScheme)
@@ -41,6 +44,7 @@ struct GrainApp: App {
             .sheet(item: $openedMagnet) { candidate in
                 NavigationStack {
                     PreparationScreen(session: WatchSession(candidate: candidate))
+                        .environment(\.isInSheet, true)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Закрыть") { openedMagnet = nil }

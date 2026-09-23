@@ -2,10 +2,15 @@ import SwiftUI
 import GrainMetadata
 import GrainLibrary
 
-/// Главная: афиша сверху, под ней ленты каталога.
+/// Главная. Блоки разной формы чередуются, чтобы лента не превращалась
+/// в стопку одинаковых рядов: афиша, продолжение, жанры, топ-10 с
+/// огромными цифрами, широкие кадры, фильм вечера, постеры.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @State private var featured: [MediaSummary] = []
+    @State private var topToday: [MediaSummary] = []
+    @State private var nowPlaying: [MediaSummary] = []
+    @State private var spotlight: MediaSummary?
     @State private var rows: [Row] = []
     @State private var error: String?
     @State private var path: [Route] = []
@@ -42,9 +47,24 @@ struct HomeScreen: View {
                                 }
                                 continueShelf
                                     .appear(delay: 0.05)
-                                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                GenreRow()
+                                    .appear(delay: 0.1)
+                                if !topToday.isEmpty {
+                                    TopTenRow(items: topToday, images: model.images, zoom: zoom)
+                                        .appear(delay: 0.15)
+                                }
+                                if let row = rows.first(where: { $0.id == "shows" }) {
+                                    shelf(row).appear(delay: 0.2)
+                                }
+                                if !nowPlaying.isEmpty {
+                                    WideShelf(title: "Сейчас в кино", id: "cinema", items: nowPlaying,
+                                              images: model.images, zoom: zoom)
+                                }
+                                if let spotlight {
+                                    SpotlightCard(item: spotlight, images: model.images, zoom: zoom)
+                                }
+                                ForEach(rows.filter { $0.id != "shows" }) { row in
                                     shelf(row)
-                                        .appear(delay: 0.08 * Double(min(index + 1, 4)))
                                 }
                             }
                         }
@@ -143,23 +163,32 @@ struct HomeScreen: View {
         }
     }
 
+    /// Афиша обязательна, остальные блоки — по возможности: упавшая
+    /// лента не должна прятать всю главную.
     private func load() async {
         let catalog = model.catalog
         async let trending = catalog.trending()
+        async let today = catalog.trendingToday()
+        async let cinema = catalog.nowPlayingMovies()
         async let movies = catalog.popularMovies()
         async let shows = catalog.popularShows()
         async let top = catalog.topRatedMovies()
 
         do {
             let hot = try await trending
+            let best = (try? await top) ?? []
             let loaded = [
-                Row(id: "trending", title: "В тренде на этой неделе", items: hot),
-                Row(id: "movies", title: "Популярные фильмы", items: try await movies),
-                Row(id: "shows", title: "Популярные сериалы", items: try await shows),
-                Row(id: "top", title: "Лучшие фильмы", items: try await top),
+                Row(id: "shows", title: "Популярные сериалы", items: (try? await shows) ?? []),
+                Row(id: "movies", title: "Популярные фильмы", items: (try? await movies) ?? []),
+                Row(id: "top", title: "Лучшие фильмы всех времён", items: best),
             ].filter { !$0.items.isEmpty }
+            let todayItems = (try? await today) ?? []
+            let cinemaItems = ((try? await cinema) ?? []).filter { $0.backdropPath != nil }
             withAnimation(Motion.spring) {
                 featured = Array(hot.filter { $0.backdropPath != nil && !$0.overview.isEmpty }.prefix(6))
+                topToday = todayItems
+                nowPlaying = cinemaItems
+                spotlight = Self.filmOfTheDay(from: best)
                 rows = loaded
             }
             error = nil
@@ -168,6 +197,15 @@ struct HomeScreen: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Фильм вечера меняется раз в день, а не при каждом открытии:
+    /// иначе рекомендация выглядит случайной.
+    private static func filmOfTheDay(from items: [MediaSummary]) -> MediaSummary? {
+        let candidates = items.filter { $0.backdropPath != nil && !$0.overview.isEmpty }
+        guard !candidates.isEmpty else { return nil }
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        return candidates[day % candidates.count]
     }
 }
 
@@ -188,6 +226,8 @@ struct RouteView: View {
             }
         case .preparation(let session):
             PreparationScreen(session: session)
+        case .genre(let index):
+            GenreScreen(genre: GenreChoice.all[index], zoom: zoom)
         }
     }
 }

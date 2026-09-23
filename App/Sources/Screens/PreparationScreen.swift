@@ -62,17 +62,21 @@ struct PreparationScreen: View {
             .padding(.horizontal, 28)
             .padding(.bottom, 36)
         }
-        .overlay(alignment: .top) {
+        // Плашка — снизу, над кнопкой: наверху она пряталась под островком.
+        .overlay(alignment: .bottom) {
             if let downloadMessage {
                 Label(downloadMessage, systemImage: "arrow.down.circle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 11)
                     .background(.ultraThinMaterial, in: .capsule)
+                    .overlay { Capsule().strokeBorder(Palette.accent.opacity(0.4)) }
                     .environment(\.colorScheme, .dark)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 120)
+                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.9)))
             }
         }
         .ignoresSafeArea(edges: .top)
@@ -81,7 +85,10 @@ struct PreparationScreen: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
+        // Панель вкладок спрятана, чтобы кадр был во весь экран; выезжает
+        // на мгновение, когда в неё летит загрузка.
+        .toolbar(showsTabBar ? .visible : .hidden, for: .tabBar)
+        .animation(Motion.spring, value: showsTabBar)
         .toolbar { episodeMenu }
         .toolbar { downloadButton }
         .task(id: attempt) { await start() }
@@ -226,6 +233,9 @@ struct PreparationScreen: View {
     // MARK: - Загрузка
 
     @State private var downloadMessage: String?
+    @State private var showsTabBar = false
+    @State private var downloadButtonFrame: CGRect = .zero
+    @Environment(\.isInSheet) private var isInSheet
 
     private var downloaded: DownloadRecord? {
         guard let file else { return nil }
@@ -241,9 +251,11 @@ struct PreparationScreen: View {
                 } label: {
                     Image(systemName: downloadIcon)
                         .contentTransition(.symbolEffect(.replace))
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            downloadButtonFrame = $0
+                        }
                 }
                 .disabled(!canDownload)
-                .sensoryFeedback(.success, trigger: downloaded?.id)
             }
         }
     }
@@ -272,11 +284,30 @@ struct PreparationScreen: View {
                 season: target?.season ?? entry?.season,
                 episode: target?.episode ?? entry?.episode
             )
-            flash("Добавлено в загрузки")
+            celebrate()
         } catch let error as DownloadManager.EnqueueError {
             flash(error.message)
         } catch {
             flash(error.localizedDescription)
+        }
+    }
+
+    /// В листе панели вкладок нет — там простая плашка. Иначе панель
+    /// выезжает, иконка летит в неё и панель снова уходит.
+    private func celebrate() {
+        guard !isInSheet else {
+            flash("Добавлено в загрузки")
+            return
+        }
+        let frame = downloadButtonFrame == .zero
+            ? CGRect(x: UIScreen.main.bounds.width - 64, y: 70, width: 44, height: 44)
+            : downloadButtonFrame
+        showsTabBar = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            model.launchFlight(from: frame)
+            try? await Task.sleep(for: .seconds(2.2))
+            showsTabBar = false
         }
     }
 

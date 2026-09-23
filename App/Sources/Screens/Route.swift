@@ -29,4 +29,6 @@ enum Route: Hashable {
     /// карточка вырастает при переходе.
     case title(MediaSummary, autoplay: EpisodeTarget? = nil, zoom: String? = nil)
     case preparation(WatchSession)
+    /// Подборка по жанру — номер в ``GenreChoice/all``.
+    case genre(Int)
 }

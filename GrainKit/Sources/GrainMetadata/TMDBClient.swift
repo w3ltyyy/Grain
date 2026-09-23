@@ -62,6 +62,30 @@ public struct TMDBClient: Sendable {
         try await list("movie/top_rated", kind: .movie)
     }
 
+    /// Тренды дня — для «Топ-10 сегодня». Недельные тренды живут в афише.
+    public func trendingToday() async throws -> [MediaSummary] {
+        try await list("trending/all/day")
+    }
+
+    public func nowPlayingMovies() async throws -> [MediaSummary] {
+        try await list("movie/now_playing", kind: .movie)
+    }
+
+    /// Подборка по жанру: популярное, но не случайное — фильмы с горсткой
+    /// оценок наверх не пробиваются.
+    public func discover(kind: MediaKind, genre: Int, page: Int = 1) async throws -> [MediaSummary] {
+        try await list(
+            kind == .movie ? "discover/movie" : "discover/tv",
+            kind: kind,
+            query: [
+                URLQueryItem(name: "with_genres", value: String(genre)),
+                URLQueryItem(name: "sort_by", value: "popularity.desc"),
+                URLQueryItem(name: "vote_count.gte", value: "150"),
+                URLQueryItem(name: "page", value: String(page)),
+            ]
+        )
+    }
+
     /// Поиск фильмов и сериалов. Люди из выдачи убираются.
     ///
     /// Год в конце запроса («Интерстеллар 2014») мультипоиск TMDB не
