@@ -191,7 +191,8 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(sets["UseDisk"] as? Bool, true)
         XCTAssertEqual(sets["EnableBonjour"] as? Bool, false)
         XCTAssertEqual(sets["ConnectionsLimit"] as? Int, 25)
-        XCTAssertEqual(sets["PreloadCache"] as? Int, 50)
+        XCTAssertEqual(sets["PreloadCache"] as? Int, 12)
+        XCTAssertEqual(sets["ResponsiveMode"] as? Bool, true)
         XCTAssertEqual(sets["RetrackersMode"] as? Int, 1)
     }
 

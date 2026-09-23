@@ -27,6 +27,11 @@ public final class VideoPlayerModel: NSObject {
     public private(set) var currentAudio: Int32?
     public private(set) var subtitleTracks: [PlayerTrack] = []
     public private(set) var currentSubtitle: Int32?
+    /// Скорость воспроизведения.
+    public private(set) var rate: Float = 1
+    /// Соотношение сторон кадра — чтобы заполнить экран без полос,
+    /// увеличив поверхность ровно настолько, насколько нужно.
+    public private(set) var videoAspect: CGFloat?
 
     /// Поверхность, на которую VLC рисует видео.
     public let surface = UIView()
@@ -89,7 +94,12 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func skip(by seconds: TimeInterval) {
-        seek(to: time + seconds)
+        seek(to: max(0, min(duration, time + seconds)))
+    }
+
+    public func setRate(_ value: Float) {
+        player.rate = value
+        rate = value
     }
 
     public func selectAudio(_ track: PlayerTrack) {
@@ -137,6 +147,10 @@ public final class VideoPlayerModel: NSObject {
     }
 
     fileprivate func refreshTime() {
+        if videoAspect == nil {
+            let size = player.videoSize
+            if size.width > 0, size.height > 0 { videoAspect = size.width / size.height }
+        }
         time = TimeInterval(player.time.intValue) / 1000
         if let length = player.media?.length.intValue, length > 0 {
             duration = TimeInterval(length) / 1000

@@ -79,6 +79,7 @@ struct TitleScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await loadDetails() }
+        .onAppear { model.warmUpEngine() }
         .task(id: selectedSeason) {
             await loadSeason()
             await autoplayIfNeeded()

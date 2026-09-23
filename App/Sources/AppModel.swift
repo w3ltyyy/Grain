@@ -83,6 +83,7 @@ final class AppModel {
     private let engine: TorrentEngine
     let cacheDirectory: URL
     private var client: TorrServerClient?
+    private var starting: Task<TorrServerClient, Error>?
 
     private enum Keys {
         static let indexerAddress = "indexerURL"
@@ -123,7 +124,27 @@ final class AppModel {
     /// старте приложения: холодный запуск не должен ждать Go-рантайм и DHT.
     func engineClient() async throws -> TorrServerClient {
         if let client { return client }
+        // Два одновременных вызова — прогрев из карточки и «Смотреть» —
+        // ждут один запуск: второй `start` поднял бы движок на другом порту.
+        if let starting { return try await starting.value }
+        let task = Task { try await self.startEngine() }
+        starting = task
+        do {
+            return try await task.value
+        } catch {
+            starting = nil
+            throw error
+        }
+    }
 
+    /// Запускает движок заранее, пока зритель читает карточку: к нажатию
+    /// «Смотреть» Go-рантайм и DHT уже прогреты.
+    func warmUpEngine() {
+        guard client == nil, starting == nil else { return }
+        Task { _ = try? await engineClient() }
+    }
+
+    private func startEngine() async throws -> TorrServerClient {
         let port = try await engine.start()
         let client = TorrServerClient(port: port)
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)

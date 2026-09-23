@@ -7,10 +7,10 @@ import GrainLibrary
 
 /// Подготовка к просмотру.
 ///
-/// Единственное место, где видно, почему видео не начинается мгновенно:
-/// сначала движок ищет пиров и получает метаданные, потом набирает буфер.
-/// Без этого экрана зритель видит чёрный экран и считает, что приложение
-/// зависло.
+/// Кадр фильма во весь экран, медленно наплывающий, под зерном плёнки;
+/// снизу — название, тонкий луч прогресса и одна строка о том, что
+/// происходит. Цифры про пиров и скорость — мелко, для любопытных. Когда
+/// буфер набран, фильм запускается сам: нажимать ничего не нужно.
 struct PreparationScreen: View {
     let session: WatchSession
 
@@ -26,7 +26,9 @@ struct PreparationScreen: View {
     @State private var client: TorrServerClient?
     @State private var playing: PlaybackRequest?
     @State private var attempt = 0
-    /// С какого момента не видно ни пиров, ни скорости.
+    /// Фильм уже запускался сам — после возврата из плеера повторно не стартуем.
+    @State private var autoStarted = false
+    /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
     @State private var now = Date()
 
@@ -39,86 +41,33 @@ struct PreparationScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 26) {
-                heading
+        ZStack(alignment: .bottom) {
+            CinematicBackdrop(url: model.images.url(
+                session.item?.backdropPath ?? session.item?.posterPath, .backdropLarge
+            ))
 
-                StageOrb(stage: orbStage, progress: torrent?.preloadProgress ?? 0)
-                    .frame(width: 184, height: 184)
-
-                VStack(spacing: 6) {
-                    Text(stageTitle)
-                        .font(.title3.weight(.bold))
-                        .contentTransition(.opacity)
-                    Text(stageSubtitle)
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(Palette.secondary)
-                        .multilineTextAlignment(.center)
-                        .contentTransition(.numericText())
-                }
-                .animation(Motion.spring, value: stageTitle)
-
-                StageSteps(stage: orbStage)
-
-                StatsRow(torrent: torrent)
-
-                if isStuck {
-                    StuckHint(searching: stage == .fetchingInfo)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                if case .failed = stage {
-                    Button {
-                        attempt += 1
-                    } label: {
-                        Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 10)
-                            .background(Palette.surface, in: .capsule)
-                    }
-                    .buttonStyle(.pressable)
-                    .transition(.scale.combined(with: .opacity))
-                }
-
-                if let file {
-                    VStack(alignment: .leading, spacing: 6) {
-                        SectionLabel(text: "Файл")
-                        Text(file.name)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.secondary)
-                            .lineLimit(2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
-                }
-
-                if let layout, layout.episodes.count > 1 {
-                    EpisodeList(layout: layout, selected: file?.id) { entry in
-                        withAnimation(Motion.spring) { file = entry.video }
-                    }
-                }
+            VStack(alignment: .leading, spacing: 18) {
+                Spacer()
+                titleBlock
+                ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
+                    .frame(height: 3)
+                statusBlock
+                actions
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-            .animation(Motion.spring, value: isStuck)
-            .animation(Motion.spring, value: stage)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 36)
         }
-        .scrollIndicators(.hidden)
-        // Кнопка закреплена внизу: в конце прокрутки её не видно ни в
-        // горизонтальном положении, ни под длинным списком серий пака.
-        .safeAreaInset(edge: .bottom) {
-            playButton
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-        }
-        .background { backdrop }
+        .ignoresSafeArea(edges: .top)
+        .background(.black)
+        .preferredColorScheme(.dark)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar { episodeMenu }
         .task(id: attempt) { await start() }
         .task(id: file?.id) { await buffer() }
+        .onChange(of: stage) { autoStartIfReady() }
         .onDisappear(perform: release)
         .sensoryFeedback(.success, trigger: stage == .ready)
         .fullScreenCover(item: $playing) { request in
@@ -126,44 +75,150 @@ struct PreparationScreen: View {
         }
     }
 
-    /// Название и что именно смотрим: серия, перевод, качество.
-    private var heading: some View {
-        VStack(spacing: 6) {
-            Text(session.item?.title ?? candidate.title)
-                .font(.title2.weight(.heavy))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-            let details = [
-                target.map { "S\($0.season)E\($0.episode)" },
-                voice,
-                navigationTitle == candidate.title ? nil : navigationTitle,
-            ].compactMap { $0 }.filter { !$0.isEmpty }
+    // MARK: - Текст
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if !details.isEmpty {
-                Text(details.joined(separator: " · "))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                Text(details.uppercased())
+                    .font(.caption.weight(.bold))
+                    .tracking(1.6)
+                    .foregroundStyle(Palette.lamp)
+                    .lineLimit(1)
             }
+            Text(session.item?.title ?? candidate.title)
+                .font(.system(size: 40, weight: .heavy))
+                .foregroundStyle(.white)
+                .lineLimit(3)
+                .minimumScaleFactor(0.6)
+                .shadow(color: .black.opacity(0.5), radius: 16, y: 4)
         }
-        .padding(.top, 8)
+        .appear()
     }
 
-    /// Размытый кадр фильма — экран ожидания не должен быть пустым.
-    private var backdrop: some View {
-        ZStack(alignment: .top) {
-            Palette.ground
-            if let path = session.item?.backdropPath ?? session.item?.posterPath {
-                CatalogImage(url: model.images.url(path, .backdrop))
-                    .frame(height: 460)
-                    .blur(radius: 40)
-                    .opacity(0.55)
-                    .overlay {
-                        LinearGradient(colors: [.clear, Palette.ground], startPoint: .top, endPoint: .bottom)
+    /// Серия, перевод, качество — одной строкой над названием.
+    private var details: String {
+        [
+            target.map { "S\($0.season) · E\($0.episode)" },
+            voice,
+            navigationTitle == candidate.title ? nil : navigationTitle,
+        ]
+        .compactMap { $0 }
+        .filter { !$0.isEmpty }
+        .joined(separator: "  ·  ")
+    }
+
+    private var statusBlock: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(statusTitle)
+                    .font(.headline)
+                    .foregroundStyle(isFailed ? Palette.warn : .white)
+                    .id(statusTitle)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+                Spacer()
+                if stage == .buffering, let torrent, torrent.preloadSize > 0 {
+                    Text("\(Int((torrent.preloadProgress * 100).rounded()))%")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(Palette.lamp)
+                        .contentTransition(.numericText())
+                }
+            }
+            .animation(.easeOut(duration: 0.3), value: statusTitle)
+
+            Text(statusDetail)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(isStuck ? Palette.warn.opacity(0.9) : .white.opacity(0.55))
+                .lineLimit(3, reservesSpace: false)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if isFailed {
+            Button {
+                attempt += 1
+            } label: {
+                Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(.white.opacity(0.12), in: .capsule)
+            }
+            .buttonStyle(.pressable)
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        } else if file != nil {
+            // Запуск сам по готовности буфера; кнопка — для нетерпеливых
+            // и для возврата из плеера.
+            Button {
+                playing = playbackRequest()
+            } label: {
+                if stage == .ready {
+                    LampButtonLabel(title: "Смотреть")
+                } else {
+                    Label("Смотреть сейчас", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(.white.opacity(0.1), in: .capsule)
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+                }
+            }
+            .buttonStyle(.pressable(scale: 0.97))
+            .transition(.opacity)
+        }
+    }
+
+    /// Серия пака — только когда её выбирает зритель, а не карточка.
+    @ToolbarContentBuilder
+    private var episodeMenu: some ToolbarContent {
+        if target == nil, let layout, layout.episodes.count > 1 {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(layout.episodes.prefix(80)) { entry in
+                        Button {
+                            autoStarted = false
+                            file = entry.video
+                        } label: {
+                            if entry.video.id == file?.id {
+                                Label(entry.label, systemImage: "checkmark")
+                            } else {
+                                Text(entry.label)
+                            }
+                        }
                     }
+                } label: {
+                    Label(
+                        layout.episodes.first { $0.video.id == file?.id }?.label ?? "Серия",
+                        systemImage: "list.bullet"
+                    )
+                    .labelStyle(.titleAndIcon)
+                }
             }
         }
-        .ignoresSafeArea()
+    }
+
+    // MARK: - Состояние
+
+    private var isFailed: Bool {
+        if case .failed = stage { return true }
+        return false
+    }
+
+    private var isIndeterminate: Bool {
+        stage == .connecting || stage == .fetchingInfo
+            || (stage == .buffering && (torrent?.preloadSize ?? 0) == 0)
+    }
+
+    private var beamProgress: Double {
+        switch stage {
+        case .ready: 1
+        case .buffering: torrent?.preloadProgress ?? 0
+        default: 0
+        }
     }
 
     /// Долго ничего не происходит — пора объяснить почему.
@@ -172,39 +227,58 @@ struct PreparationScreen: View {
         return now.timeIntervalSince(stuckSince) > 20
     }
 
-    private var orbStage: StageOrb.Phase {
+    private var statusTitle: String {
         switch stage {
-        case .connecting: .connecting
-        case .fetchingInfo: .searching
-        case .buffering: .buffering
-        case .ready: .ready
-        case .failed: .failed
+        case .connecting: "Запускаем движок"
+        case .fetchingInfo: "Ищем раздачу"
+        case .buffering: "Загружаем начало"
+        case .ready: "Приятного просмотра"
+        case .failed: "Не получилось"
+        }
+    }
+
+    private var statusDetail: String {
+        if case .failed(let message) = stage { return message }
+        if isStuck {
+            return stage == .fetchingInfo
+                ? "Раздача не отвечает. Если включён VPN, он может блокировать торренты — выключите его или попробуйте другую раздачу."
+                : "Загрузка стоит. Возможно, у раздачи не осталось сидов или VPN режет торренты."
+        }
+        let peers = torrent?.activePeers ?? 0
+        let found = torrent?.totalPeers ?? 0
+        switch stage {
+        case .connecting:
+            return "Пара секунд"
+        case .fetchingInfo:
+            return found > 0 ? "\(Plural.peers(found)) · получаем список файлов" : "Опрашиваем трекеры"
+        case .buffering, .ready:
+            let speed = (torrent?.downloadSpeed ?? 0) / 1_048_576
+            return String(format: "%.1f МБ/с", speed) + " · " + Plural.peers(peers)
+        case .failed:
+            return ""
         }
     }
 
     /// Для магнита, открытого извне, разобрать качество обычно нечем —
-    /// тогда в заголовке имя раздачи.
+    /// тогда подпись пустая.
     private var navigationTitle: String {
         let label = candidate.parsed.shortLabel
         return label.isEmpty ? candidate.title : label
     }
 
-    // MARK: - Кнопка
-
-    private var playButton: some View {
-        Button {
+    /// Буфер набран — фильм стартует сам, один раз.
+    private func autoStartIfReady() {
+        guard stage == .ready, !autoStarted, playing == nil else { return }
+        autoStarted = true
+        Task {
+            // Мгновение на галочку и отклик — иначе экран мелькает.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard stage == .ready, playing == nil else { return }
             playing = playbackRequest()
-        } label: {
-            LampButtonLabel(
-                title: stage == .ready ? "Смотреть" : "Начать всё равно",
-                isDimmed: file == nil
-            )
-            .scaleEffect(stage == .ready ? 1.02 : 1)
-            .animation(.spring(response: 0.4, dampingFraction: 0.5), value: stage == .ready)
         }
-        .buttonStyle(.pressable(scale: 0.97))
-        .disabled(file == nil)
     }
+
+    // MARK: - Плеер
 
     /// Собирает запрос к плееру: видео, внешние дорожки и субтитры.
     ///
@@ -268,37 +342,6 @@ struct PreparationScreen: View {
         )
     }
 
-    // MARK: - Подписи
-
-    private var stageTitle: String {
-        switch stage {
-        case .connecting: "Запускаем движок"
-        case .fetchingInfo: "Ищем пиров"
-        case .buffering: "Набираем буфер"
-        case .ready: "Готово к просмотру"
-        case .failed: "Не получилось"
-        }
-    }
-
-    private var stageSubtitle: String {
-        switch stage {
-        case .connecting:
-            return "Это занимает пару секунд при первом запуске"
-        case .fetchingInfo:
-            let found = torrent?.totalPeers ?? 0
-            return found > 0 ? "Пиров найдено: \(found) · получаем список файлов" : "Опрашиваем трекеры и DHT"
-        case .buffering:
-            guard let torrent, torrent.preloadSize > 0 else { return "Начинаем загрузку" }
-            let done = Double(torrent.preloadedBytes) / 1_048_576
-            let total = Double(torrent.preloadSize) / 1_048_576
-            return String(format: "%.0f из %.0f МБ", done, total)
-        case .ready:
-            return "Буфер набран — можно смотреть без рывков"
-        case .failed(let message):
-            return message
-        }
-    }
-
     // MARK: - Работа с движком
 
     private func start() async {
@@ -319,7 +362,7 @@ struct PreparationScreen: View {
                 torrent = current
                 track(current)
                 if current.status.isReady, !current.files.isEmpty { break }
-                try await Task.sleep(for: .seconds(1))
+                try await Task.sleep(for: .milliseconds(500))
             }
             guard let ready = torrent, !ready.files.isEmpty else {
                 stage = .failed("За две минуты раздача так и не ответила. Попробуйте другую — или выключите VPN, если он включён.")
@@ -377,16 +420,26 @@ struct PreparationScreen: View {
         }
         defer { preload.cancel() }
 
+        let started = Date()
         while !Task.isCancelled {
             guard let current = try? await client.torrent(hash: hash) else { break }
             torrent = current
             track(current)
-            if current.preloadSize > 0, current.preloadProgress >= 0.999 {
+            if Self.enoughToStart(current, waited: Date().timeIntervalSince(started)) {
                 stage = .ready
                 break
             }
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .milliseconds(500))
         }
+    }
+
+    /// Хватит ли набранного, чтобы начать. Последние проценты буфера
+    /// часто тянутся дольше первых: хвост приходит от медленных пиров.
+    /// Дальше VLC держит свой запас, а движок докачивает впереди.
+    static func enoughToStart(_ torrent: EngineTorrent, waited: TimeInterval) -> Bool {
+        guard torrent.preloadSize > 0 else { return false }
+        if torrent.preloadProgress >= 0.85 { return true }
+        return waited > 12 && torrent.preloadedBytes >= 4 << 20
     }
 
     /// Выгружает раздачу из памяти, чтобы не греть устройство впустую.
@@ -396,42 +449,18 @@ struct PreparationScreen: View {
     }
 }
 
-// MARK: - Части экрана
 
-private struct EpisodeList: View {
-    let layout: MediaLayout
-    let selected: Int?
-    let onSelect: (EpisodeEntry) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Серии · \(layout.episodes.count)")
-            ForEach(layout.episodes.prefix(40)) { entry in
-                Button { onSelect(entry) } label: {
-                    HStack {
-                        Text(entry.label)
-                            .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(entry.video.id == selected ? Palette.lamp : .primary)
-                        Text(entry.video.name)
-                            .font(.caption)
-                            .foregroundStyle(Palette.tertiary)
-                            .lineLimit(1)
-                        Spacer()
-                        if !entry.audioTracks.isEmpty {
-                            Image(systemName: "speaker.wave.2")
-                                .font(.caption)
-                                .foregroundStyle(Palette.tertiary)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        entry.video.id == selected ? Palette.raised : Palette.surface,
-                        in: .rect(cornerRadius: 10)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
+/// Склонение русских числительных.
+enum Plural {
+    static func form(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+        let tens = n % 100, units = n % 10
+        if (11...14).contains(tens) { return many }
+        switch units {
+        case 1: return one
+        case 2...4: return few
+        default: return many
         }
     }
+
+    static func peers(_ n: Int) -> String { "\(n) " + form(n, "пир", "пира", "пиров") }
 }

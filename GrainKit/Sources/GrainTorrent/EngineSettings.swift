@@ -19,9 +19,15 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     public var removeCacheOnDrop: Bool
     /// Насколько агрессивно читать вперёд, проценты.
     public var readerReadAHead: Int
-    /// Размер преднабора перед стартом воспроизведения.
-    /// Целое число, а не флаг: в живой конфигурации движка это 50.
+    /// Размер преднабора перед стартом воспроизведения, проценты кэша.
+    /// Умолчание движка — 50, то есть 64 МБ на телефоне: ждать столько
+    /// перед первым кадром незачем, дальше VLC держит свой запас. 12 % —
+    /// около 15 МБ, секунд пятнадцать Full HD.
     public var preloadCache: Int
+    /// Отдавать данные читателю сразу, не дожидаясь проверки хеша куска.
+    /// Первый кадр появляется заметно раньше. У движка это умолчание, но
+    /// старые версии приложения его обнулили, и оно сохранилось в базе.
+    public var responsiveMode: Bool
 
     /// Отдача. Выключена: на телефоне это расход батареи и трафика,
     /// и разница между потреблением и распространением.
@@ -58,7 +64,8 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         torrentsSavePath: String,
         removeCacheOnDrop: Bool = true,
         readerReadAHead: Int = 95,
-        preloadCache: Int = 50,
+        preloadCache: Int = 12,
+        responsiveMode: Bool = true,
         disableUpload: Bool = true,
         connectionsLimit: Int,
         disableUPNP: Bool = true,
@@ -78,6 +85,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         self.removeCacheOnDrop = removeCacheOnDrop
         self.readerReadAHead = readerReadAHead
         self.preloadCache = preloadCache
+        self.responsiveMode = responsiveMode
         self.disableUpload = disableUpload
         self.connectionsLimit = connectionsLimit
         self.disableUPNP = disableUPNP
@@ -132,6 +140,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             "RemoveCacheOnDrop": removeCacheOnDrop,
             "ReaderReadAHead": readerReadAHead,
             "PreloadCache": preloadCache,
+            "ResponsiveMode": responsiveMode,
             "DisableUpload": disableUpload,
             "ConnectionsLimit": connectionsLimit,
             "DisableUPNP": disableUPNP,
