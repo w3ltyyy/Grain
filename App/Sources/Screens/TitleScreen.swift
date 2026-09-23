@@ -173,7 +173,7 @@ struct TitleScreen: View {
                     Task { await startWatching(target: defaultTarget, forceSheet: false) }
                 }
             } label: {
-                LampButtonLabel(
+                AccentButtonLabel(
                     title: watch == .searching ? "Ищем раздачи…" : watchTitle,
                     systemImage: resumable != nil ? "play.circle.fill" : "play.fill",
                     isBusy: watch == .searching
@@ -189,7 +189,7 @@ struct TitleScreen: View {
                     Button("Изменить") {
                         Task { await startWatching(target: defaultTarget, forceSheet: true) }
                     }
-                    .foregroundStyle(Palette.lamp)
+                    .foregroundStyle(Palette.accent)
                 }
                 .font(.footnote)
             }
@@ -369,10 +369,10 @@ struct TitleScreen: View {
                                     .font(.subheadline.weight(.semibold))
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
-                                    .foregroundStyle(isSelected ? Palette.onLamp : .primary)
+                                    .foregroundStyle(isSelected ? Palette.onAccent : .primary)
                                     .background {
                                         if isSelected {
-                                            Capsule().fill(Palette.lamp)
+                                            Capsule().fill(Palette.accent)
                                                 .matchedGeometryEffect(id: "pill", in: seasonPill)
                                         } else {
                                             Capsule().fill(Palette.surface)

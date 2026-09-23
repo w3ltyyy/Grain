@@ -47,7 +47,7 @@ struct CinematicBackdrop: View {
     }
 }
 
-/// Переливающийся градиент в тёплых тонах лампы.
+/// Переливающийся градиент в тонах акцента.
 private struct Aurora: View {
     var body: some View {
         TimelineView(.animation) { context in
@@ -62,9 +62,9 @@ private struct Aurora: View {
                     [0, 1], [0.5, 1], [1, 1],
                 ],
                 colors: [
-                    .black, Color(red: 0.16, green: 0.1, blue: 0.03), .black,
-                    Color(red: 0.08, green: 0.06, blue: 0.1), Color(red: 0.55, green: 0.36, blue: 0.08), Color(red: 0.1, green: 0.05, blue: 0.02),
-                    .black, Color(red: 0.12, green: 0.08, blue: 0.03), .black,
+                    .black, Color(red: 0.1, green: 0.06, blue: 0.2), .black,
+                    Color(red: 0.05, green: 0.04, blue: 0.12), Color(red: 0.36, green: 0.22, blue: 0.7), Color(red: 0.08, green: 0.04, blue: 0.14),
+                    .black, Color(red: 0.08, green: 0.05, blue: 0.16), .black,
                 ]
             )
         }
@@ -129,21 +129,21 @@ struct ProgressBeam: View {
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [.clear, Palette.lamp, .clear],
+                                    colors: [.clear, Palette.accent, .clear],
                                     startPoint: .leading, endPoint: .trailing
                                 )
                             )
                             .frame(width: width * 0.35)
                             .offset(x: (width * 1.35) * phase - width * 0.35)
-                            .shadow(color: Palette.lamp.opacity(0.8), radius: 6)
+                            .shadow(color: Palette.accent.opacity(0.8), radius: 6)
                     }
                     .clipShape(.capsule)
                     .transition(.opacity)
                 } else {
                     Capsule()
-                        .fill(failed ? Palette.warn : Palette.lamp)
+                        .fill(failed ? Palette.warn : Palette.accent)
                         .frame(width: max(3, width * max(0, min(1, progress))))
-                        .shadow(color: (failed ? Palette.warn : Palette.lamp).opacity(0.9), radius: 8)
+                        .shadow(color: (failed ? Palette.warn : Palette.accent).opacity(0.9), radius: 8)
                         .animation(.easeOut(duration: 0.5), value: progress)
                         .transition(.opacity)
                 }

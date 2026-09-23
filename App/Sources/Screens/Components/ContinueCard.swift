@@ -25,10 +25,10 @@ struct ContinueCard: View {
                     HStack(alignment: .center, spacing: 10) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Palette.onLamp)
+                            .foregroundStyle(Palette.onAccent)
                             .frame(width: 32, height: 32)
-                            .background(Palette.lamp, in: .circle)
-                            .shadow(color: Palette.lamp.opacity(0.5), radius: 8)
+                            .background(Palette.accent, in: .circle)
+                            .shadow(color: Palette.accent.opacity(0.5), radius: 8)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(progress.item?.title ?? progress.title)
                                 .font(.subheadline.weight(.bold))

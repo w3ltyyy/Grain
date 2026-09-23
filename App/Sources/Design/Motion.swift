@@ -26,8 +26,8 @@ extension ButtonStyle where Self == PressableStyle {
     static func pressable(scale: CGFloat) -> PressableStyle { PressableStyle(scale: scale) }
 }
 
-/// Главная кнопка: цвет лампы, крупно, во всю ширину.
-struct LampButtonLabel: View {
+/// Главная кнопка: цвет акцента, крупно, во всю ширину.
+struct AccentButtonLabel: View {
     let title: String
     var systemImage: String? = "play.fill"
     var isBusy = false
@@ -36,7 +36,7 @@ struct LampButtonLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             if isBusy {
-                ProgressView().tint(Palette.onLamp)
+                ProgressView().tint(Palette.onAccent)
             } else if let systemImage {
                 Image(systemName: systemImage)
             }
@@ -48,14 +48,14 @@ struct LampButtonLabel: View {
         .padding(.vertical, 15)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Palette.lamp.gradient)
+                .fill(Palette.accentGradient)
                 .opacity(isDimmed ? 0.35 : 1)
         }
         .overlay {
             if isBusy { Shimmer().clipShape(.rect(cornerRadius: 16, style: .continuous)) }
         }
-        .foregroundStyle(Palette.onLamp)
-        .shadow(color: Palette.lamp.opacity(isDimmed ? 0 : 0.35), radius: 14, y: 6)
+        .foregroundStyle(Palette.onAccent)
+        .shadow(color: Palette.accent.opacity(isDimmed ? 0 : 0.35), radius: 14, y: 6)
         .animation(Motion.spring, value: isBusy)
         .animation(Motion.spring, value: title)
     }

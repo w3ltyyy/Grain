@@ -83,7 +83,7 @@ struct PreparationScreen: View {
                 Text(details.uppercased())
                     .font(.caption.weight(.bold))
                     .tracking(1.6)
-                    .foregroundStyle(Palette.lamp)
+                    .foregroundStyle(Palette.accent)
                     .lineLimit(1)
             }
             Text(session.item?.title ?? candidate.title)
@@ -120,7 +120,7 @@ struct PreparationScreen: View {
                 if stage == .buffering, let torrent, torrent.preloadSize > 0 {
                     Text("\(Int((torrent.preloadProgress * 100).rounded()))%")
                         .font(.headline.monospacedDigit())
-                        .foregroundStyle(Palette.lamp)
+                        .foregroundStyle(Palette.accent)
                         .contentTransition(.numericText())
                 }
             }
@@ -156,7 +156,7 @@ struct PreparationScreen: View {
                 playing = playbackRequest()
             } label: {
                 if stage == .ready {
-                    LampButtonLabel(title: "Смотреть")
+                    AccentButtonLabel(title: "Смотреть")
                 } else {
                     Label("Смотреть сейчас", systemImage: "play.fill")
                         .font(.subheadline.weight(.semibold))

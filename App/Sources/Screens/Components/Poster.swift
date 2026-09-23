@@ -94,7 +94,7 @@ struct RatingBadge: View {
         HStack(spacing: 3) {
             Image(systemName: "star.fill")
                 .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(value >= 7.5 ? Palette.lamp : .white.opacity(0.8))
+                .foregroundStyle(value >= 7.5 ? Palette.accent : .white.opacity(0.8))
             Text(String(format: "%.1f", value))
                 .font(.caption2.weight(.bold).monospacedDigit())
         }
@@ -113,9 +113,9 @@ struct ProgressBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.25))
-                Capsule().fill(Palette.lamp)
+                Capsule().fill(Palette.accent)
                     .frame(width: proxy.size.width * max(0, min(1, fraction)))
-                    .shadow(color: Palette.lamp.opacity(0.6), radius: 4)
+                    .shadow(color: Palette.accent.opacity(0.6), radius: 4)
             }
         }
         .frame(height: 3)

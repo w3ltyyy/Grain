@@ -205,8 +205,12 @@ struct ShelfHeader: View {
 
 // MARK: - Афиша
 
-/// Большие кадры сверху главной. Листаются сами, пока зритель их не трогает;
-/// при оттягивании ленты вниз кадр растягивается, а не отрывается от края.
+/// Большие кадры сверху главной.
+///
+/// Листаются постранично; соседний кадр на подходе размыт и чуть
+/// уменьшен, поэтому смена кадра выглядит как перевод фокуса, а не как
+/// лента фотографий. Сами листаются, пока зритель их не трогает. При
+/// оттягивании ленты вниз кадр растягивается, а не отрывается от края.
 private struct HeroCarousel: View {
     let items: [MediaSummary]
     let images: TMDBImages
@@ -216,19 +220,24 @@ private struct HeroCarousel: View {
 
     @State private var current: Int?
     @State private var isInteracting = false
+    /// Когда зритель последний раз листал сам — после этого автолистание
+    /// ждёт полный интервал, а не срабатывает посреди чтения.
+    @State private var lastTouch = Date()
 
     private let height: CGFloat = 520
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 0) {
+            HStack(spacing: 0) {
                 ForEach(items) { item in
                     let source = "hero-\(item.kind.rawValue)-\(item.id)"
                     NavigationLink(value: Route.title(item, zoom: source)) {
                         page(item)
                             .matchedTransitionSource(id: source, in: zoom)
                     }
-                    .buttonStyle(.pressable(scale: 0.98))
+                    // Без проседания при нажатии: оно срабатывало на
+                    // каждом свайпе и дёргало кадр.
+                    .buttonStyle(.plain)
                     .containerRelativeFrame(.horizontal)
                     .id(item.id)
                 }
@@ -237,82 +246,100 @@ private struct HeroCarousel: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $current)
-        .onScrollPhaseChange { _, phase in isInteracting = phase != .idle }
+        .onScrollPhaseChange { _, phase in
+            isInteracting = phase == .interacting || phase == .decelerating
+            if phase == .interacting { lastTouch = Date() }
+        }
+        .sensoryFeedback(.selection, trigger: current) { _, _ in isInteracting }
         .frame(height: height)
         .overlay(alignment: .bottom) { dots.padding(.bottom, 14) }
         .overlay(alignment: .topLeading) { wordmark }
         .visualEffect { content, proxy in
             // Оттягивание вниз: кадр растёт вверх от нижнего края.
             let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
-            return content
-                .scaleEffect(1 + pull / 520, anchor: .bottom)
+            return content.scaleEffect(1 + pull / 520, anchor: .bottom)
         }
-        .task(id: current) { await advance() }
         .onAppear { if current == nil { current = items.first?.id } }
+        .task { await autoAdvance() }
     }
 
     private func page(_ item: MediaSummary) -> some View {
-        CatalogImage(url: images.url(item.backdropPath, .backdropLarge))
-            .frame(height: height)
-            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                // Параллакс: кадр отстаёт от листания.
-                content.offset(x: phase.value * -90)
-            }
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.55), location: 0),
-                        .init(color: .clear, location: 0.22),
-                        .init(color: .clear, location: 0.45),
-                        .init(color: Palette.ground.opacity(0.85), location: 0.8),
-                        .init(color: Palette.ground, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text(item.kind == .movie ? "ФИЛЬМ" : "СЕРИАЛ")
-                            .font(.caption2.weight(.heavy))
-                            .tracking(1.2)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Palette.lamp, in: .capsule)
-                            .foregroundStyle(Palette.onLamp)
-                        if item.voteAverage > 0 {
-                            Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
-                                .font(.caption.weight(.bold).monospacedDigit())
-                        }
-                        if let year = item.year {
-                            Text(String(year)).font(.caption.weight(.semibold))
-                        }
-                    }
-                    .foregroundStyle(.white.opacity(0.9))
-
-                    Text(item.title)
-                        .font(.system(size: 34, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
-                    Text(item.overview)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(2)
+        ZStack(alignment: .bottomLeading) {
+            CatalogImage(url: images.url(item.backdropPath, .backdropLarge))
+                .frame(height: height)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.55), location: 0),
+                            .init(color: .clear, location: 0.22),
+                            .init(color: .clear, location: 0.45),
+                            .init(color: Palette.ground.opacity(0.85), location: 0.8),
+                            .init(color: Palette.ground, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 44)
+                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                    let distance = abs(phase.value)
+                    return content
+                        .blur(radius: distance * 18)
+                        .scaleEffect(1 - distance * 0.08)
+                        .opacity(1 - distance * 0.3)
+                }
+
+            caption(item)
+                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                    // Подпись уходит быстрее кадра — слои разъезжаются.
+                    content
+                        .offset(x: phase.value * 80)
+                        .opacity(1 - abs(phase.value) * 1.6)
+                }
+        }
+        .frame(height: height)
+        .clipped()
+        .contentShape(.rect)
+    }
+
+    private func caption(_ item: MediaSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(item.kind == .movie ? "ФИЛЬМ" : "СЕРИАЛ")
+                    .font(.caption2.weight(.heavy))
+                    .tracking(1.2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Palette.accentGradient, in: .capsule)
+                    .foregroundStyle(Palette.onAccent)
+                if item.voteAverage > 0 {
+                    Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                }
+                if let year = item.year {
+                    Text(String(year)).font(.caption.weight(.semibold))
+                }
             }
-            .clipped()
-            .contentShape(.rect)
+            .foregroundStyle(.white.opacity(0.9))
+
+            Text(item.title)
+                .font(.system(size: 34, weight: .heavy))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
+            Text(item.overview)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 44)
     }
 
     private var dots: some View {
         HStack(spacing: 6) {
             ForEach(items) { item in
                 Capsule()
-                    .fill(item.id == current ? Palette.lamp : .white.opacity(0.35))
+                    .fill(item.id == current ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(.white.opacity(0.35)))
                     .frame(width: item.id == current ? 20 : 6, height: 6)
             }
         }
@@ -329,13 +356,17 @@ private struct HeroCarousel: View {
             .allowsHitTesting(false)
     }
 
-    /// Следующий кадр через несколько секунд, если зритель не листает сам.
-    private func advance() async {
-        try? await Task.sleep(for: .seconds(6))
-        guard !Task.isCancelled, !isInteracting, items.count > 1,
-              let index = items.firstIndex(where: { $0.id == current }) else { return }
-        withAnimation(.smooth(duration: 0.7)) {
-            current = items[(index + 1) % items.count].id
+    /// Следующий кадр раз в семь секунд, если зритель не листает сам.
+    private func autoAdvance() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            guard !isInteracting, items.count > 1,
+                  Date().timeIntervalSince(lastTouch) > 7,
+                  let index = items.firstIndex(where: { $0.id == current }) else { continue }
+            lastTouch = Date()
+            withAnimation(.smooth(duration: 0.8)) {
+                current = items[(index + 1) % items.count].id
+            }
         }
     }
 }

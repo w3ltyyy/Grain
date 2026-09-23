@@ -270,7 +270,7 @@ struct PlayerScreen: View {
                 } else {
                     Text(String(format: "%g×", model.rate))
                         .font(.caption.weight(.heavy).monospacedDigit())
-                        .foregroundStyle(Palette.lamp)
+                        .foregroundStyle(Palette.accent)
                 }
             }
             .frame(width: 40, height: 40)
@@ -418,7 +418,7 @@ struct PlayerScreen: View {
             Spacer()
             HStack(spacing: 14) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .foregroundStyle(Palette.lamp)
+                    .foregroundStyle(Palette.accent)
                 Text("Продолжаем с \(Self.format(position))")
                     .font(.subheadline.weight(.semibold))
                 Button("С начала") {
@@ -426,7 +426,7 @@ struct PlayerScreen: View {
                     withAnimation(.snappy) { resumeBanner = nil }
                 }
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(Palette.lamp)
+                .foregroundStyle(Palette.accent)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -492,9 +492,9 @@ private struct Scrubber: View {
                     .fill(.white.opacity(0.22))
                     .frame(height: dragging ? 8 : 4)
                 Capsule()
-                    .fill(Palette.lamp)
+                    .fill(Palette.accent)
                     .frame(width: max(0, width * fraction), height: dragging ? 8 : 4)
-                    .shadow(color: Palette.lamp.opacity(0.6), radius: dragging ? 8 : 4)
+                    .shadow(color: Palette.accent.opacity(0.6), radius: dragging ? 8 : 4)
                 Circle()
                     .fill(.white)
                     .frame(width: dragging ? 22 : 14, height: dragging ? 22 : 14)
@@ -533,15 +533,15 @@ private struct Scrubber: View {
     }
 }
 
-/// Вращающаяся дуга цвета лампы — ожидание данных.
+/// Вращающаяся дуга цвета акцента — ожидание данных.
 private struct LoadingArc: View {
     @State private var spin = false
 
     var body: some View {
         Circle()
             .trim(from: 0, to: 0.28)
-            .stroke(Palette.lamp, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            .shadow(color: Palette.lamp.opacity(0.7), radius: 8)
+            .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .shadow(color: Palette.accent.opacity(0.7), radius: 8)
             .rotationEffect(.degrees(spin ? 360 : 0))
             .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
             .onAppear { spin = true }

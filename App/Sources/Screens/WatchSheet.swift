@@ -87,7 +87,7 @@ struct WatchSheet: View {
                     HStack(spacing: 12) {
                         Image(systemName: item.identity.key == voiceKey ? "checkmark.circle.fill" : "circle")
                             .font(.title3)
-                            .foregroundStyle(item.identity.key == voiceKey ? Palette.lamp : Palette.tertiary)
+                            .foregroundStyle(item.identity.key == voiceKey ? Palette.accent : Palette.tertiary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.identity.label)
                                 .font(.body.weight(.semibold))
@@ -181,8 +181,8 @@ struct WatchSheet: View {
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
-                .background(Palette.lamp, in: .rect(cornerRadius: 14))
-                .foregroundStyle(Palette.onLamp)
+                .background(Palette.accent, in: .rect(cornerRadius: 14))
+                .foregroundStyle(Palette.onAccent)
         }
         .disabled(selectedTier == nil)
     }

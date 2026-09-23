@@ -21,7 +21,7 @@ struct GrainApp: App {
                 }
             }
             .environment(model)
-            .tint(Palette.lamp)
+            .tint(Palette.accent)
             .preferredColorScheme(appearance.colorScheme)
             // Магнит из браузера или мессенджера открывается поверх любой
             // вкладки: обработчик на одном экране терял бы ссылки, пока
@@ -39,7 +39,7 @@ struct GrainApp: App {
                         }
                 }
                 .environment(model)
-                .tint(Palette.lamp)
+                .tint(Palette.accent)
             }
         }
     }
