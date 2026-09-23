@@ -251,6 +251,7 @@ struct PreparationScreen: View {
                 } label: {
                     Image(systemName: downloadIcon)
                         .contentTransition(.symbolEffect(.replace))
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             downloadButtonFrame = $0
                         }
@@ -304,9 +305,11 @@ struct PreparationScreen: View {
             : downloadButtonFrame
         showsTabBar = true
         Task {
-            try? await Task.sleep(for: .milliseconds(300))
+            // Иконка стартует, когда панель уже почти выехала: цель видна.
+            try? await Task.sleep(for: .milliseconds(220))
             model.launchFlight(from: frame)
-            try? await Task.sleep(for: .seconds(2.2))
+            // Полёт, волна и полторы секунды, чтобы увидеть новую вкладку.
+            try? await Task.sleep(for: .seconds(0.95 + 1.5))
             showsTabBar = false
         }
     }
@@ -514,9 +517,13 @@ struct PreparationScreen: View {
 
             let layout = EpisodeMatcher().match(files: ready.files)
             self.layout = layout
-            file = episodeFile(in: layout)
-                ?? layout.episodes.first?.video
-                ?? ready.playableFiles.max { $0.length < $1.length }
+            // С анимацией: вместе с файлом в панели появляется кнопка
+            // загрузки, и она должна выплыть, а не выскочить.
+            withAnimation(Motion.spring) {
+                file = episodeFile(in: layout)
+                    ?? layout.episodes.first?.video
+                    ?? ready.playableFiles.max { $0.length < $1.length }
+            }
             if file == nil {
                 stage = .failed("В раздаче нет видеофайлов.")
             }

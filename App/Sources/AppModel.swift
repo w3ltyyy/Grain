@@ -139,13 +139,21 @@ final class AppModel {
         flight = DownloadFlight(from: frame)
     }
 
-    /// Иконка долетела: вкладка появляется, если её ещё не было.
+    /// Иконка на полпути: панель расширяется заранее, чтобы к приземлению
+    /// место под вкладку уже было, — иначе иконка падает в пустоту, а
+    /// вкладка выскакивает следом.
+    func openDownloadsSlot() {
+        guard !showsDownloadsTab else { return }
+        withAnimation(.smooth(duration: 0.45)) {
+            showsDownloadsTab = true
+        }
+    }
+
+    /// Иконка долетела: волна и отклик.
     func landFlight() {
         flight = nil
         landings += 1
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
-            showsDownloadsTab = true
-        }
+        openDownloadsSlot()
     }
 
     // MARK: - Движок
