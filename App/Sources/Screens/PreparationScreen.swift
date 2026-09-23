@@ -30,6 +30,8 @@ struct PreparationScreen: View {
     @State private var attempt = 0
     /// Фильм уже запускался сам — после возврата из плеера повторно не стартуем.
     @State private var autoStarted = false
+    /// Серию выбрали вручную — не ту, что просили из карточки.
+    @State private var manualPick = false
     /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
     @State private var now = Date()
@@ -192,12 +194,15 @@ struct PreparationScreen: View {
     /// Серия пака — только когда её выбирает зритель, а не карточка.
     @ToolbarContentBuilder
     private var episodeMenu: some ToolbarContent {
-        if session.target == nil, let layout, layout.episodes.count > 1 {
+        // Выбор серии — когда раздача пак без цели, или когда нужная серия
+        // не нашлась и выбирать приходится вручную.
+        if let layout, layout.episodes.count > 1, session.target == nil || manualPick || file == nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     ForEach(layout.episodes.prefix(80)) { entry in
                         Button {
                             autoStarted = false
+                            manualPick = true
                             file = entry.video
                         } label: {
                             if entry.video.id == file?.id {
@@ -398,7 +403,8 @@ struct PreparationScreen: View {
         guard let file, let client, let torrent else { return nil }
         return PlaybackBuilder.request(
             .init(session: liveSession, client: client, torrent: torrent, layout: layout),
-            file: file, target: target, model: model
+            // Выбранная вручную серия записывается под своим номером.
+            file: file, target: manualPick ? nil : target, model: model
         )
     }
 
@@ -435,13 +441,27 @@ struct PreparationScreen: View {
             self.layout = layout
             // С анимацией: вместе с файлом в панели появляется кнопка
             // загрузки, и она должна выплыть, а не выскочить.
-            withAnimation(Motion.spring) {
-                file = episodeFile(in: layout)
-                    ?? layout.episodes.first?.video
-                    ?? ready.playableFiles.max { $0.length < $1.length }
-            }
-            if file == nil {
-                stage = .failed("В раздаче нет видеофайлов.")
+            if let target {
+                // Нужна конкретная серия. Не нашлась — говорим прямо и даём
+                // выбрать самому: раньше молча включалась первая серия
+                // первого сезона.
+                let found = EpisodeMatcher().file(
+                    season: target.season, episode: target.episode, in: layout, files: ready.files
+                )
+                withAnimation(Motion.spring) { file = found }
+                if found == nil {
+                    stage = .failed(layout.episodes.isEmpty
+                        ? "В этой раздаче не нашлась \(target.episode)-я серия \(target.season)-го сезона. Попробуйте другую раздачу."
+                        : "В этой раздаче не нашлась \(target.episode)-я серия \(target.season)-го сезона. Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче.")
+                }
+            } else {
+                withAnimation(Motion.spring) {
+                    file = layout.episodes.first?.video
+                        ?? ready.playableFiles.max { $0.length < $1.length }
+                }
+                if file == nil {
+                    stage = .failed("В раздаче нет видеофайлов.")
+                }
             }
         } catch is CancellationError {
             return
@@ -520,13 +540,6 @@ struct PreparationScreen: View {
 
     /// Файл нужной серии. Сезон из раздачи может быть не подписан — тогда
     /// хватает совпадения номера серии.
-    private func episodeFile(in layout: MediaLayout) -> TorrentFile? {
-        guard let target else { return nil }
-        let exact = layout.episodes.first { $0.season == target.season && $0.episode == target.episode }
-        let loose = layout.episodes.first { $0.season == nil && $0.episode == target.episode }
-        return (exact ?? loose)?.video
-    }
-
     /// Предзагрузка выбранного файла. Перезапускается при смене серии.
     private func buffer() async {
         guard let file, let client, let hash = torrent?.hash else { return }

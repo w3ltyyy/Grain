@@ -29,13 +29,18 @@ enum Patterns {
     /// `S01E01`, `s01e01`, `S01.E01`, `S01 E01`, `1x05`
     static let fileSeasonEpisode = compile(#"(?i)s(\d{1,2})[ ._-]*e(\d{1,3})|(?<![\d])(\d{1,2})x(\d{1,3})(?![\d])"#)
 
-    /// `E05`, `Ep05`, `Серия 05`, `Серія 05`, `Эпизод 5`, `[05]`
+    /// `E05`, `Ep05`, `Серия 05`, `7 серия`, `Серія 05`, `Эпизод 5`, `[05]`
     static let fileBareEpisode = compile(
-        #"(?i)(?:\bep?(\d{1,3})\b|сери[яи]\s*(\d{1,3})|серія\s*(\d{1,3})|эпизод\s*(\d{1,3})|\[(\d{1,3})\])"#
+        #"(?i)(?:\bep?(\d{1,3})\b|сери[яи]\s*(\d{1,3})|(?<![\d])(\d{1,3})\s*сери[яи]|серія\s*(\d{1,3})|эпизод\s*(\d{1,3})|(?<![\d])(\d{1,3})\s*эпизод|\[(\d{1,3})\])"#
     )
 
+    /// Номер в самом начале имени: `07. One Minute`, `07 - Одна минута`,
+    /// `07_One_Minute`. После номера обязателен разделитель — иначе это
+    /// `720p` или год.
+    static let leadingNumber = compile(#"^(\d{1,3})(?=[ ._\-)\]])"#)
+
     /// `S01`, `Season 3`, `Сезон 2`, `Сезони 1-5`
-    static let folderSeason = compile(#"(?i)(?:^|[^a-zа-я])s(?:eason)?[ ._-]*(\d{1,2})(?![\d])|сезон[ыи]?\s*(\d{1,2})"#)
+    static let folderSeason = compile(#"(?i)(?:^|[^a-zа-я])s(?:eason)?[ ._-]*(\d{1,2})(?![\d])|сезон[ыи]?\s*(\d{1,2})|(?<![\d])(\d{1,2})\s*сезон"#)
 
     /// Самостоятельные числа в имени — для слитной нумерации `101 Pilot`.
     static let standaloneNumber = compile(#"(?<![\d])(\d{3,4})(?![\d])"#)
@@ -57,6 +62,10 @@ enum Patterns {
 
     static func season(in text: String) -> Int? {
         captures(folderSeason, in: text).first?.compactMap { $0 }.first
+    }
+
+    static func leadingEpisode(in name: String) -> Int? {
+        captures(leadingNumber, in: name).first?.compactMap { $0 }.first
     }
 
     static func standaloneNumbers(in text: String) -> [String] {

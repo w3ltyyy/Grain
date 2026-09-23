@@ -194,10 +194,9 @@ extension AppModel {
             guard !torrent.files.isEmpty else { return nil }
 
             let layout = EpisodeMatcher().match(files: torrent.files)
-            let exact = layout.episodes.first { $0.season == target.season && $0.episode == target.episode }
-            let loose = layout.episodes.first { $0.season == nil && $0.episode == target.episode }
-            guard let file = (exact ?? loose)?.video
-                    ?? (layout.episodes.isEmpty ? torrent.playableFiles.max { $0.length < $1.length } : nil)
+            guard let file = EpisodeMatcher().file(
+                season: target.season, episode: target.episode, in: layout, files: torrent.files
+            ) ?? (layout.episodes.isEmpty && torrent.playableFiles.count == 1 ? torrent.playableFiles.first : nil)
             else { return nil }
 
             let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: layout)

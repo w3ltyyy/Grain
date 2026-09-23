@@ -139,6 +139,9 @@ public struct EpisodeMatcher: Sendable {
         if let found = Patterns.seasonEpisode(in: name) {
             return Number(season: found.season ?? folderSeason, episode: found.episode)
         }
+        // Сезон словами в самом имени: `3 сезон 7 серия`, `Сезон 3. Серия 07`.
+        let stem = (name as NSString).deletingPathExtension
+        let nameSeason = Patterns.season(in: stem)
         // Слитная нумерация `101 Pilot.mkv` в папке `S01`: первые цифры —
         // сезон, последние две — серия. Без сезона из папки такой номер
         // неотличим от сто первой серии сквозной нумерации, поэтому
@@ -147,7 +150,42 @@ public struct EpisodeMatcher: Sendable {
             return Number(season: season, episode: episode)
         }
         if let episode = Patterns.bareEpisode(in: name) {
-            return Number(season: folderSeason, episode: episode)
+            return Number(season: nameSeason ?? folderSeason, episode: episode)
+        }
+        // Файлы, названные номером, в папке сезона: `Season 3/07. One Minute`.
+        // Без известного сезона правило не работает — в фильмах `01. Intro`.
+        if let season = folderSeason ?? nameSeason, let episode = Patterns.leadingEpisode(in: name),
+           (1...99).contains(episode) {
+            return Number(season: season, episode: episode)
+        }
+        return nil
+    }
+
+    // MARK: - Нужная серия
+
+    /// Файл серии. Ненайденная серия — `nil`, а не первая попавшаяся:
+    /// лучше честно сказать «нет», чем включить не то.
+    ///
+    /// По порядку: точное совпадение сезона и серии; серия без сезона —
+    /// если такая в раздаче одна (сезонный пак без номеров сезона); и
+    /// последним — позиция по порядку в папке нужного сезона, когда номеров
+    /// в именах нет вовсе.
+    public func file(season: Int, episode: Int, in layout: MediaLayout, files: [TorrentFile]) -> TorrentFile? {
+        if let exact = layout.episodes.first(where: { $0.season == season && $0.episode == episode }) {
+            return exact.video
+        }
+        let seasonless = layout.episodes.filter { $0.season == nil && $0.episode == episode }
+        let otherSeasons = Set(layout.episodes.compactMap(\.season)).subtracting([season])
+        if seasonless.count == 1, otherSeasons.isEmpty {
+            return seasonless[0].video
+        }
+        // Папка нужного сезона, где ни у одного файла нет номера.
+        let inFolder = files
+            .filter { $0.isPlayableVideo && !isExtra($0) && seasonFromFolders($0) == season }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        let numbered = Set(layout.episodes.map(\.video.id))
+        if !inFolder.isEmpty, inFolder.allSatisfy({ !numbered.contains($0.id) }), episode <= inFolder.count {
+            return inFolder[episode - 1]
         }
         return nil
     }
