@@ -57,23 +57,23 @@ private enum ImageMemory {
 struct PosterCard: View {
     let item: MediaSummary
     let images: TMDBImages
-    var width: CGFloat = 120
+    var width: CGFloat = 124
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             CatalogImage(url: images.url(item.posterPath, .poster))
                 .frame(width: width, height: width * 1.5)
-                .clipShape(.rect(cornerRadius: 10))
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(.white.opacity(0.08))
+                }
                 .overlay(alignment: .topTrailing) {
                     if item.voteAverage > 0 {
-                        Text(String(format: "%.1f", item.voteAverage))
-                            .font(.caption2.weight(.bold).monospacedDigit())
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.ultraThinMaterial, in: .capsule)
-                            .padding(6)
+                        RatingBadge(value: item.voteAverage).padding(6)
                     }
                 }
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
             Text(item.title)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
@@ -82,6 +82,26 @@ struct PosterCard: View {
                 .foregroundStyle(Palette.tertiary)
         }
         .frame(width: width, alignment: .leading)
+    }
+}
+
+/// Оценка на постере. Высокая подсвечена цветом раздачи, чтобы хорошее
+/// кино было видно издалека.
+struct RatingBadge: View {
+    let value: Double
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(value >= 7.5 ? Palette.lamp : .white.opacity(0.8))
+            Text(String(format: "%.1f", value))
+                .font(.caption2.weight(.bold).monospacedDigit())
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(.ultraThinMaterial, in: .capsule)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -95,6 +115,7 @@ struct ProgressBar: View {
                 Capsule().fill(.white.opacity(0.25))
                 Capsule().fill(Palette.lamp)
                     .frame(width: proxy.size.width * max(0, min(1, fraction)))
+                    .shadow(color: Palette.lamp.opacity(0.6), radius: 4)
             }
         }
         .frame(height: 3)

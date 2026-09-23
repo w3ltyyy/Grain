@@ -25,7 +25,8 @@ struct WatchSession: Hashable {
 /// Переходы внутри стека навигации.
 enum Route: Hashable {
     /// Карточка. С `autoplay` сразу запускает эту серию — так открывается
-    /// следующая серия из ленты «Продолжить».
-    case title(MediaSummary, autoplay: EpisodeTarget? = nil)
+    /// следующая серия из ленты «Продолжить». `zoom` — постер, из которого
+    /// карточка вырастает при переходе.
+    case title(MediaSummary, autoplay: EpisodeTarget? = nil, zoom: String? = nil)
     case preparation(WatchSession)
 }

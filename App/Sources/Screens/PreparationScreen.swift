@@ -25,6 +25,10 @@ struct PreparationScreen: View {
     @State private var file: TorrentFile?
     @State private var client: TorrServerClient?
     @State private var playing: PlaybackRequest?
+    @State private var attempt = 0
+    /// С какого момента не видно ни пиров, ни скорости.
+    @State private var stuckSince: Date?
+    @State private var now = Date()
 
     private enum Stage: Equatable {
         case connecting
@@ -36,21 +40,46 @@ struct PreparationScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                ProgressRing(progress: torrent?.preloadProgress ?? 0, isIndeterminate: isIndeterminate)
-                    .frame(width: 148, height: 148)
-                    .padding(.top, 24)
+            VStack(spacing: 26) {
+                heading
 
-                VStack(spacing: 4) {
+                StageOrb(stage: orbStage, progress: torrent?.preloadProgress ?? 0)
+                    .frame(width: 184, height: 184)
+
+                VStack(spacing: 6) {
                     Text(stageTitle)
-                        .font(.headline)
+                        .font(.title3.weight(.bold))
+                        .contentTransition(.opacity)
                     Text(stageSubtitle)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.tertiary)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(Palette.secondary)
                         .multilineTextAlignment(.center)
+                        .contentTransition(.numericText())
                 }
+                .animation(Motion.spring, value: stageTitle)
+
+                StageSteps(stage: orbStage)
 
                 StatsRow(torrent: torrent)
+
+                if isStuck {
+                    StuckHint(searching: stage == .fetchingInfo)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
+                if case .failed = stage {
+                    Button {
+                        attempt += 1
+                    } label: {
+                        Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 10)
+                            .background(Palette.surface, in: .capsule)
+                    }
+                    .buttonStyle(.pressable)
+                    .transition(.scale.combined(with: .opacity))
+                }
 
                 if let file {
                     VStack(alignment: .leading, spacing: 6) {
@@ -61,17 +90,21 @@ struct PreparationScreen: View {
                             .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
                 }
 
                 if let layout, layout.episodes.count > 1 {
                     EpisodeList(layout: layout, selected: file?.id) { entry in
-                        file = entry.video
+                        withAnimation(Motion.spring) { file = entry.video }
                     }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+            .animation(Motion.spring, value: isStuck)
+            .animation(Motion.spring, value: stage)
         }
+        .scrollIndicators(.hidden)
         // Кнопка закреплена внизу: в конце прокрутки её не видно ни в
         // горизонтальном положении, ни под длинным списком серий пака.
         .safeAreaInset(edge: .bottom) {
@@ -79,16 +112,73 @@ struct PreparationScreen: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
-                .background(.ultraThinMaterial)
         }
-        .background(Palette.ground)
-        .navigationTitle(navigationTitle)
+        .background { backdrop }
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await start() }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .task(id: attempt) { await start() }
         .task(id: file?.id) { await buffer() }
         .onDisappear(perform: release)
+        .sensoryFeedback(.success, trigger: stage == .ready)
         .fullScreenCover(item: $playing) { request in
             PlayerScreen(request: request)
+        }
+    }
+
+    /// Название и что именно смотрим: серия, перевод, качество.
+    private var heading: some View {
+        VStack(spacing: 6) {
+            Text(session.item?.title ?? candidate.title)
+                .font(.title2.weight(.heavy))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            let details = [
+                target.map { "S\($0.season)E\($0.episode)" },
+                voice,
+                navigationTitle == candidate.title ? nil : navigationTitle,
+            ].compactMap { $0 }.filter { !$0.isEmpty }
+            if !details.isEmpty {
+                Text(details.joined(separator: " · "))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Размытый кадр фильма — экран ожидания не должен быть пустым.
+    private var backdrop: some View {
+        ZStack(alignment: .top) {
+            Palette.ground
+            if let path = session.item?.backdropPath ?? session.item?.posterPath {
+                CatalogImage(url: model.images.url(path, .backdrop))
+                    .frame(height: 460)
+                    .blur(radius: 40)
+                    .opacity(0.55)
+                    .overlay {
+                        LinearGradient(colors: [.clear, Palette.ground], startPoint: .top, endPoint: .bottom)
+                    }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// Долго ничего не происходит — пора объяснить почему.
+    private var isStuck: Bool {
+        guard let stuckSince else { return false }
+        return now.timeIntervalSince(stuckSince) > 20
+    }
+
+    private var orbStage: StageOrb.Phase {
+        switch stage {
+        case .connecting: .connecting
+        case .fetchingInfo: .searching
+        case .buffering: .buffering
+        case .ready: .ready
+        case .failed: .failed
         }
     }
 
@@ -105,13 +195,14 @@ struct PreparationScreen: View {
         Button {
             playing = playbackRequest()
         } label: {
-            Label(stage == .ready ? "Смотреть" : "Начать всё равно", systemImage: "play.fill")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Palette.lamp.opacity(file == nil ? 0.35 : 1), in: .rect(cornerRadius: 14))
-                .foregroundStyle(Palette.onLamp)
+            LampButtonLabel(
+                title: stage == .ready ? "Смотреть" : "Начать всё равно",
+                isDimmed: file == nil
+            )
+            .scaleEffect(stage == .ready ? 1.02 : 1)
+            .animation(.spring(response: 0.4, dampingFraction: 0.5), value: stage == .ready)
         }
+        .buttonStyle(.pressable(scale: 0.97))
         .disabled(file == nil)
     }
 
@@ -179,13 +270,6 @@ struct PreparationScreen: View {
 
     // MARK: - Подписи
 
-    private var isIndeterminate: Bool {
-        switch stage {
-        case .connecting, .fetchingInfo: true
-        default: false
-        }
-    }
-
     private var stageTitle: String {
         switch stage {
         case .connecting: "Запускаем движок"
@@ -201,7 +285,8 @@ struct PreparationScreen: View {
         case .connecting:
             return "Это занимает пару секунд при первом запуске"
         case .fetchingInfo:
-            return "Раздача найдена, получаем список файлов"
+            let found = torrent?.totalPeers ?? 0
+            return found > 0 ? "Пиров найдено: \(found) · получаем список файлов" : "Опрашиваем трекеры и DHT"
         case .buffering:
             guard let torrent, torrent.preloadSize > 0 else { return "Начинаем загрузку" }
             let done = Double(torrent.preloadedBytes) / 1_048_576
@@ -219,6 +304,7 @@ struct PreparationScreen: View {
     private func start() async {
         do {
             stage = .connecting
+            stuckSince = nil
             let client = try await model.engineClient()
             self.client = client
 
@@ -231,11 +317,12 @@ struct PreparationScreen: View {
             while !Task.isCancelled, Date() < deadline {
                 let current = try await client.torrent(hash: added.hash)
                 torrent = current
+                track(current)
                 if current.status.isReady, !current.files.isEmpty { break }
                 try await Task.sleep(for: .seconds(1))
             }
             guard let ready = torrent, !ready.files.isEmpty else {
-                stage = .failed("За две минуты не нашлось ни одного пира. Попробуйте другую раздачу.")
+                stage = .failed("За две минуты раздача так и не ответила. Попробуйте другую — или выключите VPN, если он включён.")
                 return
             }
 
@@ -253,6 +340,19 @@ struct PreparationScreen: View {
             stage = .failed(error.message)
         } catch {
             stage = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Отмечает, с какого момента загрузка стоит: пока нет списка файлов,
+    /// стоит всё ожидание — подключения к пирам без метаданных ничего не
+    /// дают; потом — время без единого килобайта в секунду.
+    private func track(_ current: EngineTorrent) {
+        now = Date()
+        let idle = current.files.isEmpty || current.downloadSpeed < 1024
+        if !idle {
+            stuckSince = nil
+        } else if stuckSince == nil {
+            stuckSince = now
         }
     }
 
@@ -280,6 +380,7 @@ struct PreparationScreen: View {
         while !Task.isCancelled {
             guard let current = try? await client.torrent(hash: hash) else { break }
             torrent = current
+            track(current)
             if current.preloadSize > 0, current.preloadProgress >= 0.999 {
                 stage = .ready
                 break
@@ -296,65 +397,6 @@ struct PreparationScreen: View {
 }
 
 // MARK: - Части экрана
-
-private struct ProgressRing: View {
-    let progress: Double
-    let isIndeterminate: Bool
-    @State private var spin = false
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Palette.raised, lineWidth: 9)
-            Circle()
-                .trim(from: 0, to: isIndeterminate ? 0.25 : max(0.02, progress))
-                .stroke(Palette.lamp, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                .rotationEffect(.degrees(isIndeterminate && spin ? 270 : -90))
-                .animation(
-                    isIndeterminate
-                        ? .linear(duration: 1).repeatForever(autoreverses: false)
-                        : .easeOut(duration: 0.4),
-                    value: isIndeterminate ? spin : progress > 0
-                )
-            if !isIndeterminate {
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(size: 30, weight: .bold).monospacedDigit())
-                    .contentTransition(.numericText())
-            }
-        }
-        .onAppear { spin = true }
-    }
-}
-
-private struct StatsRow: View {
-    let torrent: EngineTorrent?
-
-    var body: some View {
-        HStack {
-            stat(speed, "МБ/с")
-            stat("\(torrent?.activePeers ?? 0)", "пиров")
-            stat("\(torrent?.connectedSeeders ?? 0)", "сидов")
-        }
-        .padding(.vertical, 12)
-        .background(Palette.surface, in: .rect(cornerRadius: 12))
-    }
-
-    private var speed: String {
-        String(format: "%.1f", (torrent?.downloadSpeed ?? 0) / 1_048_576)
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.title3.weight(.bold).monospacedDigit())
-                .contentTransition(.numericText())
-            Text(label.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.6)
-                .foregroundStyle(Palette.tertiary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
 
 private struct EpisodeList: View {
     let layout: MediaLayout

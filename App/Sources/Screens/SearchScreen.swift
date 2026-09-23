@@ -10,6 +10,7 @@ struct SearchScreen: View {
     @State private var isSearching = false
     @State private var error: String?
     @State private var path: [Route] = []
+    @Namespace private var zoom
 
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)]
 
@@ -31,13 +32,17 @@ struct SearchScreen: View {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 18) {
                             ForEach(results) { item in
-                                NavigationLink(value: Route.title(item)) {
+                                let source = "search-\(item.kind.rawValue)-\(item.id)"
+                                NavigationLink(value: Route.title(item, zoom: source)) {
                                     PosterCard(item: item, images: model.images, width: 104)
+                                        .matchedTransitionSource(id: source, in: zoom)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
+                                .transition(.opacity.combined(with: .scale(scale: 0.94)))
                             }
                         }
                         .padding(16)
+                        .animation(Motion.spring, value: results.map(\.id))
                     }
                 }
             }
@@ -46,7 +51,7 @@ struct SearchScreen: View {
             .searchable(text: $query, prompt: "Фильм или сериал")
             .task(id: query) { await search() }
             .navigationDestination(for: Route.self) { route in
-                RouteView(route: route)
+                RouteView(route: route, zoom: zoom)
             }
         }
     }

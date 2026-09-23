@@ -27,6 +27,7 @@ struct TitleScreen: View {
     @State private var sheet: SheetContent?
     @State private var destination: Route?
     @State private var autoplayed = false
+    @Namespace private var seasonPill
 
     private enum WatchState: Equatable {
         case idle
@@ -47,24 +48,34 @@ struct TitleScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     header
+                        .appear()
                     watchButton
+                        .appear(delay: 0.06)
                     if !overview.isEmpty {
                         Text(overview)
                             .font(.subheadline)
                             .foregroundStyle(Palette.secondary)
+                            .lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
+                            .appear(delay: 0.12)
                     }
-                    if show != nil { episodes }
-                    if !cast.isEmpty { castRow }
+                    if show != nil { episodes.appear(delay: 0.16) }
+                    if !cast.isEmpty { castRow.appear(delay: 0.2) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
         }
+        .scrollIndicators(.hidden)
         .background(Palette.ground)
         .ignoresSafeArea(edges: .top)
+        .sensoryFeedback(.selection, trigger: selectedSeason)
+        .sensoryFeedback(.error, trigger: watch) { _, new in
+            if case .failed = new { return true }
+            return false
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task { await loadDetails() }
@@ -92,11 +103,19 @@ struct TitleScreen: View {
 
     // MARK: - Шапка
 
+    /// Кадр во всю ширину. При оттягивании вниз растёт от нижнего края,
+    /// при прокрутке вверх уезжает медленнее содержимого.
     private var hero: some View {
         CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
-            .frame(height: 300)
+            .frame(height: 340)
             .frame(maxWidth: .infinity)
             .clipped()
+            .visualEffect { content, proxy in
+                let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
+                return content
+                    .scaleEffect(y > 0 ? 1 + y / 340 : 1, anchor: .bottom)
+                    .offset(y: y < 0 ? -y * 0.4 : 0)
+            }
             .overlay {
                 LinearGradient(
                     stops: [
@@ -112,7 +131,7 @@ struct TitleScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(item.title)
-                .font(.largeTitle.weight(.bold))
+                .font(.system(size: 34, weight: .heavy))
                 .fixedSize(horizontal: false, vertical: true)
             if item.originalTitle != item.title {
                 Text(item.originalTitle)
@@ -120,10 +139,12 @@ struct TitleScreen: View {
                     .foregroundStyle(Palette.tertiary)
             }
             Text(facts)
-                .font(.footnote)
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.secondary)
+                .contentTransition(.opacity)
+                .animation(Motion.spring, value: facts)
         }
-        .padding(.top, -60)
+        .padding(.top, -70)
     }
 
     private var facts: String {
@@ -151,21 +172,13 @@ struct TitleScreen: View {
                     Task { await startWatching(target: defaultTarget, forceSheet: false) }
                 }
             } label: {
-                HStack {
-                    if watch == .searching {
-                        ProgressView().tint(Palette.onLamp)
-                        Text("Ищем раздачи…")
-                    } else {
-                        Image(systemName: "play.fill")
-                        Text(watchTitle)
-                    }
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Palette.lamp, in: .rect(cornerRadius: 14))
-                .foregroundStyle(Palette.onLamp)
+                LampButtonLabel(
+                    title: watch == .searching ? "Ищем раздачи…" : watchTitle,
+                    systemImage: resumable != nil ? "play.circle.fill" : "play.fill",
+                    isBusy: watch == .searching
+                )
             }
+            .buttonStyle(.pressable(scale: 0.97))
             .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
 
             if let remembered, let label = rememberedLabel(remembered) {
@@ -181,11 +194,13 @@ struct TitleScreen: View {
             }
 
             if case .failed(let message) = watch {
-                Text(message)
+                Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .foregroundStyle(Palette.warn)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(Motion.spring, value: watch)
     }
 
     private var watchTitle: String {
@@ -345,15 +360,25 @@ struct TitleScreen: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(show.regularSeasons) { item in
-                            Button("Сезон \(item.seasonNumber)") { selectedSeason = item.seasonNumber }
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(
-                                    item.seasonNumber == selectedSeason ? Palette.lamp : Palette.surface,
-                                    in: .capsule
-                                )
-                                .foregroundStyle(item.seasonNumber == selectedSeason ? Palette.onLamp : .primary)
+                            let isSelected = item.seasonNumber == selectedSeason
+                            Button {
+                                withAnimation(Motion.spring) { selectedSeason = item.seasonNumber }
+                            } label: {
+                                Text("Сезон \(item.seasonNumber)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .foregroundStyle(isSelected ? Palette.onLamp : .primary)
+                                    .background {
+                                        if isSelected {
+                                            Capsule().fill(Palette.lamp)
+                                                .matchedGeometryEffect(id: "pill", in: seasonPill)
+                                        } else {
+                                            Capsule().fill(Palette.surface)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.pressable)
                         }
                     }
                 }
@@ -375,7 +400,11 @@ struct TitleScreen: View {
                     } label: {
                         EpisodeRow(episode: episode, images: model.images, progress: progress)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable(scale: 0.98))
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 12)),
+                        removal: .opacity
+                    ))
                 }
             }
         }
@@ -427,7 +456,8 @@ struct TitleScreen: View {
 
     private func loadSeason() async {
         guard item.kind == .tv else { return }
-        season = try? await model.catalog.season(showID: item.id, number: selectedSeason)
+        let loaded = try? await model.catalog.season(showID: item.id, number: selectedSeason)
+        withAnimation(Motion.spring) { season = loaded }
     }
 
     private static func duration(_ minutes: Int) -> String {
@@ -443,8 +473,8 @@ private struct EpisodeRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             CatalogImage(url: images.url(episode.stillPath, .still))
-                .frame(width: 128, height: 72)
-                .clipShape(.rect(cornerRadius: 8))
+                .frame(width: 136, height: 77)
+                .clipShape(.rect(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     Image(systemName: progress?.isFinished == true ? "checkmark" : "play.fill")
                         .font(.caption)

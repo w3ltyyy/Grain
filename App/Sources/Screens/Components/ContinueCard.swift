@@ -2,42 +2,68 @@ import SwiftUI
 import GrainLibrary
 import GrainMetadata
 
-/// Карточка в ленте «Продолжить просмотр».
+/// Карточка в ленте «Продолжить просмотр»: кадр, поверх — название
+/// и сколько осталось, снизу — полоска просмотренного.
 struct ContinueCard: View {
     let item: ContinueItem
     let images: TMDBImages
 
     private var progress: WatchProgress { item.progress }
+    private let size = CGSize(width: 260, height: 146)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CatalogImage(url: images.url(progress.item?.backdropPath ?? progress.item?.posterPath, .backdrop))
-                .frame(width: 220, height: 124)
-                .clipShape(.rect(cornerRadius: 10))
-                .overlay(alignment: .bottom) {
+        CatalogImage(url: images.url(progress.item?.backdropPath ?? progress.item?.posterPath, .backdrop))
+            .frame(width: size.width, height: size.height)
+            .overlay {
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.2), .black.opacity(0.85)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Palette.onLamp)
+                            .frame(width: 32, height: 32)
+                            .background(Palette.lamp, in: .circle)
+                            .shadow(color: Palette.lamp.opacity(0.5), radius: 8)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(progress.item?.title ?? progress.title)
+                                .font(.subheadline.weight(.bold))
+                                .lineLimit(1)
+                            Text(subtitle)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(1)
+                        }
+                    }
                     if case .resume = item {
                         ProgressBar(fraction: progress.fraction)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, 7)
                     }
                 }
-                .overlay {
-                    Image(systemName: "play.fill")
-                        .font(.title3)
-                        .foregroundStyle(.white)
-                        .padding(12)
-                        .background(.ultraThinMaterial, in: .circle)
+                .foregroundStyle(.white)
+                .padding(12)
+            }
+            .overlay(alignment: .topTrailing) {
+                if case .next = item {
+                    Text("НОВАЯ СЕРИЯ")
+                        .font(.system(size: 9, weight: .heavy))
+                        .tracking(0.8)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: .capsule)
+                        .environment(\.colorScheme, .dark)
+                        .padding(8)
                 }
-
-            Text(progress.item?.title ?? progress.title)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-            Text(subtitle)
-                .font(.caption2)
-                .foregroundStyle(Palette.tertiary)
-                .lineLimit(1)
-        }
-        .frame(width: 220, alignment: .leading)
+            }
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.white.opacity(0.08))
+            }
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
     }
 
     private var subtitle: String {
@@ -50,7 +76,7 @@ struct ContinueCard: View {
             }
             return "Осталось \(remaining)"
         case .next(_, let season, let episode):
-            return "Следующая: S\(season)E\(episode)"
+            return "Сезон \(season), серия \(episode)"
         }
     }
 }

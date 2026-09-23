@@ -2,12 +2,14 @@ import SwiftUI
 import GrainMetadata
 import GrainLibrary
 
-/// Главная: ленты каталога.
+/// Главная: афиша сверху, под ней ленты каталога.
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
+    @State private var featured: [MediaSummary] = []
     @State private var rows: [Row] = []
     @State private var error: String?
     @State private var path: [Route] = []
+    @Namespace private var zoom
 
     struct Row: Identifiable {
         let id: String
@@ -27,25 +29,37 @@ struct HomeScreen: View {
                         Button("Повторить") { Task { await load() } }
                             .buttonStyle(.borderedProminent)
                     }
-                } else if rows.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    GeometryReader { proxy in
+                    let topInset = proxy.safeAreaInsets.top
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 28) {
-                            continueShelf
-                            ForEach(rows) { row in
-                                shelf(row)
+                        VStack(alignment: .leading, spacing: 30) {
+                            if featured.isEmpty && rows.isEmpty {
+                                HomeSkeleton()
+                            } else {
+                                if !featured.isEmpty {
+                                    HeroCarousel(items: featured, images: model.images, zoom: zoom, topInset: topInset)
+                                }
+                                continueShelf
+                                    .appear(delay: 0.05)
+                                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                    shelf(row)
+                                        .appear(delay: 0.08 * Double(min(index + 1, 4)))
+                                }
                             }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.bottom, 24)
                     }
+                    .scrollIndicators(.hidden)
+                    .ignoresSafeArea(edges: .top)
                     .refreshable { await load() }
+                    }
                 }
             }
             .background(Palette.ground)
-            .navigationTitle("Grain")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
-                RouteView(route: route)
+                RouteView(route: route, zoom: zoom)
             }
         }
         .task { if rows.isEmpty { await load() } }
@@ -56,26 +70,29 @@ struct HomeScreen: View {
     private var continueShelf: some View {
         let items = model.history.continueWatching()
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Продолжить просмотр")
-                    .font(.title3.weight(.bold))
-                    .padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 12) {
+                ShelfHeader(title: "Продолжить просмотр")
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
+                    LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(items) { item in
                             NavigationLink(value: route(for: item)) {
                                 ContinueCard(item: item, images: model.images)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
+                            .shelfTransition()
                             .contextMenu {
                                 Button("Убрать из списка", systemImage: "eye.slash") {
-                                    model.forget(titleKey: item.progress.titleKey)
+                                    withAnimation(Motion.spring) {
+                                        model.forget(titleKey: item.progress.titleKey)
+                                    }
                                 }
                             }
                         }
                     }
+                    .scrollTargetLayout()
                     .padding(.horizontal, 16)
                 }
+                .scrollTargetBehavior(.viewAligned)
             }
         }
     }
@@ -105,21 +122,24 @@ struct HomeScreen: View {
     }
 
     private func shelf(_ row: Row) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(row.title)
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: 12) {
+            ShelfHeader(title: row.title)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(row.items) { item in
-                        NavigationLink(value: Route.title(item)) {
+                        let source = "\(row.id)-\(item.kind.rawValue)-\(item.id)"
+                        NavigationLink(value: Route.title(item, zoom: source)) {
                             PosterCard(item: item, images: model.images)
+                                .matchedTransitionSource(id: source, in: zoom) { $0.clipShape(.rect(cornerRadius: 12)) }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
+                        .shelfTransition()
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 16)
             }
+            .scrollTargetBehavior(.viewAligned)
         }
     }
 
@@ -131,12 +151,17 @@ struct HomeScreen: View {
         async let top = catalog.topRatedMovies()
 
         do {
-            rows = [
-                Row(id: "trending", title: "В тренде на этой неделе", items: try await trending),
+            let hot = try await trending
+            let loaded = [
+                Row(id: "trending", title: "В тренде на этой неделе", items: hot),
                 Row(id: "movies", title: "Популярные фильмы", items: try await movies),
                 Row(id: "shows", title: "Популярные сериалы", items: try await shows),
                 Row(id: "top", title: "Лучшие фильмы", items: try await top),
             ].filter { !$0.items.isEmpty }
+            withAnimation(Motion.spring) {
+                featured = Array(hot.filter { $0.backdropPath != nil && !$0.overview.isEmpty }.prefix(6))
+                rows = loaded
+            }
             error = nil
         } catch let failure as TMDBClient.TMDBError {
             error = failure.message
@@ -149,13 +174,203 @@ struct HomeScreen: View {
 /// Общий разбор маршрутов для всех стеков навигации.
 struct RouteView: View {
     let route: Route
+    /// Пространство постеров, из которых карточка вырастает при переходе.
+    var zoom: Namespace.ID? = nil
 
     var body: some View {
         switch route {
-        case .title(let item, let autoplay):
-            TitleScreen(item: item, autoplay: autoplay)
+        case .title(let item, let autoplay, let source):
+            if let source, let zoom {
+                TitleScreen(item: item, autoplay: autoplay)
+                    .navigationTransition(.zoom(sourceID: source, in: zoom))
+            } else {
+                TitleScreen(item: item, autoplay: autoplay)
+            }
         case .preparation(let session):
             PreparationScreen(session: session)
         }
+    }
+}
+
+/// Заголовок ленты.
+struct ShelfHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.title3.weight(.bold))
+            .padding(.horizontal, 16)
+    }
+}
+
+// MARK: - Афиша
+
+/// Большие кадры сверху главной. Листаются сами, пока зритель их не трогает;
+/// при оттягивании ленты вниз кадр растягивается, а не отрывается от края.
+private struct HeroCarousel: View {
+    let items: [MediaSummary]
+    let images: TMDBImages
+    let zoom: Namespace.ID
+    /// Высота строки состояния: лента заходит под неё, а логотип — нет.
+    let topInset: CGFloat
+
+    @State private var current: Int?
+    @State private var isInteracting = false
+
+    private let height: CGFloat = 520
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 0) {
+                ForEach(items) { item in
+                    let source = "hero-\(item.kind.rawValue)-\(item.id)"
+                    NavigationLink(value: Route.title(item, zoom: source)) {
+                        page(item)
+                            .matchedTransitionSource(id: source, in: zoom)
+                    }
+                    .buttonStyle(.pressable(scale: 0.98))
+                    .containerRelativeFrame(.horizontal)
+                    .id(item.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $current)
+        .onScrollPhaseChange { _, phase in isInteracting = phase != .idle }
+        .frame(height: height)
+        .overlay(alignment: .bottom) { dots.padding(.bottom, 14) }
+        .overlay(alignment: .topLeading) { wordmark }
+        .visualEffect { content, proxy in
+            // Оттягивание вниз: кадр растёт вверх от нижнего края.
+            let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
+            return content
+                .scaleEffect(1 + pull / 520, anchor: .bottom)
+        }
+        .task(id: current) { await advance() }
+        .onAppear { if current == nil { current = items.first?.id } }
+    }
+
+    private func page(_ item: MediaSummary) -> some View {
+        CatalogImage(url: images.url(item.backdropPath, .backdropLarge))
+            .frame(height: height)
+            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                // Параллакс: кадр отстаёт от листания.
+                content.offset(x: phase.value * -90)
+            }
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.55), location: 0),
+                        .init(color: .clear, location: 0.22),
+                        .init(color: .clear, location: 0.45),
+                        .init(color: Palette.ground.opacity(0.85), location: 0.8),
+                        .init(color: Palette.ground, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(item.kind == .movie ? "ФИЛЬМ" : "СЕРИАЛ")
+                            .font(.caption2.weight(.heavy))
+                            .tracking(1.2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Palette.lamp, in: .capsule)
+                            .foregroundStyle(Palette.onLamp)
+                        if item.voteAverage > 0 {
+                            Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                        }
+                        if let year = item.year {
+                            Text(String(year)).font(.caption.weight(.semibold))
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
+
+                    Text(item.title)
+                        .font(.system(size: 34, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
+                    Text(item.overview)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 44)
+            }
+            .clipped()
+            .contentShape(.rect)
+    }
+
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(items) { item in
+                Capsule()
+                    .fill(item.id == current ? Palette.lamp : .white.opacity(0.35))
+                    .frame(width: item.id == current ? 20 : 6, height: 6)
+            }
+        }
+        .animation(Motion.spring, value: current)
+    }
+
+    private var wordmark: some View {
+        Text("Grain")
+            .font(.system(size: 26, weight: .black, design: .rounded))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 8)
+            .padding(.leading, 20)
+            .padding(.top, topInset + 4)
+            .allowsHitTesting(false)
+    }
+
+    /// Следующий кадр через несколько секунд, если зритель не листает сам.
+    private func advance() async {
+        try? await Task.sleep(for: .seconds(6))
+        guard !Task.isCancelled, !isInteracting, items.count > 1,
+              let index = items.firstIndex(where: { $0.id == current }) else { return }
+        withAnimation(.smooth(duration: 0.7)) {
+            current = items[(index + 1) % items.count].id
+        }
+    }
+}
+
+// MARK: - Заглушка
+
+/// Скелет главной на время первой загрузки — вместо одинокого спиннера.
+private struct HomeSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            SkeletonBlock(cornerRadius: 0)
+                .frame(height: 520)
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 12) {
+                    SkeletonBlock(cornerRadius: 6)
+                        .frame(width: 180, height: 20)
+                        .padding(.horizontal, 16)
+                    // В overlay, чтобы лишние заглушки за краем не
+                    // расширяли экран.
+                    Color.clear
+                        .frame(height: 186)
+                        .overlay(alignment: .leading) {
+                            HStack(spacing: 14) {
+                                ForEach(0..<4, id: \.self) { _ in
+                                    SkeletonBlock(cornerRadius: 12)
+                                        .frame(width: 124, height: 186)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        .clipped()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 }
