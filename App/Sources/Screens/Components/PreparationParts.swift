@@ -62,9 +62,9 @@ private struct Aurora: View {
                     [0, 1], [0.5, 1], [1, 1],
                 ],
                 colors: [
-                    .black, Color(red: 0.1, green: 0.06, blue: 0.2), .black,
-                    Color(red: 0.05, green: 0.04, blue: 0.12), Color(red: 0.36, green: 0.22, blue: 0.7), Color(red: 0.08, green: 0.04, blue: 0.14),
-                    .black, Color(red: 0.08, green: 0.05, blue: 0.16), .black,
+                    .black, Palette.accent.opacity(0.18), .black,
+                    Palette.accent.opacity(0.1), Palette.accent.opacity(0.75), Palette.accent.opacity(0.14),
+                    .black, Palette.accent.opacity(0.15), .black,
                 ]
             )
         }

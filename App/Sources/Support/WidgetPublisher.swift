@@ -25,7 +25,7 @@ enum WidgetPublisher {
                 imageFile: progress.item.map { "\($0.kind.rawValue)-\($0.id).jpg" }
             )
         }
-        WidgetSnapshot(entries: entries).save()
+        WidgetSnapshot(entries: entries, accent: AccentTheme.current.hex.dark).save()
 
         // Кадры качаются один раз и уменьшаются: виджету не нужны
         // полноразмерные картинки, а память у него крошечная.
@@ -37,7 +37,7 @@ enum WidgetPublisher {
             return FileManager.default.fileExists(atPath: target.path) ? nil : (source, target)
         }
 
-        let keys = entries.map(\.key)
+        let keys = entries.map(\.key) + [AccentTheme.current.rawValue]
         let changed = keys != lastKeys
         Task {
             for (source, target) in missing {

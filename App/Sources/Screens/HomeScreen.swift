@@ -11,8 +11,6 @@ struct HomeScreen: View {
     @State private var topToday: [MediaSummary] = []
     @State private var nowPlaying: [MediaSummary] = []
     @State private var spotlight: MediaSummary?
-    /// «Потому что вы смотрели…»: от чего рекомендации и сами они.
-    @State private var because: (source: MediaSummary, items: [MediaSummary])?
     @State private var rows: [Row] = []
     @State private var error: String?
     @State private var path: [Route] = []
@@ -49,6 +47,7 @@ struct HomeScreen: View {
                                 }
                                 continueShelf
                                     .appear(delay: 0.05)
+                                ForYouShelf(zoom: zoom)
                                 watchlistShelf
                                 GenreRow()
                                     .appear(delay: 0.1)
@@ -56,8 +55,8 @@ struct HomeScreen: View {
                                     TopTenRow(items: topToday, images: model.images, zoom: zoom)
                                         .appear(delay: 0.15)
                                 }
-                                if let because {
-                                    shelf(Row(id: "because", title: "Потому что вы смотрели «\(because.source.title)»", items: because.items))
+                                if let similar = model.recommendations.similar {
+                                    shelf(Row(id: "similar", title: "Ещё похоже на «\(similar.seed.title)»", items: similar.items))
                                 }
                                 if let row = rows.first(where: { $0.id == "shows" }) {
                                     shelf(row).appear(delay: 0.2)
@@ -95,7 +94,9 @@ struct HomeScreen: View {
             path.append(route)
             model.pendingRoute = nil
         }
-        .task(id: model.history.continueWatching().first?.progress.titleKey) { await loadBecause() }
+        // Рекомендации пересчитываются, когда меняется то, что зритель
+        // смотрит или откладывает.
+        .task(id: tasteSignature) { await model.recommendations.refresh(model: model) }
     }
 
     /// «Продолжить просмотр» — первой строкой, над всеми лентами.
@@ -169,12 +170,9 @@ struct HomeScreen: View {
         }
     }
 
-    /// Рекомендации к последнему, что смотрели из каталога.
-    private func loadBecause() async {
-        guard let source = model.history.continueWatching().lazy.compactMap(\.progress.item).first
-                ?? model.history.latestItem else { return }
-        guard let items = try? await model.catalog.recommendations(for: source), !items.isEmpty else { return }
-        withAnimation(Motion.spring) { because = (source, Array(items.filter { $0.posterPath != nil }.prefix(15))) }
+    private var tasteSignature: String {
+        (model.history.recentTitles.prefix(5).map(\.titleKey) + model.watchlist.entries.prefix(5).map(\.id))
+            .joined(separator: ",")
     }
 
     /// Недосмотренное продолжается на той же раздаче. Следующая серия
@@ -290,6 +288,8 @@ struct RouteView: View {
             GenreScreen(genre: GenreChoice.all[index], zoom: zoom)
         case .person(let id):
             PersonScreen(personID: id)
+        case .settings:
+            SettingsScreen()
         }
     }
 }

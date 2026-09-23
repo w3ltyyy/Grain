@@ -22,6 +22,8 @@ struct WidgetSnapshot: Codable, Equatable {
     }
 
     var entries: [Entry]
+    /// Акцентный цвет приложения — виджет красится так же.
+    var accent: UInt32? = nil
 
     static let groupID = "group.app.grain.shared"
     static let kind = "ContinueWatching"

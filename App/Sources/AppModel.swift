@@ -33,6 +33,8 @@ final class AppModel {
     let images = TMDBImages()
     /// Загрузки для просмотра без интернета.
     let downloads = DownloadManager()
+    /// «Для вас» — лента рекомендаций по вкусу зрителя.
+    let recommendations = RecommendationsStore()
     /// Вкладка «Загрузки» появляется с первой загрузкой: пустая вкладка
     /// в панели — лишний шум.
     var showsDownloadsTab = false
@@ -71,6 +73,17 @@ final class AppModel {
     var selectedTab = "home"
     /// Куда перейти на главной: карточка из уведомления или «Продолжить» из виджета.
     var pendingRoute: Route?
+    /// Экраны, открытые в профиле, — переживают перекраску интерфейса.
+    var profilePath: [Route] = []
+    /// Меняется при смене акцентного цвета — интерфейс пересобирается.
+    private(set) var themeRevision = 0
+
+    func selectTheme(_ theme: AccentTheme) {
+        guard theme != AccentTheme.current else { return }
+        AccentTheme.select(theme)
+        themeRevision += 1
+        WidgetPublisher.publish(model: self)
+    }
 
     func open(_ route: Route) {
         player.minimize()

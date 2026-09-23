@@ -16,14 +16,18 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
     /// Дата выхода фильма или первого эпизода. У TMDB бывает пустой строкой.
     public let date: String?
     public let voteAverage: Double
+    /// Номера жанров TMDB. Основа вкусов в рекомендациях. В истории,
+    /// записанной до их появления, их нет — поэтому необязательные.
+    public let genreIDs: [Int]
 
     public var year: Int? { date.flatMap { Int($0.prefix(4)) } }
 
     public init(
         id: Int, kind: MediaKind, title: String, originalTitle: String,
         overview: String, posterPath: String?, backdropPath: String?,
-        date: String?, voteAverage: Double
+        date: String?, voteAverage: Double, genreIDs: [Int] = []
     ) {
+        self.genreIDs = genreIDs
         self.id = id
         self.kind = kind
         self.title = title
@@ -33,6 +37,34 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
         self.backdropPath = backdropPath
         self.date = date
         self.voteAverage = voteAverage
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, title, originalTitle, overview, posterPath, backdropPath, date, voteAverage, genreIDs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        kind = try c.decode(MediaKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        originalTitle = try c.decode(String.self, forKey: .originalTitle)
+        overview = try c.decode(String.self, forKey: .overview)
+        posterPath = try c.decodeIfPresent(String.self, forKey: .posterPath)
+        backdropPath = try c.decodeIfPresent(String.self, forKey: .backdropPath)
+        date = try c.decodeIfPresent(String.self, forKey: .date)
+        voteAverage = try c.decode(Double.self, forKey: .voteAverage)
+        genreIDs = try c.decodeIfPresent([Int].self, forKey: .genreIDs) ?? []
+    }
+
+    /// Тот же тайтл с жанрами из подробной карточки.
+    public func withGenres(_ ids: [Int]) -> MediaSummary {
+        guard genreIDs.isEmpty, !ids.isEmpty else { return self }
+        return MediaSummary(
+            id: id, kind: kind, title: title, originalTitle: originalTitle, overview: overview,
+            posterPath: posterPath, backdropPath: backdropPath, date: date,
+            voteAverage: voteAverage, genreIDs: ids
+        )
     }
 }
 

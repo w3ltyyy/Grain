@@ -36,4 +36,5 @@ enum Route: Hashable {
     case genre(Int)
     /// Актёр или режиссёр.
     case person(Int)
+    case settings
 }

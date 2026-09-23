@@ -46,14 +46,20 @@ struct Provider: TimelineProvider {
     }
 }
 
-private let accent = Color(red: 0.54, green: 0.36, blue: 0.96)
-private let accentSoft = Color(red: 0.63, green: 0.49, blue: 0.97)
 
 struct ContinueWidgetView: View {
     let entry: ContinueEntry
     @Environment(\.widgetFamily) private var family
 
     private var entries: [WidgetSnapshot.Entry] { entry.snapshot.entries }
+
+    /// Цвет приложения; до первого снимка — фиолетовый.
+    private var accent: Color { Self.color(entry.snapshot.accent ?? 0x8A5CF6) }
+    private var accentSoft: Color { accent.opacity(0.85) }
+
+    private static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
 
     var body: some View {
         Group {

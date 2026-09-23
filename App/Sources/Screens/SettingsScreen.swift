@@ -60,12 +60,34 @@ struct SettingsScreen: View {
                     Text("JacRed-совместимый сервер. Адрес хранится в настройках, чтобы при переезде сервиса не пришлось обновлять приложение. Ключ хранится в связке ключей.")
                 }
 
-                Section("Оформление") {
+                Section {
                     Picker("Тема", selection: $appearance) {
                         Text("Тёмная").tag(Appearance.dark)
                         Text("Светлая").tag(Appearance.light)
                         Text("Как в системе").tag(Appearance.system)
                     }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Акцентный цвет")
+                        HStack(spacing: 0) {
+                            ForEach(AccentTheme.allCases) { theme in
+                                Button {
+                                    withAnimation(Motion.spring) { model.selectTheme(theme) }
+                                } label: {
+                                    AccentSwatch(theme: theme, selected: theme == AccentTheme.current)
+                                }
+                                .buttonStyle(.pressable(scale: 0.88))
+                                .frame(maxWidth: .infinity)
+                                .accessibilityLabel(theme.name)
+                            }
+                        }
+                        Text(AccentTheme.current.name)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .sensoryFeedback(.selection, trigger: model.themeRevision)
+                } header: {
+                    Text("Оформление")
                 }
 
                 Section {
@@ -175,5 +197,32 @@ private extension Bundle {
         let version = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
+    }
+}
+
+/// Кружок цвета: заливка градиентом темы, выбранный — в кольце.
+private struct AccentSwatch: View {
+    let theme: AccentTheme
+    let selected: Bool
+
+    var body: some View {
+        let hex = theme.hex
+        ZStack {
+            Circle()
+                .fill(LinearGradient(
+                    colors: [Color(light: hex.light, dark: hex.dark), Color(light: hex.lightSoft, dark: hex.darkSoft)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ))
+                .frame(width: 34, height: 34)
+            if selected {
+                Circle()
+                    .strokeBorder(Color(light: hex.light, dark: hex.dark), lineWidth: 2)
+                    .frame(width: 44, height: 44)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(theme.darkTextOnDark ? Color(light: 0xFFFFFF, dark: 0x0B0A0F) : .white)
+            }
+        }
+        .frame(width: 44, height: 44)
     }
 }

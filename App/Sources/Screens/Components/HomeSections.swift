@@ -1,5 +1,6 @@
 import SwiftUI
 import GrainMetadata
+import GrainLibrary
 
 // MARK: - Жанры
 
@@ -342,6 +343,95 @@ struct TrailingIconLabel: LabelStyle {
         HStack(spacing: 6) {
             configuration.title
             configuration.icon
+        }
+    }
+}
+
+// MARK: - Для вас
+
+/// «Для вас»: широкие карточки, у каждой — почему она здесь. Долгое
+/// нажатие — «Не интересно» или «Буду смотреть».
+struct ForYouShelf: View {
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let items = model.recommendations.forYou
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Для вас")
+                        .font(.title3.weight(.bold))
+                    Text("По тому, что вы смотрели и отложили")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.secondary)
+                }
+                .padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(items) { recommendation in
+                            let item = recommendation.item
+                            let source = "foryou-\(item.kind.rawValue)-\(item.id)"
+                            NavigationLink(value: Route.title(item, zoom: source)) {
+                                ForYouCard(recommendation: recommendation, images: model.images)
+                                    .matchedTransitionSource(id: source, in: zoom)
+                            }
+                            .buttonStyle(.pressable)
+                            .shelfTransition()
+                            .contextMenu {
+                                Button("Не интересно", systemImage: "hand.thumbsdown") {
+                                    model.recommendations.dismiss(recommendation)
+                                }
+                                Button(model.isInWatchlist(item) ? "Убрать из «Буду смотреть»" : "Буду смотреть",
+                                       systemImage: model.isInWatchlist(item) ? "heart.slash" : "heart") {
+                                    withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+                                }
+                            }
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 16)
+                }
+                .scrollTargetBehavior(.viewAligned)
+            }
+            .appear()
+        }
+    }
+}
+
+struct ForYouCard: View {
+    let recommendation: Recommendation
+    let images: TMDBImages
+
+    var body: some View {
+        let item = recommendation.item
+        VStack(alignment: .leading, spacing: 8) {
+            CatalogImage(url: images.url(item.backdropPath ?? item.posterPath, .backdrop))
+                .frame(width: 272, height: 153)
+                .overlay {
+                    LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        if item.voteAverage > 0 {
+                            Text(String(format: "%.1f", item.voteAverage))
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    }
+                    .padding(12)
+                }
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            Text(recommendation.reason.label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Palette.secondary)
+                .lineLimit(1)
+                .frame(width: 272, alignment: .leading)
         }
     }
 }

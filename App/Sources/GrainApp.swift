@@ -40,6 +40,10 @@ struct GrainApp: App {
                         ProfileScreen()
                     }
                 }
+                // Новый акцентный цвет — интерфейс пересобирается целиком.
+                // Выбранная вкладка и открытые экраны профиля живут в модели
+                // и переживают это.
+                .id(model.themeRevision)
                 .modifier(PlayerHost())
                 .overlay { FlightLayer() }
                 .environment(model)

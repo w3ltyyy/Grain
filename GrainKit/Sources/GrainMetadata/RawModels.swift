@@ -24,6 +24,7 @@ struct RawItem: Decodable {
     let voteAverage: Double?
     let voteCount: Int?
     let popularity: Double?
+    let genreIds: [Int]?
     // Поля людей в мультипоиске.
     let profilePath: String?
     let knownForDepartment: String?
@@ -57,7 +58,8 @@ struct RawItem: Decodable {
             posterPath: posterPath,
             backdropPath: backdropPath,
             date: (releaseDate ?? firstAirDate).flatMap { $0.isEmpty ? nil : $0 },
-            voteAverage: voteAverage ?? 0
+            voteAverage: voteAverage ?? 0,
+            genreIDs: genreIds ?? []
         )
     }
 }
@@ -96,7 +98,8 @@ struct RawMovie: Decodable {
                 posterPath: posterPath,
                 backdropPath: backdropPath,
                 date: releaseDate.flatMap { $0.isEmpty ? nil : $0 },
-                voteAverage: voteAverage ?? 0
+                voteAverage: voteAverage ?? 0,
+                genreIDs: (genres ?? []).map(\.id)
             ),
             tagline: tagline.flatMap { $0.isEmpty ? nil : $0 },
             runtime: runtime.flatMap { $0 > 0 ? $0 : nil },
@@ -135,7 +138,8 @@ struct RawShow: Decodable {
                 posterPath: posterPath,
                 backdropPath: backdropPath,
                 date: firstAirDate.flatMap { $0.isEmpty ? nil : $0 },
-                voteAverage: voteAverage ?? 0
+                voteAverage: voteAverage ?? 0,
+                genreIDs: (genres ?? []).map(\.id)
             ),
             genres: genres ?? [],
             imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
