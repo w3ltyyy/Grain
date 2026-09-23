@@ -129,6 +129,9 @@ public struct WatchOptions: Sendable {
         public let best: TorrentCandidate
         /// Остальные раздачи ступени — для «Подробнее».
         public let alternatives: [TorrentCandidate]
+        /// Лучшей стала раздача, закреплённая за сериалом: та же, что у
+        /// прошлых серий.
+        public var isPinned: Bool = false
         public var id: QualityTier { tier }
     }
 
@@ -181,14 +184,32 @@ public struct WatchOptionsBuilder: Sendable {
     ///     Вместо настройки порядка озвучек приложение учится на выборе.
     ///   - season: для сериала — нужный сезон. Раздача LostFilm может
     ///     содержать только первые два сезона, и для третьего она не годится.
+    ///   - episode: нужная серия. Сезонный пак «серии 1–8 из 13» для десятой
+    ///     не годится, даже если сезон тот.
+    ///   - preferring: раздача, закреплённая за сериалом. Если она подходит,
+    ///     она и запускается: тот же перевод и та же сборка, что у прошлых
+    ///     серий, а движку не нужно заново искать пиров.
     public func build(
         from candidates: [TorrentCandidate],
         preferences: RankingPreferences = .default,
         remembered: String? = nil,
         learned: [String: Int] = [:],
-        season: Int? = nil
+        season: Int? = nil,
+        episode: Int? = nil,
+        preferring pinned: TorrentCandidate? = nil
     ) -> WatchOptions {
-        let pool = filter(candidates, preferences: preferences, season: season)
+        var pool = filter(candidates, preferences: preferences, season: season)
+        if let season, let episode {
+            pool = pool.filter { Self.covers($0, season: season, episode: episode) }
+        }
+        // Закреплённой раздачи может не быть в свежей выдаче индексатора —
+        // трекер её обновил или выдача обрезана. Если она покрывает серию,
+        // возвращаем её в пул сами.
+        if let pinned, !pool.contains(where: { $0.infoHash == pinned.infoHash }),
+           season.map({ pinned.parsed.seasons.contains($0) }) ?? true,
+           season.map({ s in episode.map { Self.covers(pinned, season: s, episode: $0) } ?? true }) ?? true {
+            pool.append(pinned)
+        }
 
         var byVoice: [VoiceIdentity: [TorrentCandidate]] = [:]
         for candidate in pool {
@@ -198,7 +219,7 @@ public struct WatchOptionsBuilder: Sendable {
         }
 
         let voices = byVoice.map { identity, items in
-            makeVoice(identity, items, preferences)
+            makeVoice(identity, items, preferences, pinned: pinned?.infoHash)
         }
         .sorted { order($0, remembered, learned, preferences) < order($1, remembered, learned, preferences) }
 
@@ -236,7 +257,8 @@ public struct WatchOptionsBuilder: Sendable {
     private func makeVoice(
         _ identity: VoiceIdentity,
         _ items: [TorrentCandidate],
-        _ preferences: RankingPreferences
+        _ preferences: RankingPreferences,
+        pinned: InfoHash?
     ) -> WatchOptions.Voice {
         let ranked = ranker.rank(items, preferences: preferences)
         var byTier: [QualityTier: [TorrentCandidate]] = [:]
@@ -244,15 +266,34 @@ public struct WatchOptionsBuilder: Sendable {
             byTier[QualityTier(candidate.parsed.resolution), default: []].append(candidate)
         }
         let tiers = byTier
-            .map { tier, list in WatchOptions.Tier(tier: tier, best: list[0], alternatives: Array(list.dropFirst())) }
+            .map { tier, list -> WatchOptions.Tier in
+                // Закреплённая раздача — первой в своей ступени.
+                if let pinned, let index = list.firstIndex(where: { $0.infoHash == pinned }) {
+                    var rest = list
+                    let chosen = rest.remove(at: index)
+                    return WatchOptions.Tier(tier: tier, best: chosen, alternatives: rest, isPinned: true)
+                }
+                return WatchOptions.Tier(tier: tier, best: list[0], alternatives: Array(list.dropFirst()))
+            }
             .sorted { $0.tier > $1.tier }
 
+        // Рекомендуемая ступень — там, где закреплённая раздача, если она есть.
+        let recommended = tiers.first(where: \.isPinned)?.tier
+            ?? ranked.first.map { QualityTier($0.parsed.resolution) } ?? .unknown
         return WatchOptions.Voice(
             identity: identity,
             tiers: tiers,
-            recommendedTier: ranked.first.map { QualityTier($0.parsed.resolution) } ?? .unknown,
+            recommendedTier: recommended,
             releaseCount: items.count
         )
+    }
+
+    /// Покрывает ли раздача серию. Диапазон серий проверяется только у
+    /// пака одного сезона: у сборки «1–5 сезоны, серии 1–62» нумерация
+    /// сквозная, и с номером серии в сезоне её не сравнить.
+    public static func covers(_ candidate: TorrentCandidate, season: Int, episode: Int) -> Bool {
+        guard candidate.parsed.seasons == [season], let range = candidate.parsed.episodes else { return true }
+        return range.contains(episode)
     }
 
     // MARK: - Порядок

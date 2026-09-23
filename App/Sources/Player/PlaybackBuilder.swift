@@ -155,6 +155,7 @@ extension AppModel {
     /// берёт запомненный перевод и качество, добавляет в движок, выбирает
     /// файл серии и набирает буфер. Всё это — пока идёт текущая серия.
     func findNextEpisode(item: MediaSummary, season: Int, episode: Int, voice: String?) async -> PlaybackRequest? {
+        nextFailure = nil
         do {
             let show = try await catalog.show(id: item.id)
             let current = try? await catalog.season(showID: item.id, number: season)
@@ -170,12 +171,19 @@ extension AppModel {
             let remembered = memory.choice(for: titleKey)
             let options = WatchOptionsBuilder().build(
                 from: candidates, preferences: preferences,
-                remembered: remembered?.voiceKey, learned: memory.learned, season: next.season
+                remembered: remembered?.voiceKey, learned: memory.learned,
+                season: next.season, episode: next.episode,
+                preferring: memory.pinnedSource(for: titleKey)
             )
-            let chosenVoice = remembered.flatMap { options.voice($0.voiceKey) }
+            // Следующая серия — только тем же голосом. Нет его — лучше
+            // остановиться и сказать, чем внезапно заговорить другим.
+            let wanted = remembered.flatMap { options.voice($0.voiceKey) }
                 ?? options.voices.first { $0.identity.label == voice }
-                ?? options.voices.first
-            guard let chosenVoice,
+            guard let chosenVoice = wanted else {
+                nextFailure = "Следующую серию с «\(voice ?? "тем же переводом")» не нашли. Откройте сериал и выберите перевод."
+                return nil
+            }
+            guard
                   let tier = remembered.flatMap({ chosenVoice.tier($0.tier) })
                     ?? chosenVoice.tier(chosenVoice.recommendedTier)
                     ?? chosenVoice.tiers.first
@@ -201,8 +209,10 @@ extension AppModel {
 
             let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: layout)
             await PlaybackBuilder.preload(client, hash: torrent.hash, file: file)
+            memory.pin(session.candidate, for: titleKey)
             return PlaybackBuilder.request(source, file: file, target: target, model: self)
         } catch {
+            nextFailure = "Следующую серию подготовить не удалось: \((error as? IndexerError)?.message ?? error.localizedDescription)"
             return nil
         }
     }

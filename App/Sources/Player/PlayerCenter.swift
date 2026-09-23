@@ -27,6 +27,8 @@ final class PlayerCenter {
     private(set) var nextState: NextState = .idle
     /// Идёт переход на следующую серию — поверх кадра заставка с её номером.
     private(set) var switchingTo: String?
+    /// Почему следующая серия не включилась — плашка в плеере.
+    private(set) var nextError: String?
     /// Позиция уже восстановлена — до этого сохранять нельзя, иначе
     /// начало файла затрёт настоящее место.
     private(set) var resumed = false
@@ -146,11 +148,20 @@ final class PlayerCenter {
         guard let prepared else {
             withAnimation { switchingTo = nil }
             nextState = .failed
+            showNextError(model?.nextFailure ?? "Следующую серию подготовить не удалось.")
             return
         }
         start(prepared)
         try? await Task.sleep(for: .milliseconds(600))
         withAnimation(.easeInOut(duration: 0.5)) { switchingTo = nil }
+    }
+
+    private func showNextError(_ message: String) {
+        withAnimation(.snappy) { nextError = message }
+        Task {
+            try? await Task.sleep(for: .seconds(7))
+            withAnimation(.snappy) { self.nextError = nil }
+        }
     }
 
     // MARK: - Заставка

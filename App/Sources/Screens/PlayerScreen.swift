@@ -34,6 +34,7 @@ struct PlayerScreen: View {
     @State private var lockHintVisible = false
     @State private var showsSettings = false
     @State private var showsCast = false
+    @State private var mismatchDismissed = false
 
     private var center: PlayerCenter { model.player }
     private var video: VideoPlayerModel { center.video }
@@ -124,6 +125,49 @@ struct PlayerScreen: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
+                if let mismatch = video.voiceMismatch, !mismatchDismissed {
+                    VStack {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "waveform.badge.exclamationmark")
+                                .foregroundStyle(Palette.warn)
+                            Text("«\(mismatch.wanted)» в этой раздаче не нашлась — играет «\(mismatch.playing)». Сменить можно в меню субтитров и озвучки.")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.white)
+                            Button { mismatchDismissed = true } label: {
+                                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                            }
+                        }
+                        .padding(14)
+                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                        .environment(\.colorScheme, .dark)
+                        .padding(.horizontal, 20)
+                        .padding(.top, controlsVisible ? 80 : 30)
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: mismatch.wanted) {
+                        try? await Task.sleep(for: .seconds(10))
+                        withAnimation(Motion.spring) { mismatchDismissed = true }
+                    }
+                }
+
+                if let message = center.nextError {
+                    VStack {
+                        Label(message, systemImage: "exclamationmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                            .environment(\.colorScheme, .dark)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 70)
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                }
+
                 if let label = center.switchingTo {
                     switchingCurtain(label)
                         .transition(.opacity)
@@ -160,6 +204,7 @@ struct PlayerScreen: View {
         }
         .onChange(of: video.status) { scheduleHide() }
         .onChange(of: request.id) {
+            mismatchDismissed = false
             nextCancelled = false
             stopCountdown()
         }
@@ -690,7 +735,8 @@ struct PlayerScreen: View {
                         Text(next.label ?? "С тем же переводом")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text(center.nextState == .ready ? "Готова — начнётся сразу" : "Готовим…")
+                        Text(center.nextState == .ready ? "Готова — начнётся сразу"
+                             : center.nextState == .failed ? "Не нашли тем же переводом" : "Готовим…")
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.55))
                             .contentTransition(.opacity)

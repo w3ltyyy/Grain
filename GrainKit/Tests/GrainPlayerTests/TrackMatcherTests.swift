@@ -87,4 +87,13 @@ final class TrackMatcherTests: XCTestCase {
         let uk = [PlayerTrack(id: 5, name: "Дубляж - [Ukrainian]")]
         XCTAssertEqual(TrackMatcher.bestAudio(in: uk, voice: "Официальный дубляж (укр.)")?.id, 5)
     }
+
+    func testStudioPresenceCheck() {
+        let tracks = [PlayerTrack(id: 1, name: "Russian (LostFilm) AC3"), PlayerTrack(id: 2, name: "English")]
+        XCTAssertEqual(TrackMatcher.containsStudio("LostFilm", in: tracks), true)
+        XCTAssertEqual(TrackMatcher.containsStudio("Кубик в Кубе", in: tracks), false)
+        // Без студии и с безликими дорожками проверять нечего.
+        XCTAssertNil(TrackMatcher.containsStudio("Закадровый многоголосый", in: tracks))
+        XCTAssertNil(TrackMatcher.containsStudio("LostFilm", in: [PlayerTrack(id: 1, name: "Track 1")]))
+    }
 }

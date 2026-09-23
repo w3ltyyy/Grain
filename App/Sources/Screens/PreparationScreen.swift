@@ -412,6 +412,12 @@ struct PreparationScreen: View {
     /// карточка фильма, а не экран раздачи.
     private func startPlayback() {
         guard let request = playbackRequest() else { return }
+        // Сериал закрепляется за раздачей, которая реально пошла, — с
+        // учётом гонки: следующие серии возьмутся из неё же, если она их
+        // покрывает.
+        if session.item?.kind == .tv {
+            model.memory.pin(candidate, for: session.titleKey)
+        }
         model.player.play(request)
         if isInSheet {
             model.openedMagnet = nil

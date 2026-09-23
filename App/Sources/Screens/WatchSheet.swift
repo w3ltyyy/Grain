@@ -13,6 +13,9 @@ struct WatchSheet: View {
     let item: MediaSummary?
     let options: WatchOptions
     let target: EpisodeTarget?
+    /// Почему лист открылся сам, а не запуск сразу: например, запомненного
+    /// перевода для этого сезона нет.
+    var notice: String? = nil
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
 
     @Environment(AppModel.self) private var model
@@ -27,6 +30,7 @@ struct WatchSheet: View {
         item: MediaSummary? = nil,
         options: WatchOptions,
         target: EpisodeTarget? = nil,
+        notice: String? = nil,
         initial: ChoiceMemory.Choice?,
         onStart: @escaping (WatchOptions.Voice, WatchOptions.Tier) -> Void
     ) {
@@ -34,6 +38,7 @@ struct WatchSheet: View {
         self.item = item
         self.options = options
         self.target = target
+        self.notice = notice
         self.onStart = onStart
         let voice = initial.flatMap { options.voice($0.voiceKey) } ?? options.voices.first
         _voiceKey = State(initialValue: voice?.identity.key ?? "")
@@ -58,6 +63,14 @@ struct WatchSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                if let notice {
+                    Label(notice, systemImage: "exclamationmark.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.warn)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.warn.opacity(0.1), in: .rect(cornerRadius: 12, style: .continuous))
+                }
                 voices
                 details
             }

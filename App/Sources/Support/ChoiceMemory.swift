@@ -1,5 +1,6 @@
 import Foundation
 import GrainRelease
+import GrainCore
 
 /// Память о выборе перевода — вместо настройки порядка озвучек.
 ///
@@ -16,20 +17,33 @@ struct ChoiceMemory: Codable {
 
     private(set) var perTitle: [String: Choice] = [:]
     private(set) var learned: [String: Int] = [:]
+    /// Раздача, закреплённая за сериалом: с неё начали смотреть, и пока
+    /// она покрывает нужные сезоны, серии берутся из неё — тот же перевод,
+    /// та же сборка. Необязательное — в старых сохранениях его нет.
+    private var pinned: [String: TorrentCandidate]?
 
     func choice(for title: String) -> Choice? { perTitle[title] }
+
+    func pinnedSource(for title: String) -> TorrentCandidate? { pinned?[title] }
+
+    mutating func pin(_ candidate: TorrentCandidate, for title: String) {
+        pinned = (pinned ?? [:]).merging([title: candidate]) { $1 }
+    }
 
     mutating func record(_ choice: Choice, for title: String) {
         // Общий вкус растёт только когда выбор новый для тайтла:
         // двадцать серий подряд с LostFilm — это один выбор, а не двадцать.
         if perTitle[title]?.voiceKey != choice.voiceKey {
             learned[choice.voiceKey, default: 0] += 1
+            // Сменили перевод — прежняя раздача уже не та.
+            pinned?[title] = nil
         }
         perTitle[title] = choice
     }
 
     mutating func forget(_ title: String) {
         perTitle[title] = nil
+        pinned?[title] = nil
     }
 
     // MARK: - Хранение

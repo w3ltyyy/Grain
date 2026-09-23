@@ -49,7 +49,11 @@ struct TitleScreen: View {
         let id = UUID()
         let options: WatchOptions
         let target: EpisodeTarget?
+        var notice: String? = nil
     }
+
+    /// Серия, для которой открыт лист перед запуском.
+    @State private var episodeSheet: Episode?
 
     private var titleKey: String { "\(item.kind.rawValue):\(item.id)" }
     private var remembered: ChoiceMemory.Choice? { model.memory.choice(for: titleKey) }
@@ -96,18 +100,37 @@ struct TitleScreen: View {
         }
         .task { await autoplayMovieIfNeeded() }
         .sheet(item: $sheet) { content in
-            WatchSheet(title: item.title, item: item, options: content.options, target: content.target, initial: remembered) { voice, tier in
-                model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
+            WatchSheet(title: item.title, item: item, options: content.options, target: content.target,
+                       notice: content.notice, initial: remembered) { voice, tier in
                 sheet = nil
-                destination = .preparation(WatchSession(
-                    item: item, candidate: tier.best, target: content.target, voice: voice.identity.label,
-                    alternates: tier.alternatives
-                ))
+                start(voice, tier, target: content.target)
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.ultraThinMaterial)
             .presentationCornerRadius(32)
+        }
+        .sheet(item: $episodeSheet) { episode in
+            let target = EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber)
+            EpisodeSheet(
+                item: item,
+                episode: episode,
+                progress: model.history.progress(titleKey: titleKey, season: target.season, episode: target.episode),
+                remembered: remembered,
+                pinned: model.memory.pinnedSource(for: titleKey),
+                load: { try await options(for: target) },
+                onStart: { voice, tier in
+                    episodeSheet = nil
+                    start(voice, tier, target: target)
+                },
+                onResume: { progress in
+                    episodeSheet = nil
+                    destination = .preparation(session(resuming: progress))
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Palette.ground)
         }
         .sheet(item: $playingTrailer) { trailer in
             TrailerSheet(trailer: trailer, title: item.title)
@@ -433,33 +456,55 @@ struct TitleScreen: View {
         return [voice, choice.tier.label].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// Варианты для фильма или серии: только раздачи, где эта серия есть,
+    /// закреплённая за сериалом раздача — первой.
+    private func options(for target: EpisodeTarget?) async throws -> WatchOptions {
+        let candidates = try await candidates(season: target?.season)
+        return WatchOptionsBuilder().build(
+            from: candidates,
+            preferences: model.preferences,
+            remembered: remembered?.voiceKey,
+            learned: model.memory.learned,
+            season: target?.season,
+            episode: target?.episode,
+            preferring: model.memory.pinnedSource(for: titleKey)
+        )
+    }
+
+    /// Запуск выбранного: запоминаем выбор и открываем подготовку.
+    private func start(_ voice: WatchOptions.Voice, _ tier: WatchOptions.Tier, target: EpisodeTarget?) {
+        model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
+        destination = .preparation(WatchSession(
+            item: item, candidate: tier.best, target: target, voice: voice.identity.label,
+            alternates: tier.alternatives
+        ))
+    }
+
     private func startWatching(target: EpisodeTarget?, forceSheet: Bool) async {
         watch = .searching
         do {
-            let candidates = try await candidates(season: target?.season)
-            let options = WatchOptionsBuilder().build(
-                from: candidates,
-                preferences: model.preferences,
-                remembered: remembered?.voiceKey,
-                learned: model.memory.learned,
-                season: target?.season
-            )
+            let options = try await options(for: target)
             guard !options.isEmpty else {
-                watch = .failed("Раздач не нашлось. Возможно, фильм ещё не вышел в хорошем качестве.")
+                watch = .failed(target == nil
+                    ? "Раздач не нашлось. Возможно, фильм ещё не вышел в хорошем качестве."
+                    : "Раздач с этой серией не нашлось.")
                 return
             }
             watch = .idle
 
             // Выбор уже сделан раньше и такой перевод есть — запускаем сразу.
+            // Нет его в этом сезоне — не подменяем другим молча, а спрашиваем.
             if !forceSheet, let remembered,
                let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) {
-                destination = .preparation(WatchSession(
-                    item: item, candidate: tier.best, target: target, voice: voice.identity.label,
-                    alternates: tier.alternatives
-                ))
+                start(voice, tier, target: target)
             } else {
-                sheet = SheetContent(options: options, target: target)
+                let notice: String? = remembered.flatMap { choice in
+                    options.voice(choice.voiceKey) == nil
+                        ? "«\(rememberedLabel(choice) ?? "Прежний перевод")» здесь не нашлось — выберите другой."
+                        : nil
+                }
+                sheet = SheetContent(options: options, target: target, notice: forceSheet ? nil : notice)
             }
         } catch let error as IndexerError {
             watch = .failed(error.message)
@@ -528,16 +573,9 @@ struct TitleScreen: View {
                         titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
                     )
                     Button {
-                        if let progress, progress.resumePosition != nil {
-                            destination = .preparation(session(resuming: progress))
-                        } else {
-                            Task {
-                                await startWatching(
-                                    target: EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber),
-                                    forceSheet: false
-                                )
-                            }
-                        }
+                        // Серия не запускается вслепую: лист покажет, откуда
+                        // она пойдёт, и даст всё поменять.
+                        episodeSheet = episode
                     } label: {
                         EpisodeCard(episode: episode, images: model.images, progress: progress)
                     }

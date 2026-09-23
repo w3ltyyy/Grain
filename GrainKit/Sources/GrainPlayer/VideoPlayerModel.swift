@@ -30,6 +30,8 @@ public final class VideoPlayerModel: NSObject {
     public private(set) var currentSubtitle: Int32?
     /// Скорость воспроизведения.
     public private(set) var rate: Float = 1
+    /// Выбранной озвучки среди дорожек нет — какой она была и что включено.
+    public private(set) var voiceMismatch: (wanted: String, playing: String)?
     /// Соотношение сторон кадра — чтобы заполнить экран без полос,
     /// увеличив поверхность ровно настолько, насколько нужно.
     public private(set) var videoAspect: CGFloat?
@@ -95,6 +97,7 @@ public final class VideoPlayerModel: NSObject {
         subtitleTracks = []
         currentAudio = nil
         currentSubtitle = nil
+        voiceMismatch = nil
 
         let media = VLCMedia(url: url)
         // Торрент отдаёт данные неровно: без запаса в несколько секунд
@@ -354,6 +357,12 @@ public final class VideoPlayerModel: NSObject {
             if let match = TrackMatcher.bestAudio(in: audio, voice: preferredVoice),
                match.id != player.currentAudioTrackIndex {
                 selectAudio(match)
+            }
+            // Раздача подписана студией, а среди подписанных дорожек её нет:
+            // говорим честно, какая играет вместо неё.
+            if let wanted = preferredVoice, TrackMatcher.containsStudio(wanted, in: audio) == false {
+                let playing = audio.first { $0.id == player.currentAudioTrackIndex }?.name ?? "другая"
+                voiceMismatch = (wanted, playing)
             }
             // VLC сам включает первые подключённые субтитры — часто на
             // чужом языке. При переводе они выключены, при оригинале — русские.

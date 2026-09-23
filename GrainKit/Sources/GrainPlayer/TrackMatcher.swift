@@ -42,6 +42,19 @@ public enum TrackMatcher {
     }
 
     /// Что искать в названии дорожки для выбранного перевода.
+    /// Есть ли среди дорожек именно эта студия. Для переводов без
+    /// студии — «многоголосый закадровый» — проверять нечего: дорожку
+    /// такого перевода часто подписывают просто «Russian».
+    public static func containsStudio(_ voice: String, in tracks: [PlayerTrack]) -> Bool? {
+        let label = normalized(voice)
+        let generic = ["официальный дубляж", "закадровый", "авторский", "оригинал", "неизвестн", "субтитр"]
+        guard !generic.contains(where: { label.hasPrefix($0) }) else { return nil }
+        let names = tracks.filter { !isDisable($0) }.map { normalized($0.name) }
+        // Дорожки подписаны безлико — «Track 1» — проверить нечем.
+        guard names.contains(where: { !isGenericName($0) }) else { return nil }
+        return needles(for: voice).contains { needle in names.contains { contains($0, needle) } }
+    }
+
     static func needles(for voice: String) -> [String] {
         let label = normalized(voice)
         switch label {
