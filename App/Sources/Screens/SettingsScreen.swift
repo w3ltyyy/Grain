@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = Appearance.dark
     @AppStorage("heroTrailers") private var heroTrailers = true
+    @AppStorage("autoPiP") private var autoPiP = true
     @AppStorage("episodeAlerts") private var episodeAlerts = false
 
     @State private var health: HealthState = .unknown
@@ -91,6 +92,15 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Оформление")
                 }
+
+                Section {
+                    Toggle("Окошко при выходе из приложения", isOn: $autoPiP)
+                } header: {
+                    Text("Плеер")
+                } footer: {
+                    Text("Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Чуть больше расход батареи: каждый кадр проходит через системный слой. Применяется со следующего видео.")
+                }
+                .tint(Palette.accent)
 
                 Section {
                     Toggle("Трейлеры в афише", isOn: $heroTrailers)

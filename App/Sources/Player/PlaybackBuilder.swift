@@ -76,6 +76,13 @@ enum PlaybackBuilder {
             voice: session.voice,
             resumeAt: resume,
             next: nextUp(source, after: entry, season: season, episode: episode, model: model),
+            rescue: session.spares.isEmpty ? nil : Rescue { [weak model] position in
+                await model?.rescuePlayback(
+                    from: session,
+                    target: season.flatMap { s in episode.map { EpisodeTarget(season: s, episode: $0) } },
+                    position: position
+                )
+            },
             onProgress: { [weak model] position, duration in
                 model?.record(WatchProgress(
                     titleKey: session.titleKey,
@@ -151,6 +158,90 @@ enum CatalogQuery {
 
 extension AppModel {
 
+    /// Раздача застряла посреди просмотра: до трёх запасных того же
+    /// перевода открываются разом, берётся та, где нужный файл есть и
+    /// пиры живые. Остальные выгружаются. Позиция — та же секунда.
+    func rescuePlayback(from session: WatchSession, target: EpisodeTarget?, position: TimeInterval) async -> PlaybackRequest? {
+        let spares = Array(session.spares.prefix(3))
+        guard !spares.isEmpty, let client = try? await engineClient() else { return nil }
+        var contenders: [(candidate: TorrentCandidate, hash: String)] = []
+        for spare in spares {
+            if let added = try? await client.add(link: spare.magnet, title: spare.title) {
+                contenders.append((spare, added.hash))
+            }
+        }
+        let dropAll = { (keep: String?) in
+            for contender in contenders where contender.hash != keep {
+                if !self.downloads.isBusy(hash: contender.hash), !self.player.isPlaying(hash: contender.hash) {
+                    try? await client.drop(hash: contender.hash)
+                }
+            }
+        }
+
+        let started = Date()
+        var found: (index: Int, torrent: EngineTorrent, layout: MediaLayout?, file: TorrentFile)?
+        while found == nil, Date().timeIntervalSince(started) < 45 {
+            if Task.isCancelled {
+                await dropAll(nil)
+                return nil
+            }
+            var probes: [CandidateRace.Probe] = []
+            var ready: [Int: (EngineTorrent, MediaLayout?, TorrentFile)] = [:]
+            for (index, contender) in contenders.enumerated() {
+                guard let state = try? await client.torrent(hash: contender.hash) else { continue }
+                var file: TorrentFile?
+                var layout: MediaLayout?
+                if !state.files.isEmpty {
+                    let matched = EpisodeMatcher().match(files: state.files)
+                    layout = matched
+                    if let target {
+                        file = EpisodeMatcher().file(season: target.season, episode: target.episode, in: matched, files: state.files)
+                    } else {
+                        file = state.playableFiles.max { $0.length < $1.length }
+                    }
+                }
+                if let file { ready[index] = (state, layout, file) }
+                probes.append(.init(
+                    index: index, hasFiles: file != nil, activePeers: state.activePeers,
+                    seeders: state.connectedSeeders, speed: state.downloadSpeed
+                ))
+            }
+            // Мёртвая раздача застрявшую не спасёт: нужны живые пиры.
+            let alive = probes.filter { !$0.hasFiles || $0.activePeers >= 2 }
+            if let winner = CandidateRace.winner(alive, waited: Date().timeIntervalSince(started), patience: 10),
+               let entry = ready[winner] {
+                found = (winner, entry.0, entry.1, entry.2)
+                break
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        guard let found else {
+            await dropAll(nil)
+            return nil
+        }
+        let winner = contenders[found.index]
+        await dropAll(winner.hash)
+        if Task.isCancelled {
+            await dropAll(nil)
+            return nil
+        }
+
+        // Застрявшая раздача уходит в конец запасных: вдруг оживёт.
+        let rest = session.spares.filter { $0.infoHash != winner.candidate.infoHash }
+        let rescued = WatchSession(
+            item: session.item, candidate: winner.candidate, target: target, voice: session.voice,
+            alternates: rest + [session.candidate], reserves: []
+        )
+        await PlaybackBuilder.preload(client, hash: found.torrent.hash, file: found.file)
+        if session.item?.kind == .tv { memory.pin(winner.candidate, for: session.titleKey) }
+        var request = PlaybackBuilder.request(
+            .init(session: rescued, client: client, torrent: found.torrent, layout: found.layout),
+            file: found.file, target: target, model: self
+        )
+        request.resumeAt = position
+        return request
+    }
+
     /// Находит и готовит следующую серию сериала целиком: ищет раздачи,
     /// берёт запомненный перевод и качество, добавляет в движок, выбирает
     /// файл серии и набирает буфер. Всё это — пока идёт текущая серия.
@@ -190,7 +281,10 @@ extension AppModel {
             else { return nil }
 
             let target = EpisodeTarget(season: next.season, episode: next.episode)
-            let session = WatchSession(item: item, candidate: tier.best, target: target, voice: chosenVoice.identity.label)
+            let session = WatchSession(
+                item: item, candidate: tier.best, target: target, voice: chosenVoice.identity.label,
+                alternates: tier.alternatives, reserves: TitleScreen.reserves(chosenVoice, around: tier)
+            )
             let client = try await engineClient()
             let added = try await client.add(link: session.candidate.magnet, title: session.candidate.title)
             var torrent = added

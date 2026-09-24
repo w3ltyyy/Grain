@@ -86,6 +86,19 @@ public struct TMDBClient: Sendable {
         )
     }
 
+    func discoverList(kind: MediaKind, query: [URLQueryItem]) async throws -> [MediaSummary] {
+        try await list(kind == .movie ? "discover/movie" : "discover/tv", kind: kind, query: query)
+    }
+
+    public func topRatedShows() async throws -> [MediaSummary] {
+        try await list("tv/top_rated", kind: .tv)
+    }
+
+    /// Сериалы, у которых сейчас выходят серии.
+    public func airingShows() async throws -> [MediaSummary] {
+        try await list("tv/on_the_air", kind: .tv)
+    }
+
     /// Поиск фильмов и сериалов. Люди из выдачи убираются.
     ///
     /// Год в конце запроса («Интерстеллар 2014») мультипоиск TMDB не

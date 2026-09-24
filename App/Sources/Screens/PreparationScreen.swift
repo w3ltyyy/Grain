@@ -396,7 +396,12 @@ struct PreparationScreen: View {
 
     /// Сессия с раздачей, победившей в гонке.
     private var liveSession: WatchSession {
-        WatchSession(item: session.item, candidate: candidate, target: session.target, voice: session.voice)
+        WatchSession(
+            item: session.item, candidate: candidate, target: session.target, voice: session.voice,
+            alternates: session.alternates.filter { $0.infoHash != candidate.infoHash }
+                + (candidate.infoHash != session.candidate.infoHash ? [session.candidate] : []),
+            reserves: session.reserves
+        )
     }
 
     private func playbackRequest() -> PlaybackRequest? {

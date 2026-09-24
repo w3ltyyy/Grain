@@ -476,8 +476,18 @@ struct TitleScreen: View {
         model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
         destination = .preparation(WatchSession(
             item: item, candidate: tier.best, target: target, voice: voice.identity.label,
-            alternates: tier.alternatives
+            alternates: tier.alternatives,
+            reserves: Self.reserves(voice, around: tier)
         ))
+    }
+
+    /// Лучшие раздачи того же перевода в других качествах: сначала ниже
+    /// выбранного — они легче и быстрее, потом выше.
+    static func reserves(_ voice: WatchOptions.Voice, around tier: WatchOptions.Tier) -> [TorrentCandidate] {
+        guard let index = voice.tiers.firstIndex(where: { $0.tier == tier.tier }) else { return [] }
+        let lower = voice.tiers[(index + 1)...].map(\.best)
+        let higher = voice.tiers[..<index].reversed().map(\.best)
+        return Array((lower + higher).prefix(3))
     }
 
     private func startWatching(target: EpisodeTarget?, forceSheet: Bool) async {

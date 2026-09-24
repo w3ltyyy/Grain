@@ -12,6 +12,17 @@ struct HomeScreen: View {
     @State private var nowPlaying: [MediaSummary] = []
     @State private var spotlight: MediaSummary?
     @State private var rows: [Row] = []
+    @State private var topShows: [MediaSummary] = []
+    @State private var airing: [MediaSummary] = []
+    /// Фильмы, сериалы или всё — переключатель под афишей.
+    @AppStorage("homeKind") private var kind: HomeKind = .all
+    /// Условия подборки. Пустые — главная показывает ленты.
+    @State private var filter = DiscoverFilter()
+    /// Подборка открыта плиткой настроения — её название в заголовке.
+    @State private var moodName: String?
+    @State private var showsFilters = false
+    /// Лента проскроллена ниже афиши — переключатель прилипает сверху.
+    @State private var pinned = false
     @State private var error: String?
     @State private var path: [Route] = []
     @Namespace private var zoom
@@ -37,47 +48,78 @@ struct HomeScreen: View {
                 } else {
                     GeometryReader { proxy in
                     let topInset = proxy.safeAreaInsets.top
+                    ScrollViewReader { reader in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 30) {
                             if featured.isEmpty && rows.isEmpty {
                                 HomeSkeleton()
                             } else {
-                                if !featured.isEmpty {
-                                    HeroCarousel(items: featured, images: model.images, zoom: zoom, topInset: topInset)
+                                let hero = Array(featured.filter { kind.allows($0.kind) }.prefix(6))
+                                if !hero.isEmpty {
+                                    HeroCarousel(items: hero, images: model.images, zoom: zoom, topInset: topInset)
+                                        .id(kind)
+                                        .transition(.opacity)
                                 }
-                                continueShelf
-                                    .appear(delay: 0.05)
-                                ForYouShelf(zoom: zoom)
-                                watchlistShelf
-                                GenreRow()
-                                    .appear(delay: 0.1)
-                                if !topToday.isEmpty {
-                                    TopTenRow(items: topToday, images: model.images, zoom: zoom)
-                                        .appear(delay: 0.15)
-                                }
-                                if let similar = model.recommendations.similar {
-                                    shelf(Row(id: "similar", title: "Ещё похоже на «\(similar.seed.title)»", items: similar.items))
-                                }
-                                if let row = rows.first(where: { $0.id == "shows" }) {
-                                    shelf(row).appear(delay: 0.2)
-                                }
-                                if !nowPlaying.isEmpty {
-                                    WideShelf(title: "Сейчас в кино", id: "cinema", items: nowPlaying,
-                                              images: model.images, zoom: zoom)
-                                }
-                                if let spotlight {
-                                    SpotlightCard(item: spotlight, images: model.images, zoom: zoom)
-                                }
-                                ForEach(rows.filter { $0.id != "shows" }) { row in
-                                    shelf(row)
+                                switcher
+                                    .padding(.top, hero.isEmpty ? topInset + 56 : -12)
+                                    .id("switcher")
+                                if filter.isEmpty {
+                                    shelves
+                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                } else {
+                                    DiscoverResults(
+                                        kind: kind, filter: filter, title: moodName ?? "Подборка", zoom: zoom
+                                    ) {
+                                        withAnimation(Motion.spring) {
+                                            filter = DiscoverFilter()
+                                            moodName = nil
+                                        }
+                                    }
+                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                                 }
                             }
                         }
                         .padding(.bottom, 24)
+                        .animation(Motion.spring, value: kind)
+                        .animation(Motion.spring, value: filter)
+                    }
+                    .onScrollGeometryChange(for: Bool.self) { geometry in
+                        geometry.contentOffset.y + geometry.contentInsets.top > 470
+                    } action: { _, past in
+                        withAnimation(Motion.spring) { pinned = past }
+                    }
+                    .overlay(alignment: .top) {
+                        if pinned {
+                            switcher
+                                .padding(.top, topInset + 4)
+                                .padding(.bottom, 10)
+                                .background {
+                                    Rectangle()
+                                        .fill(.ultraThinMaterial)
+                                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)],
+                                                             startPoint: .top, endPoint: .bottom))
+                                        .ignoresSafeArea()
+                                }
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                    }
+                    .onChange(of: filter) { _, new in
+                        guard !new.isEmpty else { return }
+                        Task {
+                            // Подборка вставляется в этом же обновлении — якорь
+                            // появится кадром позже.
+                            try? await Task.sleep(for: .milliseconds(60))
+                            // Заголовок подборки встаёт ниже прилипшей панели,
+                            // а не под неё.
+                            withAnimation(Motion.spring) {
+                                reader.scrollTo("resultsHeader", anchor: UnitPoint(x: 0.5, y: 0.18))
+                            }
+                        }
                     }
                     .scrollIndicators(.hidden)
                     .ignoresSafeArea(edges: .top)
                     .refreshable { await load() }
+                    }
                     }
                 }
             }
@@ -88,6 +130,10 @@ struct HomeScreen: View {
             }
         }
         .task { if rows.isEmpty { await load() } }
+        .sheet(isPresented: $showsFilters) {
+            FilterSheet(filter: $filter, kind: $kind) { moodName = nil }
+                .presentationDetents([.large])
+        }
         // Переход из уведомления или виджета.
         .onChange(of: model.pendingRoute, initial: true) { _, route in
             guard let route else { return }
@@ -99,10 +145,94 @@ struct HomeScreen: View {
         .task(id: tasteSignature) { await model.recommendations.refresh(model: model) }
     }
 
+    private var switcher: some View {
+        KindSwitcher(kind: $kind, activeFilters: activeFilterCount) { showsFilters = true }
+            .padding(.horizontal, 16)
+    }
+
+    private var activeFilterCount: Int {
+        var count = filter.genres.isEmpty ? 0 : 1
+        if filter.years != nil { count += 1 }
+        if filter.minRating != nil { count += 1 }
+        if filter.country != nil { count += 1 }
+        if filter.sort != .popular { count += 1 }
+        return count
+    }
+
+    /// Ленты главной, отфильтрованные по «Фильмы / Сериалы».
+    @ViewBuilder
+    private var shelves: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            continueShelf
+                .appear(delay: 0.05)
+            if kind == .all { ForYouShelf(zoom: zoom) }
+            MoodRow(selected: moodName) { mood in
+                withAnimation(Motion.spring) {
+                    moodName = mood.name
+                    filter = mood.filter
+                }
+            }
+            .appear(delay: 0.08)
+            watchlistShelf
+            GenreRow()
+                .appear(delay: 0.1)
+            let top = topToday.filter { kind.allows($0.kind) }
+            if !top.isEmpty {
+                TopTenRow(items: Array(top.prefix(10)), images: model.images, zoom: zoom)
+                    .appear(delay: 0.15)
+            }
+            if rouletteItems.count > 3 {
+                RouletteCard(pool: rouletteItems, images: model.images)
+                    .id(kind)
+            }
+            if kind == .all, let similar = model.recommendations.similar {
+                shelf(Row(id: "similar", title: "Ещё похоже на «\(similar.seed.title)»", items: similar.items))
+            }
+            if kind != .movies {
+                if let row = rows.first(where: { $0.id == "shows" }) { shelf(row) }
+                if !airing.isEmpty {
+                    WideShelf(title: "Сейчас выходят", id: "airing", items: airing.filter { $0.backdropPath != nil },
+                              images: model.images, zoom: zoom)
+                }
+                if !topShows.isEmpty, kind == .shows {
+                    shelf(Row(id: "topShows", title: "Лучшие сериалы", items: topShows))
+                }
+            }
+            if kind != .shows {
+                if !nowPlaying.isEmpty {
+                    WideShelf(title: "Сейчас в кино", id: "cinema", items: nowPlaying,
+                              images: model.images, zoom: zoom)
+                }
+                if let spotlight {
+                    SpotlightCard(item: spotlight, images: model.images, zoom: zoom)
+                }
+                ForEach(rows.filter { $0.id != "shows" }) { row in
+                    shelf(row)
+                }
+            }
+        }
+    }
+
+    /// Барабан «Что посмотреть?»: рекомендации и лучшее, только с оценкой
+    /// повыше. Порядок перемешан раз в день, а не при каждом кадре.
+    private var rouletteItems: [MediaSummary] {
+        var seen = Set<String>()
+        let candidates = model.recommendations.forYou.map(\.item)
+            + rows.flatMap(\.items) + topShows + topToday
+        let pool = candidates.filter {
+            kind.allows($0.kind) && $0.posterPath != nil && $0.voteAverage >= 6.8
+                && seen.insert("\($0.kind.rawValue)-\($0.id)").inserted
+        }
+        var generator = SeededGenerator(seed: UInt64(Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 1))
+        return Array(pool.shuffled(using: &generator).prefix(40))
+    }
+
     /// «Продолжить просмотр» — первой строкой, над всеми лентами.
     @ViewBuilder
     private var continueShelf: some View {
-        let items = model.history.continueWatching()
+        let items = model.history.continueWatching().filter { entry in
+            entry.progress.item.map { kind.allows($0.kind) } ?? (kind != .movies)
+        }
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 ShelfHeader(title: "Продолжить просмотр")
@@ -134,7 +264,7 @@ struct HomeScreen: View {
     /// «Буду смотреть» — сразу под «Продолжить».
     @ViewBuilder
     private var watchlistShelf: some View {
-        let items = model.watchlist.items
+        let items = model.watchlist.items.filter { kind.allows($0.kind) }
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
@@ -231,6 +361,8 @@ struct HomeScreen: View {
         async let movies = catalog.popularMovies()
         async let shows = catalog.popularShows()
         async let top = catalog.topRatedMovies()
+        async let bestShows = catalog.topRatedShows()
+        async let onAir = catalog.airingShows()
 
         do {
             let hot = try await trending
@@ -243,11 +375,18 @@ struct HomeScreen: View {
             let todayItems = (try? await today) ?? []
             let cinemaItems = ((try? await cinema) ?? []).filter { $0.backdropPath != nil }
             withAnimation(Motion.spring) {
-                featured = Array(hot.filter { $0.backdropPath != nil && !$0.overview.isEmpty }.prefix(6))
+                // Про запас: при «Только фильмы» афише тоже нужно шесть кадров.
+                featured = hot.filter { $0.backdropPath != nil && !$0.overview.isEmpty }
                 topToday = todayItems
                 nowPlaying = cinemaItems
                 spotlight = Self.filmOfTheDay(from: best)
                 rows = loaded
+            }
+            let showsTop = (try? await bestShows) ?? []
+            let airingNow = (try? await onAir) ?? []
+            withAnimation(Motion.spring) {
+                topShows = showsTop
+                airing = airingNow
             }
             error = nil
         } catch let failure as TMDBClient.TMDBError {
@@ -556,5 +695,20 @@ private struct HomeSkeleton: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipped()
+    }
+}
+
+/// Детерминированный генератор: барабан перемешан одинаково весь день.
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
     }
 }

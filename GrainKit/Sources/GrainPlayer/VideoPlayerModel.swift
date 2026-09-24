@@ -43,7 +43,13 @@ public final class VideoPlayerModel: NSObject {
     /// «Картинка в картинке»: пока окошко открыто, этот плеер стоит.
     public let pictureInPicture = PictureInPicture()
 
-    @ObservationIgnored private let player = VLCMediaPlayer()
+    @ObservationIgnored private var player = VLCMediaPlayer()
+    /// Рисовать через слой PiP, чтобы окошко открывалось само при выходе
+    /// из приложения. Применяется со следующего видео.
+    @ObservationIgnored public var rendersToLayer = false
+    /// Как настроен текущий плеер: колбэки libvlc не снимаются, поэтому
+    /// смена режима — это новый плеер.
+    @ObservationIgnored private var layerMode = false
     @ObservationIgnored private var preferredVoice: String?
     @ObservationIgnored private var appliedPreferences = false
     /// Подписи внешних дорожек в порядке подключения. VLC называет их
@@ -70,6 +76,8 @@ public final class VideoPlayerModel: NSObject {
         surface.backgroundColor = .black
         player.drawable = surface
         player.delegate = self
+        pictureInPicture.displayView.frame = surface.bounds
+        pictureInPicture.displayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 
     /// - Parameters:
@@ -87,8 +95,11 @@ public final class VideoPlayerModel: NSObject {
         style: SubtitleStyle = SubtitleStyle()
     ) {
         activateAudioSession()
-        // Другое видео — окошко прошлого закрывается.
-        pictureInPicture.cancel()
+        // Другое видео — окошко прошлого закрывается. Во встроенном
+        // режиме остаётся: следующая серия идёт прямо в нём.
+        pictureInPicture.cancel(closing: false)
+        if rendersToLayer != layerMode, castingTo == nil { rebuildPlayer() }
+        if layerMode { pictureInPicture.flush() }
         preferredVoice = voice
         appliedPreferences = false
         externalAudioLabels = externalAudio.map(\.label)
@@ -261,7 +272,7 @@ public final class VideoPlayerModel: NSObject {
 
     public func togglePlay() {
         // Видео сейчас в окошке PiP — «play» возвращает его сюда.
-        if pictureInPicture.isActive { return pictureInPicture.restore() }
+        if pictureInPicture.isActive, !layerMode { return pictureInPicture.restore() }
         if player.isPlaying { player.pause() } else { player.play() }
     }
 
@@ -301,6 +312,29 @@ public final class VideoPlayerModel: NSObject {
 
     // MARK: - Картинка в картинке
 
+    /// Новый плеер в нужном режиме вывода: на свою поверхность или в слой.
+    private func rebuildPlayer() {
+        player.stop()
+        player.delegate = nil
+        pictureInPicture.detach()
+        let fresh = VLCMediaPlayer()
+        fresh.delegate = self
+        layerMode = rendersToLayer
+        if layerMode {
+            // Слой — внутри поверхности: он переезжает вместе с ней в
+            // мини-плеер и обратно.
+            surface.addSubview(pictureInPicture.displayView)
+            pictureInPicture.displayView.frame = surface.bounds
+            pictureInPicture.attach(to: fresh) { [weak self] in self?.duration ?? 0 }
+        } else {
+            if pictureInPicture.displayView.superview === surface {
+                pictureInPicture.displayView.removeFromSuperview()
+            }
+            fresh.drawable = surface
+        }
+        player = fresh
+    }
+
     /// PiP возможен: не идёт трансляция и файл уже открыт.
     public var canPictureInPicture: Bool {
         PictureInPicture.isSupported && castingTo == nil && duration > 0 && lastLoad != nil
@@ -310,6 +344,11 @@ public final class VideoPlayerModel: NSObject {
     /// закроют, основной плеер продолжит оттуда, где остановилось окошко.
     public func startPictureInPicture(onRestore: @escaping () -> Void) {
         guard canPictureInPicture, let last = lastLoad else { return }
+        pictureInPicture.onRestore = onRestore
+        if layerMode {
+            pictureInPicture.startInline()
+            return
+        }
         let wasPlaying = player.isPlaying
         pictureInPicture.onRestore = onRestore
         pictureInPicture.onFinish = { [weak self] position, playing in
@@ -333,7 +372,7 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func stop() {
-        pictureInPicture.cancel()
+        pictureInPicture.cancel(closing: true)
         if castingTo != nil { cast(to: nil) }
         stopCastDiscovery()
         player.stop()

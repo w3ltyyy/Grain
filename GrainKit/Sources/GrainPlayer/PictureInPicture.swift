@@ -10,10 +10,16 @@ import CVLCVideo
 /// «Картинка в картинке» для любого файла, включая MKV.
 ///
 /// Системный PiP умеет показывать только свой плеер или готовые кадры в
-/// `AVSampleBufferDisplayLayer`. Поэтому на время PiP видео открывает
-/// второй VLC с той же секунды, но рисует он не на экран, а в память:
-/// каждый кадр (уже с субтитрами) уходит в слой, а слой — в окошко PiP.
-/// Основной плеер в это время стоит и после PiP продолжает с того же места.
+/// `AVSampleBufferDisplayLayer`. VLC отдаёт кадры в память через свои
+/// видеоколбэки, а мы — в слой. Режимов два:
+///
+/// - **Встроенный.** Основной плеер всё время рисует в этот слой, и он же
+///   показывает видео в приложении. Тогда окошко открывается само, когда
+///   зритель уходит из приложения, и следующая серия продолжается прямо в
+///   нём. Цена — копия каждого кадра, поэтому режим выключаемый.
+/// - **Передача.** Основной плеер рисует как обычно, а на время PiP с той
+///   же секунды открывается второй VLC, который рисует в слой. Основной
+///   ждёт и потом продолжает с места, где остановилось окошко.
 @MainActor
 @Observable
 public final class PictureInPicture: NSObject {
@@ -35,27 +41,30 @@ public final class PictureInPicture: NSObject {
     public private(set) var isActive = false
     /// PiP запускается: второй плеер открывает файл.
     public private(set) var isStarting = false
+    /// Основной плеер рисует в слой PiP — окошко откроется само.
+    public private(set) var isInline = false
 
     public static var isSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
-    /// Вид со слоем кадров. Должен быть в окне, когда зритель жмёт PiP:
+    /// Вид со слоем кадров. Должен быть в окне, когда PiP запускается:
     /// окошко вылетает из него.
     public let displayView = SampleLayerView()
 
-    /// Зритель нажал «вернуть в приложение».
+    /// Зритель вернул окошко в приложение.
     @ObservationIgnored public var onRestore: (() -> Void)?
-    /// PiP закрыт: где остановились и играть ли дальше в приложении.
+    /// Передача закончилась: где остановились и играть ли дальше.
     @ObservationIgnored public var onFinish: ((_ position: TimeInterval, _ playing: Bool) -> Void)?
 
     @ObservationIgnored private var controller: AVPictureInPictureController?
     @ObservationIgnored private var player: VLCMediaPlayer?
-    @ObservationIgnored private var sink: FrameSink?
     @ObservationIgnored private var source: Source?
+    @ObservationIgnored private var inlineDuration: (() -> TimeInterval)?
     @ObservationIgnored private var timebase: CMTimebase?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var possibleObservation: NSKeyValueObservation?
     @ObservationIgnored private var appliedTracks = false
     @ObservationIgnored private var restoring = false
+    @ObservationIgnored private var sink: FrameSink?
 
     public override init() {
         super.init()
@@ -70,40 +79,71 @@ public final class PictureInPicture: NSObject {
 
     public var isPlaying: Bool { player?.isPlaying ?? false }
 
+    private var duration: TimeInterval {
+        isInline ? inlineDuration?() ?? 0 : source?.duration ?? 0
+    }
+
+    // MARK: - Встроенный режим
+
+    /// Основной плеер рисует в слой. Вызывается один раз для плеера:
+    /// колбэки libvlc снять нельзя.
+    func attach(to player: VLCMediaPlayer, duration: @escaping () -> TimeInterval) {
+        guard let native = Self.nativePlayer(player) else { return }
+        isInline = true
+        self.player = player
+        inlineDuration = duration
+        install(on: native, format: .nv12)
+        let controller = self.controller ?? makeController()
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        startSync()
+    }
+
+    /// Основной плеер снова рисует сам.
+    func detach() {
+        guard isInline else { return }
+        if let controller, controller.isPictureInPictureActive { controller.stopPictureInPicture() }
+        controller?.canStartPictureInPictureAutomaticallyFromInline = false
+        syncTask?.cancel()
+        syncTask = nil
+        player = nil
+        sink = nil
+        inlineDuration = nil
+        isInline = false
+        isActive = false
+        flush()
+    }
+
+    /// Новое видео: старый кадр не должен висеть.
+    func flush() {
+        displayView.sampleLayer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+    }
+
     // MARK: - Запуск
 
+    /// Встроенный режим: окошко из того же плеера.
+    func startInline() {
+        guard isInline, let controller else { return }
+        restoring = false
+        startWhenPossible(controller)
+    }
+
+    /// Передача: второй плеер с той же секунды.
     func start(_ source: Source) {
-        guard Self.isSupported, player == nil else { return }
+        guard Self.isSupported, !isInline, player == nil else { return }
         self.source = source
         appliedTracks = false
         restoring = false
         isStarting = true
+        flush()
 
-        let layer = displayView.sampleLayer
-        layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
-        var timebase: CMTimebase?
-        CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
-        if let timebase {
-            CMTimebaseSetTime(timebase, time: CMTime(seconds: source.position, preferredTimescale: 600))
-            CMTimebaseSetRate(timebase, rate: 0)
-            layer.controlTimebase = timebase
-        }
-        self.timebase = timebase
-
-        let sink = FrameSink(layer: layer)
-        self.sink = sink
         let player = VLCMediaPlayer()
         self.player = player
         guard let native = Self.nativePlayer(player) else {
             teardown()
             return
         }
-        // VLC может позвать колбэк и после остановки плеера: приёмник
-        // кадров не освобождается никогда. Он крошечный — пул буферов
-        // отпускается, когда VLC закрывает вывод.
-        let opaque = Unmanaged.passRetained(sink).toOpaque()
-        libvlc_video_set_format_callbacks(native, frameFormat, frameCleanup)
-        libvlc_video_set_callbacks(native, frameLock, frameUnlock, frameDisplay, opaque)
+        // Окошко маленькое: больше 1280 точек по ширине не нужно.
+        install(on: native, format: .bgra(maxWidth: 1280))
 
         let media = VLCMedia(url: source.url)
         // Данные уже в кэше движка — большой запас не нужен.
@@ -115,27 +155,30 @@ public final class PictureInPicture: NSObject {
         player.play()
         if source.rate != 1 { player.rate = source.rate }
 
-        let controller = self.controller ?? makeController()
-        if controller.isPictureInPicturePossible {
-            controller.startPictureInPicture()
-        } else {
-            possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] controller, _ in
-                guard controller.isPictureInPicturePossible else { return }
-                Task { @MainActor in
-                    guard let self, self.possibleObservation != nil else { return }
-                    self.possibleObservation = nil
-                    self.controller?.startPictureInPicture()
-                }
-            }
-        }
+        startWhenPossible(controller ?? makeController())
         startSync()
     }
 
-    /// Закрыть окошко, например зритель открыл другое видео.
+    private func startWhenPossible(_ controller: AVPictureInPictureController) {
+        if controller.isPictureInPicturePossible {
+            controller.startPictureInPicture()
+            return
+        }
+        possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] controller, _ in
+            guard controller.isPictureInPicturePossible else { return }
+            Task { @MainActor in
+                guard let self, self.possibleObservation != nil else { return }
+                self.possibleObservation = nil
+                self.controller?.startPictureInPicture()
+            }
+        }
+    }
+
+    /// Закрыть окошко.
     public func stop() {
         if let controller, controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
-        } else if player != nil {
+        } else if !isInline, player != nil {
             finish()
         }
     }
@@ -146,11 +189,40 @@ public final class PictureInPicture: NSObject {
         stop()
     }
 
-    /// Убрать без передачи позиции: плеер закрыт совсем.
-    func cancel() {
+    /// Плеер закрыт совсем или открыто другое видео. Во встроенном режиме
+    /// новое видео (следующая серия) остаётся в окошке — закрывает его
+    /// только остановка плеера.
+    func cancel(closing: Bool) {
+        if isInline {
+            if closing, let controller, controller.isPictureInPictureActive { controller.stopPictureInPicture() }
+            return
+        }
         onFinish = nil
         stop()
         teardown()
+    }
+
+    private func install(on native: OpaquePointer, format: FrameSink.Format) {
+        timebase = makeTimebase()
+        let sink = FrameSink(layer: displayView.sampleLayer, format: format)
+        self.sink = sink
+        // VLC может позвать колбэк и после остановки плеера: приёмник
+        // кадров не освобождается никогда. Он крошечный — пул буферов
+        // отпускается, когда VLC закрывает вывод.
+        let opaque = Unmanaged.passRetained(sink).toOpaque()
+        libvlc_video_set_format_callbacks(native, frameFormat, frameCleanup)
+        libvlc_video_set_callbacks(native, frameLock, frameUnlock, frameDisplay, opaque)
+    }
+
+    private func makeTimebase() -> CMTimebase? {
+        var timebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
+        if let timebase {
+            CMTimebaseSetTime(timebase, time: CMTime(seconds: source?.position ?? 0, preferredTimescale: 600))
+            CMTimebaseSetRate(timebase, rate: 0)
+            displayView.sampleLayer.controlTimebase = timebase
+        }
+        return timebase
     }
 
     private func makeController() -> AVPictureInPictureController {
@@ -190,11 +262,12 @@ public final class PictureInPicture: NSObject {
     private func sync() {
         guard let player, let timebase else { return }
         let playing = player.isPlaying
-        if playing, !appliedTracks { applyTracks() }
-        if playing, isStarting, sink?.hasFrames == true { isStarting = false }
+        if !isInline {
+            if playing, !appliedTracks { applyTracks() }
+            if playing, isStarting, sink?.hasFrames == true { isStarting = false }
+        }
         let now = time
-        let current = CMTimebaseGetTime(timebase).seconds
-        if abs(current - now) > 0.6 {
+        if abs(CMTimebaseGetTime(timebase).seconds - now) > 0.6 {
             CMTimebaseSetTime(timebase, time: CMTime(seconds: now, preferredTimescale: 600))
         }
         let rate = playing ? Double(player.rate) : 0
@@ -202,7 +275,7 @@ public final class PictureInPicture: NSObject {
             CMTimebaseSetRate(timebase, rate: rate)
             controller?.invalidatePlaybackState()
         }
-        if player.state == .ended || player.state == .error {
+        if !isInline, player.state == .ended || player.state == .error {
             stop()
         }
     }
@@ -227,6 +300,7 @@ public final class PictureInPicture: NSObject {
     }
 
     private func teardown() {
+        guard !isInline else { return }
         syncTask?.cancel()
         syncTask = nil
         possibleObservation = nil
@@ -235,9 +309,22 @@ public final class PictureInPicture: NSObject {
             self.player = nil
         }
         sink = nil
-        displayView.sampleLayer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+        flush()
         isStarting = false
         isActive = false
+    }
+
+    fileprivate func didStop() {
+        possibleObservation = nil
+        if isInline {
+            isActive = false
+            isStarting = false
+            // Закрыли крестиком — пауза, как у системного плеера.
+            if !restoring { player?.pause() }
+            restoring = false
+        } else if player != nil {
+            finish()
+        }
     }
 }
 
@@ -245,14 +332,17 @@ public final class PictureInPicture: NSObject {
 
 extension PictureInPicture: AVPictureInPictureControllerDelegate {
     nonisolated public func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor in self.isActive = true }
+        Task { @MainActor in
+            self.isActive = true
+            self.isStarting = false
+        }
     }
 
     nonisolated public func pictureInPictureController(
         _ controller: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
-        Task { @MainActor in self.finish() }
+        Task { @MainActor in self.didStop() }
     }
 
     nonisolated public func pictureInPictureController(
@@ -268,9 +358,7 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
     }
 
     nonisolated public func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor in
-            if self.player != nil { self.finish() }
-        }
+        Task { @MainActor in self.didStop() }
     }
 }
 
@@ -285,7 +373,7 @@ extension PictureInPicture: AVPictureInPictureSampleBufferPlaybackDelegate {
 
     nonisolated public func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
         MainActor.assumeIsolated {
-            let duration = source.map { $0.duration } ?? 0
+            let duration = self.duration
             guard duration > 0 else { return CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity) }
             return CMTimeRange(start: .zero, duration: CMTime(seconds: duration, preferredTimescale: 600))
         }
@@ -309,9 +397,10 @@ extension PictureInPicture: AVPictureInPictureSampleBufferPlaybackDelegate {
         completion completionHandler: @escaping @Sendable () -> Void
     ) {
         Task { @MainActor in
-            if let player = self.player, let source = self.source, source.duration > 0 {
-                let target = max(0, min(source.duration - 1, self.time + skipInterval.seconds))
-                player.position = Float(target / source.duration)
+            let duration = self.duration
+            if let player = self.player, duration > 0 {
+                let target = max(0, min(duration - 1, self.time + skipInterval.seconds))
+                player.position = Float(target / duration)
                 if let timebase = self.timebase {
                     CMTimebaseSetTime(timebase, time: CMTime(seconds: target, preferredTimescale: 600))
                 }
@@ -339,7 +428,8 @@ public final class SampleLayerView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-/// Слой кадров PiP для SwiftUI: лежит под видео основного плеера.
+/// Слой кадров для SwiftUI в режиме передачи: лежит под видео основного
+/// плеера. Во встроенном режиме слой живёт внутри поверхности видео.
 public struct PictureInPictureLayer: UIViewRepresentable {
     let pip: PictureInPicture
 
@@ -350,10 +440,12 @@ public struct PictureInPictureLayer: UIViewRepresentable {
     public func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.isUserInteractionEnabled = false
-        pip.displayView.removeFromSuperview()
-        pip.displayView.frame = container.bounds
-        pip.displayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(pip.displayView)
+        if !pip.isInline {
+            pip.displayView.removeFromSuperview()
+            pip.displayView.frame = container.bounds
+            pip.displayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            container.addSubview(pip.displayView)
+        }
         return container
     }
 
@@ -364,80 +456,139 @@ public struct PictureInPictureLayer: UIViewRepresentable {
 
 /// Принимает кадры VLC с его потока вывода и отдаёт их слою.
 ///
-/// VLC сначала просит память под кадр (`lock`), рисует туда картинку
-/// с субтитрами, отпускает (`unlock`) и говорит «показать» (`display`).
-/// Память — буферы `CVPixelBuffer` из пула, чтобы слой брал их без копий.
+/// VLC берёт память под кадр (`lock`), рисует туда картинку с субтитрами,
+/// просит показать (`display`) и отпускает (`unlock`). Кадров в работе
+/// несколько сразу, поэтому каждый — отдельный `CVPixelBuffer` из пула:
+/// его адрес и есть «номер» кадра в колбэках.
 final class FrameSink: @unchecked Sendable {
-    private let layer: AVSampleBufferDisplayLayer
-    private let lock = NSLock()
-    private var pool: CVPixelBufferPool?
-    private var format: CMVideoFormatDescription?
-    private var pending: CVPixelBuffer?
-    private(set) var hasFrames = false
-
-    init(layer: AVSampleBufferDisplayLayer) {
-        self.layer = layer
+    enum Format {
+        /// Как отдаёт декодер — без пересчёта цвета, только копия.
+        case nv12
+        /// Для окошка передачи: меньше и проще.
+        case bgra(maxWidth: UInt32)
     }
 
-    /// Окошко PiP маленькое: больше 1280 точек по ширине не нужно, а
-    /// перевод кадров в BGRA дешевле на меньшем размере.
-    func configure(width: inout UInt32, height: inout UInt32) -> UInt32? {
-        guard width > 0, height > 0 else { return nil }
-        if width > 1280 {
-            height = UInt32((Double(height) * 1280 / Double(width)).rounded()) & ~1
-            width = 1280
+    private let layer: AVSampleBufferDisplayLayer
+    private let format: Format
+    private let lock = NSLock()
+    private var pool: CVPixelBufferPool?
+    private var description: CMVideoFormatDescription?
+    private(set) var hasFrames = false
+
+    init(layer: AVSampleBufferDisplayLayer, format: Format) {
+        self.layer = layer
+        self.format = format
+    }
+
+    /// Размеры и шаг строк для VLC. Возвращает число кадров в пуле VLC.
+    func configure(
+        chroma: UnsafeMutablePointer<CChar>, width: inout UInt32, height: inout UInt32,
+        pitches: UnsafeMutablePointer<UInt32>, lines: UnsafeMutablePointer<UInt32>
+    ) -> UInt32 {
+        guard width > 0, height > 0 else { return 0 }
+        let pixelFormat: OSType
+        let code: String
+        switch format {
+        case .nv12:
+            pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            code = "NV12"
+            width &= ~1
+            height &= ~1
+        case .bgra(let maxWidth):
+            pixelFormat = kCVPixelFormatType_32BGRA
+            code = "BGRA"
+            if width > maxWidth {
+                height = UInt32((Double(height) * Double(maxWidth) / Double(width)).rounded()) & ~1
+                width = maxWidth
+            }
         }
+        for (index, byte) in code.utf8.enumerated() { chroma[index] = CChar(bitPattern: byte) }
+
         let attributes: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
             kCVPixelBufferWidthKey as String: Int(width),
             kCVPixelBufferHeightKey as String: Int(height),
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
         ]
         var pool: CVPixelBufferPool?
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
-        guard let pool else { return nil }
+        guard let pool else { return 0 }
         var sample: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &sample)
-        guard let sample else { return nil }
+        guard let sample else { return 0 }
+        if CVPixelBufferIsPlanar(sample) {
+            for plane in 0..<CVPixelBufferGetPlaneCount(sample) {
+                pitches[plane] = UInt32(CVPixelBufferGetBytesPerRowOfPlane(sample, plane))
+                lines[plane] = UInt32(CVPixelBufferGetHeightOfPlane(sample, plane))
+            }
+        } else {
+            pitches[0] = UInt32(CVPixelBufferGetBytesPerRow(sample))
+            lines[0] = height
+        }
         lock.withLock {
             self.pool = pool
-            format = nil
+            description = nil
         }
-        return UInt32(CVPixelBufferGetBytesPerRow(sample))
+        return 3
     }
 
-    func acquire() -> UnsafeMutableRawPointer? {
+    /// Кадры в работе. VLC отпускает кадр (`unlock`) и просит показать его
+    /// (`display`) в разном порядке, поэтому буфер живёт здесь до показа.
+    /// Незнакомый адрес просто пропускается — ничего не разыменовывается.
+    private var live: [(id: UnsafeMutableRawPointer, buffer: CVPixelBuffer, locked: Bool)] = []
+
+    /// Память под новый кадр.
+    func acquire(_ planes: UnsafeMutablePointer<UnsafeMutableRawPointer?>) -> UnsafeMutableRawPointer? {
+        guard let pool = lock.withLock({ self.pool }) else { return nil }
+        var created: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &created)
+        guard let buffer = created else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        if CVPixelBufferIsPlanar(buffer) {
+            for plane in 0..<CVPixelBufferGetPlaneCount(buffer) {
+                planes[plane] = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)
+            }
+        } else {
+            planes[0] = CVPixelBufferGetBaseAddress(buffer)
+        }
+        let id = Unmanaged.passUnretained(buffer).toOpaque()
         lock.withLock {
-            guard let pool else { return nil }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
-            guard let buffer else { return nil }
-            CVPixelBufferLockBaseAddress(buffer, [])
-            pending = buffer
-            return CVPixelBufferGetBaseAddress(buffer)
+            live.append((id, buffer, true))
+            // Пропущенные кадры не показываются — держим только последние.
+            while live.count > 8 {
+                let dropped = live.removeFirst()
+                if dropped.locked { CVPixelBufferUnlockBaseAddress(dropped.buffer, []) }
+            }
         }
+        return id
     }
 
-    func release() {
+    func release(_ picture: UnsafeMutableRawPointer?) {
+        guard let picture else { return }
         lock.withLock {
-            if let pending { CVPixelBufferUnlockBaseAddress(pending, []) }
+            guard let index = live.firstIndex(where: { $0.id == picture }), live[index].locked else { return }
+            CVPixelBufferUnlockBaseAddress(live[index].buffer, [])
+            live[index].locked = false
         }
     }
 
-    func display() {
+    func display(_ picture: UnsafeMutableRawPointer?) {
+        guard let picture else { return }
         let buffer: CVPixelBuffer? = lock.withLock {
-            defer { pending = nil }
-            return pending
+            guard let index = live.firstIndex(where: { $0.id == picture }) else { return nil }
+            let entry = live.remove(at: index)
+            if entry.locked { CVPixelBufferUnlockBaseAddress(entry.buffer, []) }
+            return entry.buffer
         }
         guard let buffer else { return }
-        if format == nil {
-            CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &format)
+        if description == nil {
+            CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &description)
         }
-        guard let format else { return }
+        guard let description else { return }
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
         var sample: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(
-            allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescription: format,
+            allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescription: description,
             sampleTiming: &timing, sampleBufferOut: &sample
         )
         guard let sample else { return }
@@ -456,9 +607,10 @@ final class FrameSink: @unchecked Sendable {
 
     func reset() {
         lock.withLock {
+            for entry in live where entry.locked { CVPixelBufferUnlockBaseAddress(entry.buffer, []) }
+            live = []
             pool = nil
-            pending = nil
-            format = nil
+            description = nil
         }
     }
 }
@@ -470,11 +622,7 @@ private func sink(_ opaque: UnsafeMutableRawPointer?) -> FrameSink? {
 private let frameFormat: libvlc_video_format_cb = { opaque, chroma, width, height, pitches, lines in
     guard let opaque, let target = sink(opaque.pointee), let chroma, let width, let height,
           let pitches, let lines else { return 0 }
-    for (index, byte) in "BGRA".utf8.enumerated() { chroma[index] = CChar(bitPattern: byte) }
-    guard let pitch = target.configure(width: &width.pointee, height: &height.pointee) else { return 0 }
-    pitches[0] = pitch
-    lines[0] = height.pointee
-    return 1
+    return target.configure(chroma: chroma, width: &width.pointee, height: &height.pointee, pitches: pitches, lines: lines)
 }
 
 private let frameCleanup: libvlc_video_cleanup_cb = { opaque in
@@ -482,15 +630,15 @@ private let frameCleanup: libvlc_video_cleanup_cb = { opaque in
 }
 
 private let frameLock: libvlc_video_lock_cb = { opaque, planes in
-    planes?[0] = sink(opaque)?.acquire()
-    return nil
+    guard let planes else { return nil }
+    return sink(opaque)?.acquire(planes)
 }
 
-private let frameUnlock: libvlc_video_unlock_cb = { opaque, _, _ in
-    sink(opaque)?.release()
+private let frameUnlock: libvlc_video_unlock_cb = { opaque, picture, _ in
+    sink(opaque)?.release(picture)
 }
 
-private let frameDisplay: libvlc_video_display_cb = { opaque, _ in
-    sink(opaque)?.display()
+private let frameDisplay: libvlc_video_display_cb = { opaque, picture in
+    sink(opaque)?.display(picture)
 }
 #endif

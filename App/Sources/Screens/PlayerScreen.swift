@@ -166,6 +166,11 @@ struct PlayerScreen: View {
                     }
                 }
 
+                if let state = center.rescue {
+                    rescueBanner(state)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 if let message = center.nextError {
                     VStack {
                         Label(message, systemImage: "exclamationmark.circle.fill")
@@ -210,6 +215,7 @@ struct PlayerScreen: View {
             }
             .animation(.easeInOut(duration: 0.2), value: video.status)
             .animation(Motion.spring, value: nextPhase)
+            .animation(Motion.spring, value: center.rescue)
             .animation(Motion.spring, value: center.skipOffer?.label)
             .animation(Motion.spring, value: locked)
         }
@@ -874,8 +880,7 @@ struct PlayerScreen: View {
                         Text(next.label ?? "С тем же переводом")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text(center.nextState == .ready ? "Готова — начнётся сразу"
-                             : center.nextState == .failed ? "Не нашли тем же переводом" : "Готовим…")
+                        Text(nextStatus)
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.55))
                             .contentTransition(.opacity)
@@ -919,6 +924,45 @@ struct PlayerScreen: View {
             .padding(.horizontal, 20)
             .padding(.bottom, controlsVisible ? 120 : 36)
         }
+    }
+
+    private var nextStatus: String {
+        switch center.nextState {
+        case .ready:
+            let megabytes = center.nextBuffered >> 20
+            return megabytes >= 8 ? "Готова · скачано \(megabytes) МБ" : "Готова — начнётся сразу"
+        case .failed: return "Не нашли тем же переводом"
+        case .idle, .preparing: return "Готовим…"
+        }
+    }
+
+    /// Раздача застряла: плеер сам ищет другую того же перевода.
+    private func rescueBanner(_ state: PlayerCenter.Rescue) -> some View {
+        VStack {
+            HStack(spacing: 10) {
+                switch state {
+                case .searching:
+                    ProgressView().tint(.white).controlSize(.small)
+                    Text("Раздача застряла — ищем другую с тем же переводом")
+                case .switched:
+                    Image(systemName: "arrow.triangle.swap").foregroundStyle(Palette.accentSoft)
+                    Text("Переключились на живую раздачу")
+                case .failed:
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.warn)
+                    Text("Живой раздачи с этим переводом не нашлось — ждём эту")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(.ultraThinMaterial, in: .capsule)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 20)
+            .padding(.top, controlsVisible ? 80 : 30)
+            Spacer()
+        }
+        .allowsHitTesting(false)
     }
 
     /// Переход на следующую серию — поверх кадра, без закрытия плеера.

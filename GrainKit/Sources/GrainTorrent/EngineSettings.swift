@@ -114,15 +114,21 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         let cache: Int
         let connections: Int
         switch device {
-        case .phone: (cache, connections) = (128 << 20, 40)
-        case .tablet: (cache, connections) = (192 << 20, 80)
-        case .desktop: (cache, connections) = (512 << 20, 200)
+        // Кэш лежит на диске, поэтому он крупный: в него целиком
+        // помещаются минуты следующей серии, скачанные заранее.
+        case .phone: (cache, connections) = (384 << 20, 40)
+        case .tablet: (cache, connections) = (512 << 20, 80)
+        case .desktop: (cache, connections) = (1024 << 20, 200)
         }
+        // Преднабор перед первым кадром задаётся долей кэша — держим его
+        // около 16 МБ, сколько бы ни было кэша.
+        let preload = max(1, Int((Int64(16) << 20) * 100 / Int64(cache)))
 
         return EngineSettings(
             cacheSize: cache,
             useDisk: true,
             torrentsSavePath: cachePath,
+            preloadCache: preload,
             connectionsLimit: cellular ? min(connections, 25) : connections,
             // В сотовой сети упираемся в потолок сознательно: пользователь
             // платит за трафик, а забег на полной скорости этого не стоит.

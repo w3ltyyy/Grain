@@ -14,6 +14,13 @@ final class PlayerCenter {
 
     enum Mode { case full, mini }
 
+    /// Раздача застряла, и плеер ищет другую.
+    enum Rescue: Equatable {
+        case searching
+        case switched
+        case failed
+    }
+
     enum NextState: Equatable {
         case idle
         case preparing
@@ -38,15 +45,39 @@ final class PlayerCenter {
     private(set) var resumeBanner: TimeInterval?
     /// Выученное о сериале: заставка и титры.
     private(set) var timings = ShowTimings()
+    /// Сколько байт следующей серии уже скачано заранее.
+    private(set) var nextBuffered: Int64 = 0
+    /// Спасение застрявшей раздачи — плашка в плеере.
+    private(set) var rescue: Rescue?
     /// Серия перематывается: откуда началась перемотка и где она сейчас.
     /// Короткие перемотки подряд — одна: так пропускают заставку вручную.
     @ObservationIgnored private var seekBurst: (from: TimeInterval, to: TimeInterval, at: Date)?
 
     @ObservationIgnored private var nextTask: Task<PlaybackRequest?, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored private var rescueTask: Task<Void, Never>?
+    @ObservationIgnored private var prefetcher: Prefetcher?
+    /// С какого момента видео стоит на буфере посреди просмотра.
+    @ObservationIgnored private var stalledSince: Date?
+    /// После неудачного спасения следующая попытка — не раньше.
+    @ObservationIgnored private var rescueAllowedAfter = Date.distantPast
     @ObservationIgnored weak var model: AppModel?
 
     var isActive: Bool { request != nil }
+
+    init() {
+        // Окошко вернули в приложение — плеер снова во весь экран. Во
+        // встроенном режиме окошко открывается само, без кнопки, поэтому
+        // обработчик ставится заранее.
+        video.pictureInPicture.onRestore = { [weak self] in self?.expand() }
+    }
+
+    /// Окошко само при выходе из приложения — настройка, по умолчанию
+    /// включена.
+    static var autoPictureInPicture: Bool {
+        UserDefaults.standard.object(forKey: "autoPiP") as? Bool ?? true
+    }
 
     // MARK: - Управление
 
@@ -75,14 +106,17 @@ final class PlayerCenter {
         nextTask?.cancel()
         nextTask = nil
         saveTask?.cancel()
-        if let hash = request.torrentHash {
-            model?.releaseTorrent(hash: hash)
-        }
+        stopWatching()
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
             self.request = nil
             mode = .full
         }
         nextState = .idle
+        // После сброса запроса: пока он есть, раздача считается играющей
+        // и не выгружается.
+        if let hash = request.torrentHash {
+            model?.releaseTorrent(hash: hash)
+        }
     }
 
     func isPlaying(hash: String) -> Bool {
@@ -93,11 +127,17 @@ final class PlayerCenter {
         nextTask?.cancel()
         nextTask = nil
         nextState = .idle
+        stopWatching()
         resumed = false
         resumeBanner = nil
         seekBurst = nil
         timings = request.titleKey.flatMap { model?.timings(for: $0) } ?? ShowTimings()
         self.request = request
+        video.rendersToLayer = Self.autoPictureInPicture && PictureInPicture.isSupported
+        #if DEBUG
+        // В симуляторе PiP нет — вывод через слой проверяется флагом.
+        if ProcessInfo.processInfo.environment["GRAIN_FORCE_LAYER"] != nil { video.rendersToLayer = true }
+        #endif
         video.load(
             request.url,
             externalAudio: request.externalAudio,
@@ -106,6 +146,7 @@ final class PlayerCenter {
             style: model?.subtitleStyle ?? SubtitleStyle()
         )
         startAutosave()
+        startWatching()
     }
 
     // MARK: - Ход воспроизведения
@@ -116,9 +157,11 @@ final class PlayerCenter {
         settleSeekBurst()
         guard let request, video.duration > 0 else { return }
         let remaining = video.duration - video.time
-        // Следующая серия готовится за три минуты до конца: к титрам
-        // раздача найдена и буфер набран.
-        if request.next != nil, nextState == .idle, remaining < 180, video.time > 60 {
+        // Следующая серия готовится задолго до конца — с середины серии
+        // или за четверть часа: к титрам её начало уже скачано, и даже
+        // слабая раздача включится сразу.
+        if request.next != nil, nextState == .idle, video.status == .playing, video.time > 90,
+           remaining < 900 || video.time > video.duration * 0.4 {
             prepareNext()
         }
         if video.status == .ended, remaining < 30, request.next != nil {
@@ -140,7 +183,101 @@ final class PlayerCenter {
         nextTask = Task { [weak self] in
             let prepared = await next.prepare()
             self?.nextState = prepared == nil ? .failed : .ready
+            if let prepared { self?.prefetch(prepared) }
             return prepared
+        }
+    }
+
+    /// Качает начало приготовленной серии, пока идёт текущая. Из той же
+    /// раздачи — меньше: кэш у них общий, и текущей нужно место.
+    private func prefetch(_ next: PlaybackRequest) {
+        prefetcher?.cancel()
+        nextBuffered = 0
+        let sameTorrent = next.torrentHash != nil && next.torrentHash == request?.torrentHash
+        let fetcher = Prefetcher(url: next.url, limit: (sameTorrent ? 120 : 220) << 20)
+        fetcher.onProgress = { [weak self] bytes in self?.nextBuffered = bytes }
+        prefetcher = fetcher
+        fetcher.start()
+    }
+
+    // MARK: - Застрявшая раздача
+
+    /// Раз в секунду: не стоит ли видео на буфере слишком долго. Время в
+    /// это время не идёт, поэтому обычного тика нет — нужен свой.
+    private func startWatching() {
+        watchTask?.cancel()
+        stalledSince = nil
+        watchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                await self?.watchStall()
+            }
+        }
+    }
+
+    private func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
+        rescueTask?.cancel()
+        rescueTask = nil
+        prefetcher?.cancel()
+        prefetcher = nil
+        nextBuffered = 0
+        stalledSince = nil
+        if rescue == .searching { rescue = nil }
+    }
+
+    private func watchStall() async {
+        guard let request else { return }
+        let stalled = video.status == .buffering && resumed && video.time > 3
+            && airPlayer == nil && video.castingTo == nil && !video.pictureInPicture.isActive
+        // Текущая серия важнее заранее скачиваемой.
+        prefetcher?.hold(stalled)
+        guard stalled else {
+            stalledSince = nil
+            if rescue == .searching {
+                // Ожила сама — искать другую незачем.
+                rescueTask?.cancel()
+                rescueTask = nil
+                withAnimation(.snappy) { rescue = nil }
+            }
+            return
+        }
+        let since = stalledSince ?? Date()
+        stalledSince = since
+        guard request.rescue != nil, rescueTask == nil, Date() > rescueAllowedAfter else { return }
+        let waited = Date().timeIntervalSince(since)
+        guard waited >= 12 else { return }
+        // Раздача качает бодро — просто догоняет после перемотки. Ей
+        // даём больше времени.
+        if waited < 30, let hash = request.torrentHash,
+           let speed = try? await model?.engineClient().torrent(hash: hash).downloadSpeed, speed > 1_500_000 {
+            return
+        }
+        startRescue(at: video.time)
+    }
+
+    private func startRescue(at position: TimeInterval) {
+        guard let current = request, let rescuer = current.rescue else { return }
+        withAnimation(.snappy) { rescue = .searching }
+        rescueTask = Task { [weak self] in
+            let found = await rescuer.prepare(position)
+            guard let self, !Task.isCancelled else { return }
+            self.rescueTask = nil
+            guard let found, self.request?.id == current.id else {
+                self.rescueAllowedAfter = Date().addingTimeInterval(60)
+                withAnimation(.snappy) { self.rescue = .failed }
+                try? await Task.sleep(for: .seconds(6))
+                if self.rescue == .failed { withAnimation(.snappy) { self.rescue = nil } }
+                return
+            }
+            self.saveProgress()
+            let old = current.torrentHash
+            self.start(found)
+            if let old, old != found.torrentHash { self.model?.releaseTorrent(hash: old) }
+            withAnimation(.snappy) { self.rescue = .switched }
+            try? await Task.sleep(for: .seconds(5))
+            if self.rescue == .switched { withAnimation(.snappy) { self.rescue = nil } }
         }
     }
 

@@ -58,6 +58,22 @@ struct CatalogImage: View {
     }
 }
 
+extension CatalogImage {
+    /// Загружает картинки заранее — например, постеры барабана, чтобы при
+    /// вращении не мелькали пустые кадры.
+    static func prefetch(_ urls: [URL]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for url in urls where ImageMemory.shared.object(forKey: url as NSURL) == nil {
+                group.addTask {
+                    guard let (data, _) = try? await AppNetwork.session.data(from: url),
+                          let decoded = UIImage(data: data) else { return }
+                    ImageMemory.shared.setObject(decoded, forKey: url as NSURL)
+                }
+            }
+        }
+    }
+}
+
 /// Уже декодированные картинки: при прокрутке ленты туда-обратно
 /// декодировать заново незачем.
 private enum ImageMemory {

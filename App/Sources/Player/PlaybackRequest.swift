@@ -25,6 +25,8 @@ struct PlaybackRequest: Identifiable {
     var resumeAt: TimeInterval?
     /// Следующая серия — плеер предложит её в конце.
     var next: NextUp?
+    /// Другая раздача того же перевода — если эта застрянет.
+    var rescue: Rescue?
     /// Сохранение позиции для «Продолжить просмотр».
     var onProgress: (@MainActor (TimeInterval, TimeInterval) -> Void)?
 
@@ -36,6 +38,12 @@ struct PlaybackRequest: Identifiable {
         if let season { return "Сезон \(season) · Серия \(episode)" }
         return "Серия \(episode)"
     }
+}
+
+/// Запасной путь для застрявшей раздачи: находит живую раздачу того же
+/// перевода и отдаёт запрос, который продолжит с нужной секунды.
+struct Rescue {
+    let prepare: @MainActor (_ position: TimeInterval) async -> PlaybackRequest?
 }
 
 /// Следующая серия: подпись и как её приготовить.
