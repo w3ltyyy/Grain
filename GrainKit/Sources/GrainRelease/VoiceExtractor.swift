@@ -199,7 +199,9 @@ struct VoiceExtractor {
             tracks.append(VoiceTrack(kind: kind, studio: displayStudio(name)))
         }
         // Автор-одноголосник, названный сам по себе: «| IMAX | Гаврилов».
-        if let author = knownAuthor(title), !tracks.contains(where: { $0.kind == .author }) {
+        // Только в хвосте с описанием раздачи: в самом названии бывают
+        // режиссёр и актёры — «(реж. Яковлев)» — это не перевод.
+        if let author = knownAuthor(Self.releaseTail(title)), !tracks.contains(where: { $0.kind == .author }) {
             tracks.append(VoiceTrack(kind: .author, author: author))
         }
         // Ничего не нашлось, но звук лицензионный или из iTunes — это
@@ -208,9 +210,10 @@ struct VoiceExtractor {
         if tracks.isEmpty, scanner.hasAny(["лицензия", "itunes"]) {
             tracks.append(VoiceTrack(kind: .dubbing))
         }
-        // «Ukr», «2xUkr», «3хУкр» — множитель приклеен к слову, и границы
-        // слова там нет.
-        if scanner.normalized.range(of: #"(^|[^a-zа-я])(\d+\s*[xх]\s*)?(ukr|укр)"#, options: .regularExpression) != nil,
+        // «Ukr», «2xUkr», «3хУкр», «украинский» — множитель приклеен к
+        // слову, поэтому граница нужна только справа: иначе «Укрощение
+        // строптивого» и «Укрытие» получали украинскую дорожку.
+        if scanner.normalized.range(of: #"(^|[^a-zа-я])(\d+\s*[xх]\s*)?(ukr|укр)(аин[а-я]*)?(?![a-zа-я])"#, options: .regularExpression) != nil,
            !tracks.contains(where: { $0.language == .uk }) {
             tracks.append(VoiceTrack(kind: .multiVoice, language: .uk))
         }
@@ -300,6 +303,13 @@ struct VoiceExtractor {
     private func knownStudio(_ s: String, _ present: Studios) -> String? {
         let scanner = TokenScanner(s)
         return present.first { scanner.has($0.0) }.map { displayStudio($0.0) }
+    }
+
+    /// Описание раздачи после названия: всё, начиная с первой «[» или «|».
+    /// Названия у rutracker и rutor идут до них, формат и озвучка — после.
+    static func releaseTail(_ title: String) -> String {
+        guard let start = title.firstIndex(where: { $0 == "[" || $0 == "|" }) else { return "" }
+        return String(title[start...])
     }
 
     private func knownAuthor(_ s: String) -> String? {

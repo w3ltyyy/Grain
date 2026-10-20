@@ -178,7 +178,7 @@ final class PlayerCenter {
         }
         // Сам — только один раз: если следующая не приготовилась, раньше
         // каждое обновление пробовало снова и плашка ошибки мигала без конца.
-        if video.status == .ended, remaining < 30, request.next != nil,
+        if video.status == .ended, remaining <= Self.cutShortMargin, request.next != nil,
            nextState != .failed, switchingTo == nil {
             Task { await advance(byViewer: false) }
         }
@@ -257,8 +257,10 @@ final class PlayerCenter {
 
     private func watchStall() async {
         guard let request else { return }
-        video.checkStall()
         let elsewhere = airPlayer != nil || video.castingTo != nil || video.pictureInPicture.isActive
+        // Во время трансляции время стоит, пока буферизует телевизор, —
+        // телефону это не повод показывать загрузку.
+        if !elsewhere { video.checkStall() }
         if !elsewhere, await recoverBrokenStream(request) { return }
 
         let status = video.status
@@ -300,6 +302,12 @@ final class PlayerCenter {
         startRescue(at: position)
     }
 
+    /// Видео кончилось раньше конца больше чем на минуту — поток оборвался,
+    /// и его переоткрывают. Ближе к концу это уже титры: следующая серия.
+    /// Одна граница на оба решения — иначе между ними оставалась щель,
+    /// где плеер просто стоял на «кончилось».
+    static let cutShortMargin: TimeInterval = 60
+
     /// Где зритель на самом деле: пока позиция продолжения не применена,
     /// время плеера — ноль, и спасение начало бы фильм сначала.
     private var position: TimeInterval {
@@ -311,7 +319,7 @@ final class PlayerCenter {
     /// всего это всё, что нужно, — а если не помогло, ищем другую раздачу.
     private func recoverBrokenStream(_ request: PlaybackRequest) async -> Bool {
         let status = video.status
-        let cutShort = status == .ended && video.duration > 0 && video.duration - video.time > 60
+        let cutShort = status == .ended && video.duration > 0 && video.duration - video.time > Self.cutShortMargin
         guard cutShort || status == .failed else { return false }
         if reopenAttempts < 2 {
             reopenAttempts += 1

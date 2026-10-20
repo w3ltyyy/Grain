@@ -117,7 +117,8 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     public static func mobileDefaults(
         for device: DeviceClass,
         cachePath: String,
-        cellular: Bool = false
+        cellular: Bool = false,
+        shareOnWiFi: Bool = true
     ) -> EngineSettings {
         let cache: Int
         let connections: Int
@@ -140,9 +141,10 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             useDisk: true,
             torrentsSavePath: cachePath,
             preloadCache: preload,
-            disableUpload: cellular,
-            // Немного отдачи — ровно чтобы пиры не душили нас в ответ.
-            uploadRateLimit: cellular ? 0 : upload,
+            // Немного отдачи на Wi‑Fi — ровно чтобы пиры не душили нас в
+            // ответ. Зритель может выключить её в настройках.
+            disableUpload: cellular || !shareOnWiFi,
+            uploadRateLimit: cellular || !shareOnWiFi ? 0 : upload,
             connectionsLimit: cellular ? min(connections, 25) : connections,
             // В сотовой сети упираемся в потолок сознательно: пользователь
             // платит за трафик, а забег на полной скорости этого не стоит.

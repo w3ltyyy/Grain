@@ -127,7 +127,13 @@ final class AppModel {
         let value = { (name: String) in items.first { $0.name == name }?.value }
         guard let kind = value("kind").flatMap(MediaKind.init(rawValue:)),
               let id = value("id").flatMap(Int.init) else { return }
+        // Сразу к просмотру — только в отладке: в релизе любая страница
+        // могла бы ссылкой начать скачивание раздачи без вопроса.
+        #if DEBUG
         let watch = url.host == "watch"
+        #else
+        let watch = false
+        #endif
         let target = value("s").flatMap(Int.init).flatMap { s in
             value("e").flatMap(Int.init).map { EpisodeTarget(season: s, episode: $0) }
         }
@@ -344,7 +350,18 @@ final class AppModel {
     private var engineSettings: EngineSettings {
         let device: EngineSettings.DeviceClass =
             UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
-        return .mobileDefaults(for: device, cachePath: cacheDirectory.path, cellular: onCellular)
+        return .mobileDefaults(
+            for: device, cachePath: cacheDirectory.path, cellular: onCellular,
+            shareOnWiFi: UserDefaults.standard.object(forKey: "shareOnWiFi") as? Bool ?? true
+        )
+    }
+
+    /// Настройка отдачи поменялась — применяется, когда движок свободен:
+    /// смена настроек выгружает раздачи и оборвала бы фильм.
+    func engineSettingsChanged() {
+        settingsStale = true
+        guard let client else { return }
+        Task { await applySettingsIfIdle(client) }
     }
 
     /// Ушли с Wi‑Fi на сотовую или вернулись — движок перенастраивается:

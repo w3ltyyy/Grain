@@ -11,6 +11,7 @@ struct SettingsScreen: View {
     @AppStorage("appearance") private var appearance = Appearance.dark
     @AppStorage("heroTrailers") private var heroTrailers = true
     @AppStorage("autoPiP") private var autoPiP = true
+    @AppStorage("shareOnWiFi") private var shareOnWiFi = true
     @AppStorage("episodeAlerts") private var episodeAlerts = false
 
     @State private var health: HealthState = .unknown
@@ -92,6 +93,16 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Оформление")
                 }
+
+                Section {
+                    Toggle("Делиться на Wi‑Fi", isOn: $shareOnWiFi)
+                        .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
+                } header: {
+                    Text("Загрузка")
+                } footer: {
+                    Text("На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.")
+                }
+                .tint(Palette.accent)
 
                 Section {
                     Toggle("Окошко при выходе из приложения", isOn: $autoPiP)

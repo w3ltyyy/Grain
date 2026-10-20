@@ -198,7 +198,9 @@ extension AppModel {
             alternates: rest + [session.candidate], reserves: [], runtime: session.runtime
         )
         await PlaybackBuilder.preload(client, hash: winner.hash, file: file)
-        if session.item?.kind == .tv { memory.pin(winner.candidate, for: session.titleKey) }
+        // Страховка другого качества спасает эту серию, но за сериалом не
+        // закрепляется — иначе весь сезон тихо пошёл бы в худшем качестве.
+        if session.item?.kind == .tv, !winner.isFallback { memory.pin(winner.candidate, for: session.titleKey) }
         var request = PlaybackBuilder.request(
             .init(session: rescued, client: client, torrent: torrent, layout: winner.layout),
             file: file, target: target, model: self
@@ -283,9 +285,15 @@ extension AppModel {
 
             let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: winner.layout)
             await PlaybackBuilder.preload(client, hash: winner.hash, file: file)
-            memory.pin(session.candidate, for: titleKey)
+            if !winner.isFallback { memory.pin(session.candidate, for: titleKey) }
             return PlaybackBuilder.request(source, file: file, target: target, model: self)
+        } catch is CancellationError {
+            // Отменили — включили другое. Это не ошибка, и её текст не
+            // должен всплыть позже у другой серии.
+            return nil
         } catch {
+            // Отмена приходит и как ошибка сети («cancelled»).
+            if Task.isCancelled { return nil }
             nextFailure = "Следующую серию подготовить не удалось: \((error as? IndexerError)?.message ?? error.localizedDescription)"
             return nil
         }

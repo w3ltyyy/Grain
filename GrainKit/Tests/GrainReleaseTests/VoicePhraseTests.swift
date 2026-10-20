@@ -63,4 +63,23 @@ final class VoicePhraseTests: XCTestCase {
         let r = parser.parse(title: "Втеча з Шоушенка / The Shawshank Redemption (1994) BDRip 720p-mini 3хUkr", tracker: .rutor)
         XCTAssertEqual(r.voices.first?.language, .uk)
     }
+
+    func testUkrainianNeedsWordEndNotJustPrefix() {
+        for title in ["Укрощение строптивого (1980) BDRip 1080p", "Укрытие / Shelter (2024) WEB-DL 1080p"] {
+            let r = parser.parse(title: title, tracker: .rutor)
+            XCTAssertFalse(r.voices.contains { $0.language == .uk }, title)
+        }
+        for title in ["Дюна (2021) WEB-DL 1080p 2xUkr", "Дюна (2021) WEB-DL | Дубляж, украинский"] {
+            let r = parser.parse(title: title, tracker: .rutor)
+            XCTAssertTrue(r.voices.contains { $0.language == .uk }, title)
+        }
+    }
+
+    func testCrewSurnameInTitleIsNotAnAuthorTranslation() {
+        let r = parser.parse(
+            title: "Служебный роман (реж. Рязанов, в ролях Яковлев) (1977) BDRip 1080p",
+            tracker: .rutor
+        )
+        XCTAssertFalse(r.voices.contains { $0.kind == .author })
+    }
 }

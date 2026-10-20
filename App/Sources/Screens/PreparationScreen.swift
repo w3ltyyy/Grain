@@ -689,7 +689,8 @@ struct PreparationScreen: View {
         switches += 1
         adopt(runner, from: race)
         sourceNote = manual ? "Переключились на другую раздачу" : "Раздача медленная — перешли на более живую"
-        // Медленная остаётся запасной: вдруг оживёт, а переход назад дёшев.
+        // Медленная выгружается: открытая, она отнимала бы соединения у
+        // новой, а вернуться к ней всё равно незачем.
         if !model.downloads.isBusy(hash: old), !model.player.isPlaying(hash: old) {
             try? await race.client.drop(hash: old)
         }

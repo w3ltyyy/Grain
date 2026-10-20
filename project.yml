@@ -8,6 +8,11 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    # iOS 27 считает часть SwiftUI (содержимое вкладок, ленивые экраны) в
+    # потоке асинхронной отрисовки. Замыкания в `body` Swift 6 помечает
+    # главным актором и проверяет это при вызове — проверка роняла
+    # приложение на старте. Статические проверки компилятора остаются.
+    OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-dynamic-actor-isolation"
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
 packages:
