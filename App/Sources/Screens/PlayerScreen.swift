@@ -483,53 +483,87 @@ struct PlayerScreen: View {
         .foregroundStyle(.white)
     }
 
+    /// Верхняя панель. Если название с серией и переводом не помещается
+    /// рядом с кнопками (телефон вертикально), оно уходит строкой ниже —
+    /// раньше перевод обрезался до «Официальны…».
     private func topBar(_ request: PlaybackRequest) -> some View {
-        HStack(spacing: 12) {
-            Button { center.minimize() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.headline)
-                    .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: .circle)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                minimizeButton
+                titleBlock(request)
+                    // Целиком или никак: обрезанный вариант уступает место
+                    // раскладке в две строки.
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                actionButtons
+                closeButton
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(request.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
-                if !details.isEmpty {
-                    Text(details.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.65))
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    minimizeButton
+                    Spacer(minLength: 8)
+                    actionButtons
+                    closeButton
                 }
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                if PictureInPicture.isSupported, video.castingTo == nil {
-                    Button { center.startPictureInPicture() } label: {
-                        Image(systemName: "pip.enter")
-                            .frame(width: 38, height: 40)
-                    }
-                    .disabled(!video.canPictureInPicture)
-                }
-                Button { showsCast = true } label: {
-                    Image(systemName: video.castingTo == nil ? "tv" : "tv.inset.filled")
-                        .foregroundStyle(video.castingTo == nil ? .white : Palette.accentSoft)
-                        .frame(width: 38, height: 40)
-                }
-                tracksMenu
-                moreMenu
-            }
-            .font(.headline)
-            .padding(.horizontal, 4)
-            .background(.ultraThinMaterial, in: .capsule)
-            Button { center.close() } label: {
-                Image(systemName: "xmark")
-                    .font(.headline)
-                    .frame(width: 42, height: 42)
-                    .background(.ultraThinMaterial, in: .circle)
+                titleBlock(request)
+                    .padding(.leading, 4)
             }
         }
+    }
+
+    private var minimizeButton: some View {
+        Button { center.minimize() } label: {
+            Image(systemName: "chevron.down")
+                .font(.headline)
+                .frame(width: 42, height: 42)
+                .background(.ultraThinMaterial, in: .circle)
+        }
+    }
+
+    private var closeButton: some View {
+        Button { center.close() } label: {
+            Image(systemName: "xmark")
+                .font(.headline)
+                .frame(width: 42, height: 42)
+                .background(.ultraThinMaterial, in: .circle)
+        }
+    }
+
+    private func titleBlock(_ request: PlaybackRequest) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(request.title)
+                .font(.headline)
+                .lineLimit(1)
+            let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
+            if !details.isEmpty {
+                Text(details.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 2) {
+            if PictureInPicture.isSupported, video.castingTo == nil {
+                Button { center.startPictureInPicture() } label: {
+                    Image(systemName: "pip.enter")
+                        .frame(width: 38, height: 40)
+                }
+                .disabled(!video.canPictureInPicture)
+            }
+            Button { showsCast = true } label: {
+                Image(systemName: video.castingTo == nil ? "tv" : "tv.inset.filled")
+                    .foregroundStyle(video.castingTo == nil ? .white : Palette.accentSoft)
+                    .frame(width: 38, height: 40)
+            }
+            tracksMenu
+            moreMenu
+        }
+        .font(.headline)
+        .padding(.horizontal, 4)
+        .background(.ultraThinMaterial, in: .capsule)
     }
 
     /// Скорость, кадр, блокировка, звук и субтитры — всё, что нужно редко.

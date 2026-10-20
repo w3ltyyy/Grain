@@ -43,8 +43,13 @@ struct PreparationScreen: View {
     /// Сколько раз уже переходили на другую раздачу — не больше двух,
     /// чтобы не метаться.
     @State private var switches = 0
+    /// Раздачи, которые уже открывались, — чтобы подкрепление не повторялось.
+    @State private var tried: Set<InfoHash> = []
+    /// Сколько раз докладывали в гонку новые раздачи из-за медленной.
+    @State private var escalations = 0
     /// Что приложение решило за зрителя: другое качество, другая раздача.
     @State private var sourceNote: String?
+    @State private var speedSamples: [Double] = []
 
     private enum Stage: Equatable {
         case connecting
@@ -60,16 +65,26 @@ struct PreparationScreen: View {
                 session.item?.backdropPath ?? session.item?.posterPath, .backdropLarge
             ))
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 Spacer()
                 titleBlock
-                ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
-                    .frame(height: 3)
+                StageSteps(current: stageIndex, failed: isFailed)
                 statusBlock
+                // Цифры — когда раздача уже выбрана: во время гонки они
+                // скачут между разными раздачами и только путают.
+                if let torrent, stage == .buffering || stage == .ready {
+                    LiveStatsCard(
+                        speed: torrent.downloadSpeed, samples: speedSamples,
+                        peers: torrent.activePeers, seeders: torrent.connectedSeeders,
+                        source: sourceLine
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 actions
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 36)
+            .animation(Motion.spring, value: stage)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 30)
         }
         // Плашка — снизу, над кнопкой: наверху она пряталась под островком.
         .overlay(alignment: .bottom) {
@@ -111,14 +126,23 @@ struct PreparationScreen: View {
     // MARK: - Текст
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !details.isEmpty {
-                Text(details.uppercased())
-                    .font(.caption.weight(.bold))
-                    .tracking(1.6)
-                    .foregroundStyle(Palette.accent)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            // Серия, перевод и качество — отдельными метками: одной строкой
+            // заглавными они не помещались и обрезались.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if let target {
+                        MetaChip(icon: "tv", text: "S\(target.season) · E\(target.episode)", accent: true)
+                    }
+                    if let voice, !voice.isEmpty {
+                        MetaChip(icon: "waveform", text: voice)
+                    }
+                    if !qualityLabel.isEmpty {
+                        MetaChip(icon: "sparkles.tv", text: qualityLabel)
+                    }
+                }
             }
+            .scrollClipDisabled()
             Text(session.item?.title ?? candidate.title)
                 .font(.system(size: 40, weight: .heavy))
                 .foregroundStyle(.white)
@@ -129,7 +153,38 @@ struct PreparationScreen: View {
         .appear()
     }
 
-    /// Серия, перевод, качество — одной строкой над названием.
+    private var stageIndex: Int {
+        switch stage {
+        case .connecting: 0
+        case .fetchingInfo: 1
+        case .buffering: 2
+        case .ready: 3
+        case .failed: file == nil ? (client == nil ? 0 : 1) : 2
+        }
+    }
+
+    /// «Full HD · BDRip» — без названия раздачи, оно длинное.
+    private var qualityLabel: String {
+        let tier = QualityTier(candidate.parsed.resolution)
+        return tier == .unknown ? (candidate.parsed.source?.label ?? "") : tier.label
+    }
+
+    /// Откуда идёт фильм: трекер, размер, файл.
+    private var sourceLine: String {
+        var parts = [candidate.tracker.label, candidate.parsed.source?.label, candidate.sizeLabel].compactMap { $0 }
+        if let file { parts.append((file.name as NSString).lastPathComponent) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Путь до старта: набранное к тому, сколько нужно по битрейту.
+    private var startProgress: Double {
+        guard let torrent, torrent.preloadSize > 0, let file else { return 0 }
+        let bitrate = BufferPolicy.bitrate(fileBytes: file.length, runtimeMinutes: session.runtime, isEpisode: target != nil)
+        let goal = BufferPolicy.target(preloadSize: torrent.preloadSize, speed: torrent.downloadSpeed, bitrate: bitrate)
+        return min(1, Double(torrent.preloadedBytes) / Double(max(goal, 1)))
+    }
+
+    /// Серия, перевод, качество — для записи в загрузки.
     private var details: String {
         [
             target.map { "S\($0.season) · E\($0.episode)" },
@@ -142,22 +197,24 @@ struct PreparationScreen: View {
     }
 
     private var statusBlock: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(statusTitle)
-                    .font(.headline)
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(isFailed ? Palette.warn : .white)
                     .id(statusTitle)
                     .transition(.opacity.combined(with: .offset(y: 6)))
                 Spacer()
-                if stage == .buffering, let torrent, torrent.preloadSize > 0 {
-                    Text("\(Int((torrent.preloadProgress * 100).rounded()))%")
-                        .font(.headline.monospacedDigit())
+                if stage == .buffering, startProgress > 0 {
+                    Text("\(Int((startProgress * 100).rounded()))%")
+                        .font(.title3.weight(.bold).monospacedDigit())
                         .foregroundStyle(Palette.accent)
                         .contentTransition(.numericText())
                 }
             }
             .animation(.easeOut(duration: 0.3), value: statusTitle)
+            ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
+                .frame(height: 3)
 
             Text(statusDetail)
                 .font(.footnote.monospacedDigit())
@@ -375,7 +432,7 @@ struct PreparationScreen: View {
     private var beamProgress: Double {
         switch stage {
         case .ready: 1
-        case .buffering: torrent?.preloadProgress ?? 0
+        case .buffering: startProgress
         default: 0
         }
     }
@@ -410,9 +467,15 @@ struct PreparationScreen: View {
             return "Пара секунд"
         case .fetchingInfo:
             return found > 0 ? "\(Plural.peers(found)) · получаем список файлов" : "Опрашиваем трекеры"
-        case .buffering, .ready:
-            let speed = (torrent?.downloadSpeed ?? 0) / 1_048_576
-            return String(format: "%.1f МБ/с", speed) + " · " + Plural.peers(peers)
+        case .buffering:
+            // Цифры — в карточке ниже; здесь — что они значат.
+            guard let file, let speed = torrent?.downloadSpeed, speed > 0 else { return "Подключаемся к пирам" }
+            let bitrate = BufferPolicy.bitrate(fileBytes: file.length, runtimeMinutes: session.runtime, isEpisode: target != nil) ?? 0
+            if bitrate > 0, speed >= bitrate * 1.5 { return "Скорость с запасом — начнём через пару секунд" }
+            if bitrate > 0, speed >= bitrate { return "Скорость хватает — набираем небольшой запас" }
+            return "Раздача медленнее фильма — набираем запас побольше, чтобы не было пауз"
+        case .ready:
+            return Plural.peers(peers)
         case .failed:
             return ""
         }
@@ -521,7 +584,10 @@ struct PreparationScreen: View {
                 model.downloads.isBusy(hash: hash) || model.player.isPlaying(hash: hash)
             }
             self.race = race
-            await race.open(SourceRace.lineup(for: session))
+            let lineup = SourceRace.lineup(for: session)
+            tried = Set(lineup.map(\.candidate.infoHash))
+            escalations = 0
+            await race.open(lineup)
             if Task.isCancelled { race.drop(); return }
             guard !race.runners.isEmpty else {
                 stage = .failed("Движок не принял раздачу. Попробуйте ещё раз или выберите другую.")
@@ -592,6 +658,7 @@ struct PreparationScreen: View {
         torrent = runner.state
         activeHash = runner.hash
         stuckSince = nil
+        speedSamples = []
         // С анимацией: вместе с файлом в панели появляется кнопка
         // загрузки, и она должна выплыть, а не выскочить.
         withAnimation(Motion.spring) { file = runner.file }
@@ -628,11 +695,30 @@ struct PreparationScreen: View {
         }
     }
 
+    /// Докладывает в гонку непроверенные раздачи того же перевода: сначала
+    /// того же качества, потом соседнего. Не больше двух раз за попытку —
+    /// каждая открытая раздача отнимает соединения у основной.
+    private func reinforce() async {
+        guard let race, escalations < 2 else { return }
+        let wanted = QualityTier(session.candidate.parsed.resolution)
+        let fresh = session.spares.filter { !tried.contains($0.infoHash) }
+        guard !fresh.isEmpty else { return }
+        let next = fresh.prefix(3).map {
+            RaceLineup.Entry(candidate: $0, isFallback: QualityTier($0.parsed.resolution) != wanted)
+        }
+        escalations += 1
+        tried.formUnion(next.map(\.candidate.infoHash))
+        await race.open(next)
+    }
+
     /// Отмечает, с какого момента загрузка стоит: пока нет списка файлов,
     /// стоит всё ожидание — подключения к пирам без метаданных ничего не
     /// дают; потом — время без единого килобайта в секунду.
     private func track(_ current: EngineTorrent) {
         now = Date()
+        // График скорости: последние полминуты.
+        if stage == .buffering { speedSamples.append(current.downloadSpeed) }
+        if speedSamples.count > 50 { speedSamples.removeFirst(speedSamples.count - 50) }
         let idle = current.files.isEmpty || current.downloadSpeed < 1024
         if !idle {
             stuckSince = nil
@@ -663,6 +749,7 @@ struct PreparationScreen: View {
         let bitrate = BufferPolicy.bitrate(fileBytes: file.length, runtimeMinutes: session.runtime, isEpisode: isEpisode)
         let started = Date()
         var failures = 0
+        var nextCheck = Date()
         while !Task.isCancelled {
             guard let current = try? await client.torrent(hash: hash) else {
                 // Движок не ответил разок — не повод бросать.
@@ -685,11 +772,20 @@ struct PreparationScreen: View {
                 stage = .ready
                 return
             }
-            if switches < 2, !manualPick, hasRunnerUp,
+            // Раздача медленнее фильма — раз в три секунды смотрим, нет
+            // ли живее среди открытых, а если нет — открываем следующие
+            // непроверенные того же перевода.
+            if switches < 3, !manualPick, Date() >= nextCheck,
                BufferPolicy.isTooSlow(speed: current.downloadSpeed, bitrate: bitrate, waited: waited) {
-                await switchToRunnerUp(manual: false)
-                // Смена раздачи перезапустит эту задачу с новым ключом.
-                if activeHash != hash { return }
+                nextCheck = Date().addingTimeInterval(3)
+                // Докладывали раньше — их список файлов мог уже прийти.
+                await race?.refresh()
+                if hasRunnerUp {
+                    await switchToRunnerUp(manual: false)
+                    // Смена раздачи перезапустит эту задачу с новым ключом.
+                    if activeHash != hash { return }
+                }
+                await reinforce()
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
@@ -721,4 +817,5 @@ enum Plural {
     }
 
     static func peers(_ n: Int) -> String { "\(n) " + form(n, "пир", "пира", "пиров") }
+    static func seeders(_ n: Int) -> String { "\(n) " + form(n, "сид", "сида", "сидов") }
 }

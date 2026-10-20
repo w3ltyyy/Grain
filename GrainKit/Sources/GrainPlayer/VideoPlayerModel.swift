@@ -43,7 +43,19 @@ public final class VideoPlayerModel: NSObject {
     /// «Картинка в картинке»: пока окошко открыто, этот плеер стоит.
     public let pictureInPicture = PictureInPicture()
 
-    @ObservationIgnored private var player = VLCMediaPlayer()
+    @ObservationIgnored private var player = VideoPlayerModel.makePlayer()
+
+    /// Звук симулятора иногда не поднимается и роняет процесс — для
+    /// проверки интерфейса он выключается (`GRAIN_NO_AUDIO=1`, только
+    /// отладка в симуляторе).
+    private static func makePlayer() -> VLCMediaPlayer {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["GRAIN_NO_AUDIO"] != nil {
+            return VLCMediaPlayer(options: ["--aout=dummy"])
+        }
+        #endif
+        return VLCMediaPlayer()
+    }
     /// Рисовать через слой PiP, чтобы окошко открывалось само при выходе
     /// из приложения. Применяется со следующего видео.
     @ObservationIgnored public var rendersToLayer = false
@@ -347,7 +359,7 @@ public final class VideoPlayerModel: NSObject {
         player.stop()
         player.delegate = nil
         pictureInPicture.detach()
-        let fresh = VLCMediaPlayer()
+        let fresh = Self.makePlayer()
         fresh.delegate = self
         layerMode = rendersToLayer
         if layerMode {

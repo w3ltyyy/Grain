@@ -183,14 +183,22 @@ public enum BufferPolicy {
         preloaded: Int64, preloadSize: Int64, speed: Double, bitrate: Double?, waited: TimeInterval
     ) -> Bool {
         guard preloadSize > 0 else { return false }
+        if preloaded >= target(preloadSize: preloadSize, speed: speed, bitrate: bitrate) { return true }
+        let mb: Int64 = 1 << 20
+        guard bitrate != nil else { return waited > 12 && preloaded >= 4 * mb }
+        // Медленная раздача не должна держать на экране подготовки вечно:
+        // дальше VLC держит свой запас, а движок докачивает впереди.
+        return waited > 40 && preloaded >= 4 * mb
+    }
+
+    /// Сколько байт набрать до старта — для решения и для процентов на
+    /// экране: проценты показывают путь до старта, а не до заполнения
+    /// буфера движка, иначе фильм стартовал бы на «35 %».
+    public static func target(preloadSize: Int64, speed: Double, bitrate: Double?) -> Int64 {
         let mb: Int64 = 1 << 20
         // Буфер движка — потолок: больше он не наберёт, сколько ни жди.
-        let ceiling = Double(preloadSize) * 0.85
-        if Double(preloaded) >= ceiling { return true }
-
-        guard let bitrate, bitrate > 0 else {
-            return waited > 12 && preloaded >= 4 * mb
-        }
+        let ceiling = Double(max(preloadSize, 4 * mb)) * 0.85
+        guard let bitrate, bitrate > 0 else { return Int64(ceiling) }
         // Сколько секунд фильма нужно иметь в запасе: чем медленнее
         // раздача относительно фильма, тем больше.
         let seconds: Double
@@ -203,11 +211,7 @@ public enum BufferPolicy {
         } else {
             seconds = 40
         }
-        let needed = min(ceiling, bitrate * seconds)
-        if Double(preloaded) >= max(Double(2 * mb), needed) { return true }
-        // Медленная раздача не должна держать на экране подготовки вечно:
-        // дальше VLC держит свой запас, а движок докачивает впереди.
-        return waited > 40 && preloaded >= 4 * mb
+        return Int64(max(Double(2 * mb), min(ceiling, bitrate * seconds)))
     }
 
     /// Раздача отдаёт заметно медленнее, чем идёт фильм, — смотреть будет

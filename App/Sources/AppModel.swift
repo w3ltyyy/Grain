@@ -97,6 +97,10 @@ final class AppModel {
     /// Ссылка `grain://continue?key=tv:123` из виджета «Продолжить просмотр».
     func handle(_ url: URL) -> Bool {
         guard url.scheme == "grain" else { return false }
+        if url.host == "title" || url.host == "watch" {
+            openCatalogLink(url)
+            return true
+        }
         let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first { $0.name == "key" }?.value
         guard let key, let progress = history.latest(titleKey: key) else {
@@ -113,6 +117,30 @@ final class AppModel {
             open(.title(item))
         }
         return true
+    }
+
+    /// Ссылка на фильм или серию: `grain://title?kind=movie&id=27205` —
+    /// карточка, `grain://watch?kind=tv&id=1396&s=3&e=7` — сразу к просмотру.
+    /// Ими удобно делиться, и по ним же приложение проверяется без касаний.
+    private func openCatalogLink(_ url: URL) {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in items.first { $0.name == name }?.value }
+        guard let kind = value("kind").flatMap(MediaKind.init(rawValue:)),
+              let id = value("id").flatMap(Int.init) else { return }
+        let watch = url.host == "watch"
+        let target = value("s").flatMap(Int.init).flatMap { s in
+            value("e").flatMap(Int.init).map { EpisodeTarget(season: s, episode: $0) }
+        }
+        Task {
+            let summary: MediaSummary? = switch kind {
+            case .movie: try? await catalog.movie(id: id).summary
+            case .tv: try? await catalog.show(id: id).summary
+            }
+            guard let summary else { return }
+            // У фильма серии нет, но запуск всё равно нужно попросить.
+            let autoplay = watch ? (kind == .movie ? EpisodeTarget(season: 0, episode: 0) : target) : nil
+            open(.title(summary, autoplay: autoplay))
+        }
     }
 
     var subtitleStyle: SubtitleStyle = AppModel.load(SubtitleStyle.self, key: "subtitleStyle") ?? SubtitleStyle() {

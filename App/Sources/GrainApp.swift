@@ -23,7 +23,10 @@ struct GrainApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                TabView(selection: Binding(get: { model.selectedTab }, set: { model.selectedTab = $0 })) {
+                // Привязки — путями к свойствам, а не замыканиями: SwiftUI в
+                // iOS 27 вычисляет их и вне главного потока, и замыкание,
+                // привязанное к главному актору, роняло приложение.
+                TabView(selection: $model.selectedTab) {
                     Tab("Главная", systemImage: "play.rectangle.on.rectangle", value: "home") {
                         HomeScreen()
                     }
@@ -66,8 +69,18 @@ struct GrainApp: App {
                 }
                 // Движок стартует сразу: пока зритель листает главную, Go-рантайм
                 // и DHT уже прогреваются, и фильм запускается быстрее.
-                .task { model.warmUpEngine() }
-                .sheet(item: Binding(get: { model.openedMagnet }, set: { model.openedMagnet = $0 })) { candidate in
+                .task {
+                    model.warmUpEngine()
+                    #if DEBUG
+                    // Проверка в симуляторе без касаний: ссылка при запуске.
+                    if let link = ProcessInfo.processInfo.environment["GRAIN_OPEN_URL"],
+                       let url = URL(string: link) {
+                        try? await Task.sleep(for: .seconds(2))
+                        _ = model.handle(url)
+                    }
+                    #endif
+                }
+                .sheet(item: $model.openedMagnet) { candidate in
                     NavigationStack {
                         PreparationScreen(session: WatchSession(candidate: candidate))
                             .environment(\.isInSheet, true)

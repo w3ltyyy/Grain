@@ -127,6 +127,24 @@ final class SelectionTests: XCTestCase {
         XCTAssertFalse(ranker.score(unknown).parts.contains { $0.name == "мало сидов" })
     }
 
+    /// Из сезонного пака качается одна серия: 24 ГБ на 13 серий — это
+    /// 1,8 ГБ, а не «не помещается в бюджет». Раньше такой пак проигрывал
+    /// мёртвой раздаче худшего качества.
+    func testSeasonPackIsJudgedByEpisodeSize() {
+        var budget = RankingPreferences.default
+        budget.maxSizeBytes = 20_000_000_000
+        let pack = make(
+            "Во все тяжкие (3 сезон: 1-13 серии из 13) / Breaking Bad / 2010 / ПМ (LostFilm) / WEB-DL (1080p)",
+            tracker: .kinozal, gigabytes: 24, seeders: 41
+        )
+        let deadSD = make(
+            "Во все тяжкие (3 сезон: 13 серий из 13) / Breaking Bad / 2010 / ПМ (LostFilm) / HDRip",
+            tracker: .kinozal, gigabytes: 9.5, seeders: 0, leechers: 0
+        )
+        XCTAssertFalse(ranker.score(pack, preferences: budget).parts.contains { $0.name == "превышен бюджет" })
+        XCTAssertEqual(ranker.rank([deadSD, pack], preferences: budget).first?.infoHash, pack.infoHash)
+    }
+
     func testVoicePreferenceOutweighsResolution() {
         var wantsOriginal = RankingPreferences.default
         wantsOriginal.voiceOrder = [.original, .subtitles, .dubbing]

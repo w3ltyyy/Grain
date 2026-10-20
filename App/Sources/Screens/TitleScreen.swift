@@ -105,7 +105,7 @@ struct TitleScreen: View {
                 sheet = nil
                 start(voice, tier, target: content.target)
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.fraction(0.78), .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.ultraThinMaterial)
             .presentationCornerRadius(32)
@@ -482,6 +482,16 @@ struct TitleScreen: View {
         ))
     }
 
+    /// Только отладка: запуск без листа, чтобы проверять подготовку и
+    /// плеер в симуляторе без касаний (`GRAIN_AUTOSTART=1`).
+    private static var autostartForTesting: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["GRAIN_AUTOSTART"] != nil
+        #else
+        false
+        #endif
+    }
+
     /// Лучшие раздачи того же перевода в других качествах: сначала ниже
     /// выбранного — они легче и быстрее, потом выше.
     static func reserves(_ voice: WatchOptions.Voice, around tier: WatchOptions.Tier) -> [TorrentCandidate] {
@@ -509,6 +519,8 @@ struct TitleScreen: View {
                let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) {
                 start(voice, tier, target: target)
+            } else if Self.autostartForTesting, let pick = options.recommended {
+                start(pick.voice, pick.tier, target: target)
             } else {
                 let notice: String? = remembered.flatMap { choice in
                     options.voice(choice.voiceKey) == nil
@@ -527,6 +539,14 @@ struct TitleScreen: View {
     /// Запрос к индексатору из карточки каталога: IMDb-ID для точного
     /// поиска и хронометраж, чтобы восстановить разрешение по битрейту.
     private func indexerQuery(season number: Int?) async throws -> IndexerQuery {
+        // Поиск запускается заранее, при открытии карточки, а подробности
+        // приходят чуть позже. Раньше он падал с «карточка не загружена»,
+        // и первое нажатие «Смотреть» показывало ошибку — срабатывало
+        // только второе.
+        let deadline = Date().addingTimeInterval(15)
+        while movie == nil, show == nil, loadError == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         if let movie {
             return IndexerQuery(
                 imdbID: movie.imdbID, tmdbID: movie.summary.id,
@@ -534,7 +554,15 @@ struct TitleScreen: View {
                 year: movie.summary.year, mediaType: .movie, runtimeMinutes: movie.runtime
             )
         }
-        guard let show else { throw IndexerError.decoding("карточка ещё не загружена") }
+        guard let show else {
+            // Каталог не ответил — ищем по тому, что известно из списка:
+            // название, оригинальное название и год.
+            return IndexerQuery(
+                title: item.title, originalTitle: item.originalTitle, year: item.year,
+                season: item.kind == .tv ? number : nil,
+                mediaType: item.kind == .tv ? .series : .movie
+            )
+        }
         let details = number == season?.seasonNumber ? season : nil
         return CatalogQuery.show(show, season: number, details: details)
     }

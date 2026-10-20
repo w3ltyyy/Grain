@@ -17,7 +17,8 @@ struct ProfileScreen: View {
     @State private var confirmClear = false
 
     var body: some View {
-        NavigationStack(path: Binding(get: { model.profilePath }, set: { model.profilePath = $0 })) {
+        @Bindable var model = model
+        NavigationStack(path: $model.profilePath) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 32) {
                     header

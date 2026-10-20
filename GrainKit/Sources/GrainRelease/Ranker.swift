@@ -105,6 +105,12 @@ public struct Ranker: Sendable {
         if let scarcity = scarcity(candidate) {
             add("мало сидов", -scarcity, weights.scarcePeersPenalty)
         }
+        // Без данных о сидах раздача не должна обходить ту, где сиды
+        // точно есть, пусть и немного: живая с шестью сидами лучше
+        // «неизвестной», которая чаще всего мертва.
+        if candidate.health == .unknown {
+            add("нет данных о сидах", -0.3, weights.scarcePeersPenalty)
+        }
         if r.isScreener { add("экранка", -1, weights.screenerPenalty) }
         if r.language != preferences.language && r.language != .ru {
             add("язык", -1, weights.languagePenalty)
@@ -170,7 +176,10 @@ public struct Ranker: Sendable {
     /// между 400 и 500 — нет.
     private func healthScore(_ c: TorrentCandidate) -> Double {
         switch c.health {
-        case .unknown: return 0.45
+        // «Нет данных» чаще значит мёртвую раздачу, чем живую: на живых
+        // данных у таких раздач пиров почти не находилось. Примерно как
+        // шесть сидов — не наказание, но и не фора.
+        case .unknown: return 0.3
         default:
             let value = log10(Double(c.seeders) + 1) / log10(500)
             return max(0, min(1, value))
@@ -183,16 +192,37 @@ public struct Ranker: Sendable {
     /// нормально, на восемнадцать — уже повод искать другое.
     private func scarcity(_ c: TorrentCandidate) -> Double? {
         guard c.health != .unknown, c.seeders < 60 else { return nil }
-        let gigabytes = max(1, Double(c.sizeBytes) / 1_000_000_000)
+        let gigabytes = max(1, Double(Self.watchedBytes(c)) / 1_000_000_000)
         let seedersPerGigabyte = Double(c.seeders) / gigabytes
         guard seedersPerGigabyte < 4 else { return nil }
         return min(1, 1 - seedersPerGigabyte / 4)
     }
 
+    /// Сколько придётся качать, чтобы посмотреть одну серию или фильм.
+    ///
+    /// Из сезонного пака качается только нужная серия, поэтому его размер
+    /// делится на число серий. Раньше пак третьего сезона на 24 ГБ
+    /// (по 1,8 ГБ на серию) получал штраф «не помещается», и наверх
+    /// выходили мёртвые раздачи худшего качества.
+    static func watchedBytes(_ c: TorrentCandidate) -> Int64 {
+        let r = c.parsed
+        guard r.isSeries else { return c.sizeBytes }
+        let episodes: Int
+        if let range = r.episodes, range.count > 1 {
+            episodes = range.count
+        } else if r.episodes == nil {
+            // Серии не подписаны — считаем по сезонам, в среднем по десять.
+            episodes = max(1, r.seasons.count) * 10
+        } else {
+            episodes = 1
+        }
+        return c.sizeBytes / Int64(episodes)
+    }
+
     /// В рамках бюджета размер не важен.
     private func sizeScore(_ c: TorrentCandidate, _ p: RankingPreferences) -> Double {
         guard let budget = p.maxSizeBytes, budget > 0 else { return 0.7 }
-        let ratio = Double(c.sizeBytes) / Double(budget)
+        let ratio = Double(Self.watchedBytes(c)) / Double(budget)
         return ratio <= 1 ? 1 : max(0, 1 - (ratio - 1) * 1.5)
     }
 
@@ -200,7 +230,7 @@ public struct Ranker: Sendable {
     /// уже считается полным.
     private func oversize(_ c: TorrentCandidate, _ p: RankingPreferences) -> Double? {
         guard let budget = p.maxSizeBytes, budget > 0 else { return nil }
-        let ratio = Double(c.sizeBytes) / Double(budget)
+        let ratio = Double(Self.watchedBytes(c)) / Double(budget)
         guard ratio > 1 else { return nil }
         return min(1, ratio - 1)
     }
