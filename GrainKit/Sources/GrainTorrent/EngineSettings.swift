@@ -29,9 +29,15 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     /// старые версии приложения его обнулили, и оно сохранилось в базе.
     public var responsiveMode: Bool
 
-    /// Отдача. Выключена: на телефоне это расход батареи и трафика,
-    /// и разница между потреблением и распространением.
+    /// Отдача. Полностью выключать её на Wi‑Fi нельзя: качающие пиры
+    /// отдают куски в первую очередь тем, кто отдаёт им («око за око»), и
+    /// без отдачи данные идут почти только от сидов — на раздаче с парой
+    /// сидов и десятком качающих это разница между «грузится» и «стоит».
+    /// Выключается только в сотовой сети, где трафик платный.
     public var disableUpload: Bool
+    /// Потолок отдачи, КБ/с — у движка единица именно килобайты. 0 — без
+    /// ограничения.
+    public var uploadRateLimit: Int
     /// Потолок числа соединений. Каждое будит радиомодуль.
     public var connectionsLimit: Int
     /// UPnP на сотовой сети бесполезен и только добавляет задержки.
@@ -47,7 +53,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     public var enableIPv6: Bool
     /// Через сколько секунд выгружать неиспользуемый торрент.
     public var torrentDisconnectTimeout: Int
-    /// Ограничение скорости загрузки, байт/с. 0 — без ограничения.
+    /// Ограничение скорости загрузки, КБ/с. 0 — без ограничения.
     public var downloadRateLimit: Int
 
     /// Объявление себя в локальной сети. На iOS выключено: приложению
@@ -67,6 +73,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         preloadCache: Int = 12,
         responsiveMode: Bool = true,
         disableUpload: Bool = true,
+        uploadRateLimit: Int = 0,
         connectionsLimit: Int,
         disableUPNP: Bool = true,
         disableDHT: Bool = false,
@@ -87,6 +94,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
         self.preloadCache = preloadCache
         self.responsiveMode = responsiveMode
         self.disableUpload = disableUpload
+        self.uploadRateLimit = uploadRateLimit
         self.connectionsLimit = connectionsLimit
         self.disableUPNP = disableUPNP
         self.disableDHT = disableDHT
@@ -113,12 +121,15 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     ) -> EngineSettings {
         let cache: Int
         let connections: Int
+        let upload: Int
         switch device {
         // Кэш лежит на диске, поэтому он крупный: в него целиком
         // помещаются минуты следующей серии, скачанные заранее.
-        case .phone: (cache, connections) = (384 << 20, 40)
-        case .tablet: (cache, connections) = (512 << 20, 80)
-        case .desktop: (cache, connections) = (1024 << 20, 200)
+        // Соединений больше, чем по умолчанию у движка: у раздачи с
+        // редкими сидами каждый подключённый пир на счету.
+        case .phone: (cache, connections, upload) = (384 << 20, 60, 384)
+        case .tablet: (cache, connections, upload) = (512 << 20, 90, 768)
+        case .desktop: (cache, connections, upload) = (1024 << 20, 200, 2048)
         }
         // Преднабор перед первым кадром задаётся долей кэша — держим его
         // около 16 МБ, сколько бы ни было кэша.
@@ -129,10 +140,14 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             useDisk: true,
             torrentsSavePath: cachePath,
             preloadCache: preload,
+            disableUpload: cellular,
+            // Немного отдачи — ровно чтобы пиры не душили нас в ответ.
+            uploadRateLimit: cellular ? 0 : upload,
             connectionsLimit: cellular ? min(connections, 25) : connections,
             // В сотовой сети упираемся в потолок сознательно: пользователь
             // платит за трафик, а забег на полной скорости этого не стоит.
-            downloadRateLimit: cellular ? 8 << 20 : 0
+            // Единица у движка — КБ/с: 8 МБ/с.
+            downloadRateLimit: cellular ? 8 << 10 : 0
         )
     }
 
@@ -148,6 +163,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             "PreloadCache": preloadCache,
             "ResponsiveMode": responsiveMode,
             "DisableUpload": disableUpload,
+            "UploadRateLimit": uploadRateLimit,
             "ConnectionsLimit": connectionsLimit,
             "DisableUPNP": disableUPNP,
             "DisableDHT": disableDHT,

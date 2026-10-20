@@ -173,9 +173,10 @@ struct WatchSheet: View {
                                         .foregroundStyle(Palette.accent)
                                 }
                             }
-                            Text(item.tiers.map(\.tier.label).joined(separator: " · "))
+                            Text(voiceSubtitle(item))
                                 .font(.caption)
                                 .foregroundStyle(Palette.tertiary)
+                                .lineLimit(1)
                         }
                         Spacer()
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -235,9 +236,16 @@ struct WatchSheet: View {
                             VStack(spacing: 2) {
                                 Text(item.tier.label)
                                     .font(.subheadline.weight(.bold))
-                                Text(item.best.sizeLabel)
-                                    .font(.caption2.monospacedDigit())
-                                    .opacity(0.75)
+                                HStack(spacing: 4) {
+                                    // Живость ступени видна до выбора: мёртвое
+                                    // 4K не должно выглядеть равным живому Full HD.
+                                    Circle()
+                                        .fill(selected ? Palette.onAccent.opacity(0.85) : healthColor(item.health))
+                                        .frame(width: 5, height: 5)
+                                    Text(item.best.sizeLabel)
+                                        .font(.caption2.monospacedDigit())
+                                }
+                                .opacity(0.8)
                             }
                             .foregroundStyle(selected ? Palette.onAccent : .primary)
                             .frame(maxWidth: .infinity)
@@ -259,12 +267,34 @@ struct WatchSheet: View {
 
                 if let chosen = selectedTier {
                     HStack(spacing: 8) {
-                        Circle().fill(healthColor(chosen.best)).frame(width: 7, height: 7)
-                            .shadow(color: healthColor(chosen.best), radius: 3)
-                        Text(summary(chosen.best))
+                        Circle().fill(healthColor(chosen.health)).frame(width: 7, height: 7)
+                            .shadow(color: healthColor(chosen.health), radius: 3)
+                        Text(summary(chosen))
                             .font(.footnote)
                             .foregroundStyle(Palette.secondary)
                             .contentTransition(.opacity)
+                    }
+                    // В выбранном качестве почти никто не раздаёт, а рядом
+                    // есть живое — говорим об этом до нажатия, а не после
+                    // двух минут на экране подготовки.
+                    if let livelier = voice.livelierTier(than: chosen) {
+                        Button {
+                            withAnimation(Motion.spring) { tier = livelier.tier }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bolt.fill")
+                                Text("Мало сидов — может грузиться долго. В \(livelier.tier.label) их \(livelier.peakSeeders)")
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 4)
+                                Text("Выбрать").fontWeight(.semibold).foregroundStyle(Palette.accent)
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(Palette.warn)
+                            .padding(10)
+                            .background(Palette.warn.opacity(0.1), in: .rect(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.pressable(scale: 0.98))
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
                 }
             }
@@ -277,19 +307,16 @@ struct WatchSheet: View {
         if let chosen = selectedTier {
             DisclosureGroup(isExpanded: $showsDetails) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach([chosen.best] + chosen.alternatives.prefix(6), id: \.infoHash) { candidate in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text([candidate.parsed.resolution?.label, candidate.parsed.source?.label,
-                                  candidate.parsed.videoCodec?.label, candidate.sizeLabel]
-                                .compactMap { $0 }.joined(separator: " · "))
-                                .font(.footnote.weight(.semibold))
-                            Text("\(candidate.tracker.label) · \(candidate.seeders) сидов")
-                                .font(.caption)
-                                .foregroundStyle(Palette.tertiary)
+                    Text("Нажмите на раздачу, чтобы запустить именно её. Остальные откроются вместе с ней как запасные.")
+                        .font(.caption)
+                        .foregroundStyle(Palette.tertiary)
+                    ForEach(chosen.all.prefix(8), id: \.infoHash) { candidate in
+                        Button {
+                            if let voice { onStart(voice, chosen.starting(with: candidate)) }
+                        } label: {
+                            releaseRow(candidate, isDefault: candidate.infoHash == chosen.best.infoHash)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(Palette.surface, in: .rect(cornerRadius: 12, style: .continuous))
+                        .buttonStyle(.pressable(scale: 0.98))
                     }
                 }
                 .padding(.top, 8)
@@ -312,15 +339,65 @@ struct WatchSheet: View {
         .disabled(selectedTier == nil)
     }
 
-    private func summary(_ candidate: TorrentCandidate) -> String {
+    private func releaseRow(_ candidate: TorrentCandidate, isDefault: Bool) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(healthColor(candidate.health)).frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text([candidate.parsed.resolution?.label, candidate.parsed.source?.label,
+                      candidate.parsed.videoCodec?.label, candidate.sizeLabel]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text([candidate.tracker.label, seedsLabel(candidate)].joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Palette.tertiary)
+            }
+            Spacer(minLength: 6)
+            if isDefault {
+                Text("ПО УМОЛЧАНИЮ")
+                    .font(.system(size: 9, weight: .heavy))
+                    .tracking(0.5)
+                    .foregroundStyle(Palette.accent)
+            } else {
+                Image(systemName: "play.circle")
+                    .foregroundStyle(Palette.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Palette.surface, in: .rect(cornerRadius: 12, style: .continuous))
+        .contentShape(.rect)
+    }
+
+    private func seedsLabel(_ candidate: TorrentCandidate) -> String {
+        guard candidate.health != .unknown else { return "сиды: нет данных" }
+        return "\(candidate.seeders) сид. · \(candidate.leechers) кач."
+    }
+
+    /// «Full HD · HD · до 230 сидов» — живость перевода видна в списке.
+    private func voiceSubtitle(_ voice: WatchOptions.Voice) -> String {
+        let tiers = voice.tiers.map(\.tier.label).joined(separator: " · ")
+        let peak = voice.tiers.map(\.peakSeeders).max() ?? 0
+        return peak > 0 ? "\(tiers) · до \(peak) сидов" : tiers
+    }
+
+    private func summary(_ tier: WatchOptions.Tier) -> String {
+        let candidate = tier.best
         var parts = [candidate.sizeLabel]
         if let range = candidate.parsed.dynamicRange, range != .sdr { parts.append(range.label) }
-        parts.append(candidate.health == .unknown ? "сидов: нет данных" : "\(candidate.seeders) сидов")
+        if tier.health == .unknown {
+            parts.append("сиды: нет данных")
+        } else {
+            parts.append("\(candidate.seeders) сидов")
+            if tier.alternatives.count > 0 {
+                parts.append("ещё \(tier.alternatives.count) запасн.")
+            }
+        }
         return parts.joined(separator: " · ")
     }
 
-    private func healthColor(_ candidate: TorrentCandidate) -> Color {
-        switch candidate.health {
+    private func healthColor(_ health: TorrentCandidate.Health) -> Color {
+        switch health {
         case .unknown: Palette.tertiary
         case .weak: Palette.warn
         case .ok, .strong: Palette.seed

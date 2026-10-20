@@ -196,6 +196,15 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(sets["PreloadCache"] as? Int, 4)
         XCTAssertEqual(sets["ResponsiveMode"] as? Bool, true)
         XCTAssertEqual(sets["RetrackersMode"] as? Int, 1)
+        XCTAssertEqual(sets["DownloadRateLimit"] as? Int, 8 * 1024, "у движка килобайты")
+    }
+
+    func testWiFiUploadsALittleSoPeersDoNotChokeUs() {
+        let wifi = EngineSettings.mobileDefaults(for: .phone, cachePath: "/tmp/cache", cellular: false)
+        XCTAssertFalse(wifi.disableUpload)
+        XCTAssertGreaterThan(wifi.uploadRateLimit, 0)
+        XCTAssertEqual(wifi.wireRepresentation["UploadRateLimit"] as? Int, wifi.uploadRateLimit)
+        XCTAssertEqual(wifi.downloadRateLimit, 0)
     }
 
     /// Движок заменяет конфигурацию целиком, поэтому чужие ключи должны

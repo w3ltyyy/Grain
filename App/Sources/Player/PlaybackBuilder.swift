@@ -58,9 +58,12 @@ enum PlaybackBuilder {
         let season = target?.season ?? entry?.season
         let episode = target?.episode ?? entry?.episode
         let saved = model.history.progress(titleKey: session.titleKey, season: season, episode: episode)
-        // Продолжаем только на той же раздаче: у другого рипа может быть
-        // другой монтаж, и позиция промахнётся.
-        let resume = saved?.candidate.infoHash == session.candidate.infoHash ? saved?.resumePosition : nil
+        // На той же раздаче — с той же секунды. На другой (старая умерла,
+        // взяли запасную) — чуть раньше: у другого рипа монтаж может
+        // отличаться на секунды, и лучше повторить фразу, чем пропустить.
+        let resume: TimeInterval? = saved?.resumePosition.map { position in
+            saved?.candidate.infoHash == session.candidate.infoHash ? position : max(0, position - 10)
+        }
 
         let title = session.item?.title ?? session.candidate.title
         return PlaybackRequest(
@@ -76,7 +79,8 @@ enum PlaybackBuilder {
             voice: session.voice,
             resumeAt: resume,
             next: nextUp(source, after: entry, season: season, episode: episode, model: model),
-            rescue: session.spares.isEmpty ? nil : Rescue { [weak model] position in
+            // Запасных нет, но тайтл из каталога — спасение найдёт свежие.
+            rescue: session.spares.isEmpty && session.item == nil ? nil : Rescue { [weak model] position in
                 await model?.rescuePlayback(
                     from: session,
                     target: season.flatMap { s in episode.map { EpisodeTarget(season: s, episode: $0) } },
@@ -158,85 +162,46 @@ enum CatalogQuery {
 
 extension AppModel {
 
-    /// Раздача застряла посреди просмотра: до трёх запасных того же
-    /// перевода открываются разом, берётся та, где нужный файл есть и
-    /// пиры живые. Остальные выгружаются. Позиция — та же секунда.
+    /// Раздача застряла посреди просмотра: запасные того же перевода
+    /// открываются разом, берётся та, где нужный файл есть и пиры живые.
+    /// Запасных нет — ищем свежие. Позиция — та же секунда.
     func rescuePlayback(from session: WatchSession, target: EpisodeTarget?, position: TimeInterval) async -> PlaybackRequest? {
-        let spares = Array(session.spares.prefix(3))
-        guard !spares.isEmpty, let client = try? await engineClient() else { return nil }
-        var contenders: [(candidate: TorrentCandidate, hash: String)] = []
-        for spare in spares {
-            if let added = try? await client.add(link: spare.magnet, title: spare.title) {
-                contenders.append((spare, added.hash))
-            }
+        guard let client = try? await engineClient() else { return nil }
+        var lineup = session.spares.prefix(3).map { spare in
+            RaceLineup.Entry(
+                candidate: spare,
+                isFallback: QualityTier(spare.parsed.resolution) != QualityTier(session.candidate.parsed.resolution)
+            )
         }
-        let dropAll = { (keep: String?) in
-            for contender in contenders where contender.hash != keep {
-                if !self.downloads.isBusy(hash: contender.hash), !self.player.isPlaying(hash: contender.hash) {
-                    try? await client.drop(hash: contender.hash)
-                }
-            }
-        }
+        if lineup.isEmpty { lineup = await freshSpares(for: session) }
+        guard !lineup.isEmpty, !Task.isCancelled else { return nil }
 
-        let started = Date()
-        var found: (index: Int, torrent: EngineTorrent, layout: MediaLayout?, file: TorrentFile)?
-        while found == nil, Date().timeIntervalSince(started) < 45 {
-            if Task.isCancelled {
-                await dropAll(nil)
-                return nil
-            }
-            var probes: [CandidateRace.Probe] = []
-            var ready: [Int: (EngineTorrent, MediaLayout?, TorrentFile)] = [:]
-            for (index, contender) in contenders.enumerated() {
-                guard let state = try? await client.torrent(hash: contender.hash) else { continue }
-                var file: TorrentFile?
-                var layout: MediaLayout?
-                if !state.files.isEmpty {
-                    let matched = EpisodeMatcher().match(files: state.files)
-                    layout = matched
-                    if let target {
-                        file = EpisodeMatcher().file(season: target.season, episode: target.episode, in: matched, files: state.files)
-                    } else {
-                        file = state.playableFiles.max { $0.length < $1.length }
-                    }
-                }
-                if let file { ready[index] = (state, layout, file) }
-                probes.append(.init(
-                    index: index, hasFiles: file != nil, activePeers: state.activePeers,
-                    seeders: state.connectedSeeders, speed: state.downloadSpeed
-                ))
-            }
-            // Мёртвая раздача застрявшую не спасёт: нужны живые пиры.
-            let alive = probes.filter { !$0.hasFiles || $0.activePeers >= 2 }
-            if let winner = CandidateRace.winner(alive, waited: Date().timeIntervalSince(started), patience: 10),
-               let entry = ready[winner] {
-                found = (winner, entry.0, entry.1, entry.2)
-                break
-            }
-            try? await Task.sleep(for: .seconds(1))
+        let race = SourceRace(client: client, target: target) { [weak self] hash in
+            self?.downloads.isBusy(hash: hash) == true || self?.player.isPlaying(hash: hash) == true
         }
-        guard let found else {
-            await dropAll(nil)
+        await race.open(lineup)
+        let outcome = try? await race.run(timeout: 45, poll: .seconds(1), patience: 10)
+        // Мёртвая раздача застрявшую не спасёт: нужны живые пиры.
+        guard case .won(let winner) = outcome, let file = winner.file, let torrent = winner.state,
+              winner.state?.activePeers ?? 0 >= 2 || winner.state?.connectedSeeders ?? 0 >= 1,
+              !Task.isCancelled else {
+            race.drop()
             return nil
         }
-        let winner = contenders[found.index]
-        await dropAll(winner.hash)
-        if Task.isCancelled {
-            await dropAll(nil)
-            return nil
-        }
+        race.detach(winner.hash)
+        race.drop()
 
         // Застрявшая раздача уходит в конец запасных: вдруг оживёт.
         let rest = session.spares.filter { $0.infoHash != winner.candidate.infoHash }
         let rescued = WatchSession(
             item: session.item, candidate: winner.candidate, target: target, voice: session.voice,
-            alternates: rest + [session.candidate], reserves: []
+            alternates: rest + [session.candidate], reserves: [], runtime: session.runtime
         )
-        await PlaybackBuilder.preload(client, hash: found.torrent.hash, file: found.file)
+        await PlaybackBuilder.preload(client, hash: winner.hash, file: file)
         if session.item?.kind == .tv { memory.pin(winner.candidate, for: session.titleKey) }
         var request = PlaybackBuilder.request(
-            .init(session: rescued, client: client, torrent: found.torrent, layout: found.layout),
-            file: found.file, target: target, model: self
+            .init(session: rescued, client: client, torrent: torrent, layout: winner.layout),
+            file: file, target: target, model: self
         )
         request.resumeAt = position
         return request
@@ -281,28 +246,43 @@ extension AppModel {
             else { return nil }
 
             let target = EpisodeTarget(season: next.season, episode: next.episode)
-            let session = WatchSession(
+            var session = WatchSession(
                 item: item, candidate: tier.best, target: target, voice: chosenVoice.identity.label,
-                alternates: tier.alternatives, reserves: TitleScreen.reserves(chosenVoice, around: tier)
+                alternates: tier.alternatives, reserves: TitleScreen.reserves(chosenVoice, around: tier),
+                runtime: details?.typicalRuntime
             )
+            // Та же гонка, что на экране подготовки: раньше открывалась одна
+            // раздача, и если она молчала, следующая серия не включалась.
             let client = try await engineClient()
-            let added = try await client.add(link: session.candidate.magnet, title: session.candidate.title)
-            var torrent = added
-            let deadline = Date().addingTimeInterval(60)
-            while torrent.files.isEmpty, Date() < deadline {
-                try await Task.sleep(for: .seconds(1))
-                torrent = try await client.torrent(hash: added.hash)
+            let race = SourceRace(client: client, target: target) { [weak self] hash in
+                self?.downloads.isBusy(hash: hash) == true || self?.player.isPlaying(hash: hash) == true
             }
-            guard !torrent.files.isEmpty else { return nil }
+            await race.open(SourceRace.lineup(for: session))
+            let outcome: SourceRace.Outcome
+            do {
+                outcome = try await race.run(timeout: 75, poll: .seconds(1))
+            } catch {
+                race.drop()
+                throw error
+            }
+            guard case .won(let winner) = outcome, let file = winner.file, let torrent = winner.state else {
+                race.drop()
+                if case .missingEpisode = outcome {
+                    nextFailure = "В раздачах с «\(chosenVoice.identity.label)» нет \(next.episode)-й серии \(next.season)-го сезона."
+                }
+                return nil
+            }
+            race.detach(winner.hash)
+            race.drop()
+            if winner.candidate.infoHash != session.candidate.infoHash {
+                session.alternates = (session.spares + [session.candidate])
+                    .filter { $0.infoHash != winner.candidate.infoHash }
+                session.reserves = []
+                session.candidate = winner.candidate
+            }
 
-            let layout = EpisodeMatcher().match(files: torrent.files)
-            guard let file = EpisodeMatcher().file(
-                season: target.season, episode: target.episode, in: layout, files: torrent.files
-            ) ?? (layout.episodes.isEmpty && torrent.playableFiles.count == 1 ? torrent.playableFiles.first : nil)
-            else { return nil }
-
-            let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: layout)
-            await PlaybackBuilder.preload(client, hash: torrent.hash, file: file)
+            let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: winner.layout)
+            await PlaybackBuilder.preload(client, hash: winner.hash, file: file)
             memory.pin(session.candidate, for: titleKey)
             return PlaybackBuilder.request(source, file: file, target: target, model: self)
         } catch {

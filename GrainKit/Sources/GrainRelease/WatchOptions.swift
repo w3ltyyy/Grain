@@ -133,6 +133,36 @@ public struct WatchOptions: Sendable {
         /// прошлых серий.
         public var isPinned: Bool = false
         public var id: QualityTier { tier }
+
+        public init(tier: QualityTier, best: TorrentCandidate, alternatives: [TorrentCandidate], isPinned: Bool = false) {
+            self.tier = tier
+            self.best = best
+            self.alternatives = alternatives
+            self.isPinned = isPinned
+        }
+
+        /// Все раздачи ступени, начиная с той, что запустится.
+        public var all: [TorrentCandidate] { [best] + alternatives }
+
+        /// Самая живая раздача ступени по индексатору. Запускается не
+        /// обязательно она, но гонка на подготовке её тоже откроет.
+        public var peakSeeders: Int { all.map(\.seeders).max() ?? 0 }
+
+        /// Живость ступени — по самой живой раздаче: гонка откроет её
+        /// вместе с выбранной.
+        public var health: TorrentCandidate.Health {
+            let order: [TorrentCandidate.Health] = [.strong, .ok, .weak, .unknown]
+            return order.first { level in all.contains { $0.health == level } } ?? .unknown
+        }
+
+        /// Та же ступень, но запускается выбранная зрителем раздача.
+        public func starting(with candidate: TorrentCandidate) -> Tier {
+            Tier(
+                tier: tier, best: candidate,
+                alternatives: all.filter { $0.infoHash != candidate.infoHash },
+                isPinned: isPinned && candidate.infoHash == best.infoHash
+            )
+        }
     }
 
     public struct Voice: Sendable, Identifiable, Hashable {
@@ -149,6 +179,15 @@ public struct WatchOptions: Sendable {
 
         public func tier(_ tier: QualityTier) -> Tier? {
             tiers.first { $0.tier == tier }
+        }
+
+        /// Ступень, где раздачи заметно живее выбранной: туда стоит
+        /// предложить переключиться, если в выбранной сидов почти нет.
+        public func livelierTier(than tier: Tier) -> Tier? {
+            guard tier.health == .weak || tier.health == .unknown else { return nil }
+            return tiers
+                .filter { $0.tier != tier.tier && ($0.health == .ok || $0.health == .strong) }
+                .max { $0.peakSeeders < $1.peakSeeders }
         }
     }
 

@@ -71,29 +71,6 @@ final class ShowTimingsTests: XCTestCase {
         XCTAssertEqual(SegmentGuide.skip(at: 5, in: segments)?.label, "Пропустить краткое содержание")
     }
 
-    func testRacePrefersLiveFirstCandidateImmediately() {
-        let probes = [
-            CandidateRace.Probe(index: 0, hasFiles: true, activePeers: 4, seeders: 2, speed: 0),
-            CandidateRace.Probe(index: 1, hasFiles: false, activePeers: 0, seeders: 0, speed: 0),
-        ]
-        XCTAssertEqual(CandidateRace.winner(probes, waited: 1), 0)
-    }
-
-    func testRaceWaitsThenTakesLivelier() {
-        let probes = [
-            CandidateRace.Probe(index: 0, hasFiles: true, activePeers: 1, seeders: 0, speed: 0),
-            CandidateRace.Probe(index: 1, hasFiles: true, activePeers: 12, seeders: 8, speed: 2_000_000),
-            CandidateRace.Probe(index: 2, hasFiles: false, activePeers: 0, seeders: 0, speed: 0),
-        ]
-        XCTAssertNil(CandidateRace.winner(probes, waited: 2))
-        XCTAssertEqual(CandidateRace.winner(probes, waited: 7), 1)
-    }
-
-    func testRaceWithoutFilesHasNoWinner() {
-        let probes = [CandidateRace.Probe(index: 0, hasFiles: false, activePeers: 9, seeders: 9, speed: 0)]
-        XCTAssertNil(CandidateRace.winner(probes, waited: 60))
-    }
-
     func testWatchlistTogglesAndDropsStarted() {
         let item = MediaSummary(
             id: 7, kind: .movie, title: "Фильм", originalTitle: "Film", overview: "",

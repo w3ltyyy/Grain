@@ -49,6 +49,8 @@ final class PlayerCenter {
     private(set) var nextBuffered: Int64 = 0
     /// Спасение застрявшей раздачи — плашка в плеере.
     private(set) var rescue: Rescue?
+    /// Пока картинка стоит: скорость и пиры — «оно грузится или умерло?».
+    private(set) var stallInfo: String?
     /// Серия перематывается: откуда началась перемотка и где она сейчас.
     /// Короткие перемотки подряд — одна: так пропускают заставку вручную.
     @ObservationIgnored private var seekBurst: (from: TimeInterval, to: TimeInterval, at: Date)?
@@ -62,6 +64,11 @@ final class PlayerCenter {
     @ObservationIgnored private var stalledSince: Date?
     /// После неудачного спасения следующая попытка — не раньше.
     @ObservationIgnored private var rescueAllowedAfter = Date.distantPast
+    /// Сколько раз переоткрывали поток после обрыва — не больше двух.
+    @ObservationIgnored private var reopenAttempts = 0
+    /// Следующая серия, приготовленная заранее. Её раздачу надо выгрузить,
+    /// если до неё так и не дошли.
+    @ObservationIgnored private var preparedNext: PlaybackRequest?
     @ObservationIgnored weak var model: AppModel?
 
     var isActive: Bool { request != nil }
@@ -107,6 +114,7 @@ final class PlayerCenter {
         nextTask = nil
         saveTask?.cancel()
         stopWatching()
+        discardPreparedNext(keeping: nil)
         withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) {
             self.request = nil
             mode = .full
@@ -128,6 +136,10 @@ final class PlayerCenter {
         nextTask = nil
         nextState = .idle
         stopWatching()
+        // Приготовленная серия, до которой не дошли (включили другое),
+        // не должна качаться дальше и отнимать скорость.
+        discardPreparedNext(keeping: request.torrentHash)
+        reopenAttempts = 0
         resumed = false
         resumeBanner = nil
         seekBurst = nil
@@ -164,7 +176,10 @@ final class PlayerCenter {
            remaining < 900 || video.time > video.duration * 0.4 {
             prepareNext()
         }
-        if video.status == .ended, remaining < 30, request.next != nil {
+        // Сам — только один раз: если следующая не приготовилась, раньше
+        // каждое обновление пробовало снова и плашка ошибки мигала без конца.
+        if video.status == .ended, remaining < 30, request.next != nil,
+           nextState != .failed, switchingTo == nil {
             Task { await advance(byViewer: false) }
         }
     }
@@ -182,10 +197,22 @@ final class PlayerCenter {
         nextState = .preparing
         nextTask = Task { [weak self] in
             let prepared = await next.prepare()
-            self?.nextState = prepared == nil ? .failed : .ready
-            if let prepared { self?.prefetch(prepared) }
+            guard let self, !Task.isCancelled else {
+                if let hash = prepared?.torrentHash { self?.model?.releaseTorrent(hash: hash) }
+                return nil
+            }
+            self.nextState = prepared == nil ? .failed : .ready
+            self.preparedNext = prepared
+            if let prepared { self.prefetch(prepared) }
             return prepared
         }
+    }
+
+    private func discardPreparedNext(keeping hash: String?) {
+        guard let prepared = preparedNext else { return }
+        preparedNext = nil
+        guard let old = prepared.torrentHash, old != hash, old != request?.torrentHash else { return }
+        model?.releaseTorrent(hash: old)
     }
 
     /// Качает начало приготовленной серии, пока идёт текущая. Из той же
@@ -224,17 +251,23 @@ final class PlayerCenter {
         prefetcher = nil
         nextBuffered = 0
         stalledSince = nil
+        stallInfo = nil
         if rescue == .searching { rescue = nil }
     }
 
     private func watchStall() async {
         guard let request else { return }
-        let stalled = video.status == .buffering && resumed && video.time > 3
-            && airPlayer == nil && video.castingTo == nil && !video.pictureInPicture.isActive
+        video.checkStall()
+        let elsewhere = airPlayer != nil || video.castingTo != nil || video.pictureInPicture.isActive
+        if !elsewhere, await recoverBrokenStream(request) { return }
+
+        let status = video.status
+        let stalled = !elsewhere && (status == .buffering || status == .opening)
         // Текущая серия важнее заранее скачиваемой.
-        prefetcher?.hold(stalled)
+        prefetcher?.hold(stalled && status == .buffering)
         guard stalled else {
             stalledSince = nil
+            if stallInfo != nil { stallInfo = nil }
             if rescue == .searching {
                 // Ожила сама — искать другую незачем.
                 rescueTask?.cancel()
@@ -245,17 +278,67 @@ final class PlayerCenter {
         }
         let since = stalledSince ?? Date()
         stalledSince = since
-        guard request.rescue != nil, rescueTask == nil, Date() > rescueAllowedAfter else { return }
         let waited = Date().timeIntervalSince(since)
-        guard waited >= 12 else { return }
+
+        // Что с раздачей — когда пауза уже заметна. Запрос к движку на
+        // петле дешёвый, а скорость нужна и для решения ниже.
+        var speed: Double?
+        if waited >= 3, let hash = request.torrentHash,
+           let state = try? await model?.engineClient().torrent(hash: hash) {
+            speed = state.downloadSpeed
+            let mbps = state.downloadSpeed / 1_048_576
+            stallInfo = String(format: "%.1f МБ/с", mbps) + " · " + Plural.peers(state.activePeers)
+        }
+
+        guard request.rescue != nil, rescueTask == nil, Date() > rescueAllowedAfter else { return }
+        // Открытие и самое начало ждут дольше: пиры ещё подключаются.
+        let patience: TimeInterval = status == .opening ? 25 : (video.time > 3 ? 12 : 20)
+        guard waited >= patience else { return }
         // Раздача качает бодро — просто догоняет после перемотки. Ей
         // даём больше времени.
-        if waited < 30, let hash = request.torrentHash,
-           let speed = try? await model?.engineClient().torrent(hash: hash).downloadSpeed, speed > 1_500_000 {
-            return
-        }
-        startRescue(at: video.time)
+        if waited < 30, let speed, speed > 1_500_000 { return }
+        startRescue(at: position)
     }
+
+    /// Где зритель на самом деле: пока позиция продолжения не применена,
+    /// время плеера — ноль, и спасение начало бы фильм сначала.
+    private var position: TimeInterval {
+        resumed ? video.time : (request?.resumeAt ?? video.time)
+    }
+
+    /// Поток оборвался: VLC считает фильм законченным посреди серии или
+    /// не смог его открыть. Сначала переоткрываем с того же места — чаще
+    /// всего это всё, что нужно, — а если не помогло, ищем другую раздачу.
+    private func recoverBrokenStream(_ request: PlaybackRequest) async -> Bool {
+        let status = video.status
+        let cutShort = status == .ended && video.duration > 0 && video.duration - video.time > 60
+        guard cutShort || status == .failed else { return false }
+        if reopenAttempts < 2 {
+            reopenAttempts += 1
+            video.reopen()
+            return true
+        }
+        if request.rescue != nil, rescueTask == nil, Date() > rescueAllowedAfter {
+            startRescue(at: position)
+            return true
+        }
+        return false
+    }
+
+    /// Повтор вручную с экрана ошибки.
+    func retry() {
+        reopenAttempts = 0
+        video.reopen()
+    }
+
+    /// Другая раздача вручную — с экрана ошибки или когда надоело ждать.
+    func findAnotherSource() {
+        guard request?.rescue != nil, rescueTask == nil else { return }
+        rescueAllowedAfter = .distantPast
+        startRescue(at: position)
+    }
+
+    var canFindAnotherSource: Bool { request?.rescue != nil && rescueTask == nil }
 
     private func startRescue(at position: TimeInterval) {
         guard let current = request, let rescuer = current.rescue else { return }
@@ -291,6 +374,11 @@ final class PlayerCenter {
         saveProgress()
         withAnimation(.easeInOut(duration: 0.35)) {
             switchingTo = next.label ?? "Следующая серия"
+        }
+        // Прошлая попытка не удалась — зритель нажал снова: пробуем заново.
+        if nextState == .failed {
+            nextTask = nil
+            nextState = .idle
         }
         if nextTask == nil { prepareNext() }
         let prepared = await nextTask?.value

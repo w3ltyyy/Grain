@@ -63,6 +63,11 @@ public final class VideoPlayerModel: NSObject {
     @ObservationIgnored private var castOptions: [String: Any]?
     /// Главы читаются один раз, когда длина файла уже известна.
     @ObservationIgnored private var chaptersRead = false
+    /// Когда время в последний раз сдвинулось. VLC во время показа почти
+    /// никогда не сообщает «буферизацию»: на торренте картинка просто
+    /// замирает, а состояние остаётся «играет». Поэтому замирание видно
+    /// только по остановившемуся времени.
+    @ObservationIgnored private var lastProgressAt = Date()
 
     private struct Restore {
         let position: TimeInterval
@@ -119,6 +124,7 @@ public final class VideoPlayerModel: NSObject {
         currentAudio = nil
         currentSubtitle = nil
         voiceMismatch = nil
+        lastProgressAt = Date()
 
         let media = VLCMedia(url: url)
         // Торрент отдаёт данные неровно: без запаса в несколько секунд
@@ -143,6 +149,24 @@ public final class VideoPlayerModel: NSObject {
     /// новый стиль субтитров.
     public func reload(style: SubtitleStyle) {
         restart(style: style)
+    }
+
+    /// Открывает видео заново с того же места — когда поток оборвался:
+    /// движок перезапустил раздачу или соединение с ним прервалось, и VLC
+    /// решил, что фильм кончился.
+    public func reopen() {
+        restart()
+    }
+
+    /// Стоит ли картинка, хотя плеер «играет». Вызывается раз в секунду:
+    /// пока время не идёт, событий от VLC нет.
+    public func checkStall(after seconds: TimeInterval = 2) {
+        guard status == .playing, player.isPlaying, isStalled(after: seconds) else { return }
+        status = .buffering
+    }
+
+    private func isStalled(after seconds: TimeInterval = 2) -> Bool {
+        duration > 0 && Date().timeIntervalSince(lastProgressAt) > seconds
     }
 
     /// Открывает то же видео заново с той же секунды и дорожками.
@@ -273,6 +297,7 @@ public final class VideoPlayerModel: NSObject {
     public func togglePlay() {
         // Видео сейчас в окошке PiP — «play» возвращает его сюда.
         if pictureInPicture.isActive, !layerMode { return pictureInPicture.restore() }
+        lastProgressAt = Date()
         if player.isPlaying { player.pause() } else { player.play() }
     }
 
@@ -281,13 +306,18 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func resume() {
+        lastProgressAt = Date()
         if !player.isPlaying { player.play() }
     }
 
+    /// Перемотка по времени, а не по доле длины: доля у длинных файлов
+    /// округляется, и «+10 секунд» могли не сдвинуть картинку вовсе.
     public func seek(to seconds: TimeInterval) {
         guard duration > 0 else { return }
-        player.position = Float(max(0, min(1, seconds / duration)))
-        time = seconds
+        let clamped = max(0, min(duration, seconds))
+        player.time = VLCTime(int: Int32(clamped * 1000))
+        time = clamped
+        lastProgressAt = Date()
     }
 
     public func skip(by seconds: TimeInterval) {
@@ -414,8 +444,9 @@ public final class VideoPlayerModel: NSObject {
         let next: Status?
         switch player.state {
         case .opening: next = .opening
-        case .buffering: next = player.isPlaying ? .playing : .buffering
-        case .playing: next = .playing
+        // Буферизацию VLC сообщает и во время обычного показа, на каждом
+        // чтении кэша, поэтому верить ей можно, только если время стоит.
+        case .buffering, .playing: next = player.isPlaying && !isStalled() ? .playing : .buffering
         case .paused: next = .paused
         case .ended, .stopped: next = .ended
         case .error: next = .failed
@@ -431,7 +462,10 @@ public final class VideoPlayerModel: NSObject {
             if size.width > 0, size.height > 0 { videoAspect = size.width / size.height }
         }
         let now = TimeInterval(player.time.intValue) / 1000
-        if now != time { time = now }
+        if now != time {
+            time = now
+            lastProgressAt = Date()
+        }
         if let length = player.media?.length.intValue, length > 0 {
             let total = TimeInterval(length) / 1000
             if total != duration { duration = total }

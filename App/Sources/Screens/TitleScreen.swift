@@ -477,7 +477,8 @@ struct TitleScreen: View {
         destination = .preparation(WatchSession(
             item: item, candidate: tier.best, target: target, voice: voice.identity.label,
             alternates: tier.alternatives,
-            reserves: Self.reserves(voice, around: tier)
+            reserves: Self.reserves(voice, around: tier),
+            runtime: movie?.runtime ?? season?.typicalRuntime
         ))
     }
 

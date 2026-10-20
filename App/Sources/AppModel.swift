@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 import GrainCore
 import GrainIndexers
 import GrainTorrent
@@ -201,6 +202,13 @@ final class AppModel {
     let cacheDirectory: URL
     private var client: TorrServerClient?
     private var starting: Task<TorrServerClient, Error>?
+    /// Сотовая сеть или Wi‑Fi: от этого зависят отдача и потолок скорости.
+    private var onCellular = false
+    private let pathMonitor = NWPathMonitor()
+    /// Сеть сменилась, а применить настройки нельзя: движок при этом
+    /// выгружает все раздачи, и фильм оборвался бы. Применим, когда
+    /// в движке станет пусто.
+    private var settingsStale = false
 
     private enum Keys {
         static let indexerAddress = "indexerURL"
@@ -235,6 +243,7 @@ final class AppModel {
         }
         showsDownloadsTab = !downloads.records.isEmpty
         player.model = self
+        watchNetwork()
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.engineClient()
@@ -270,7 +279,10 @@ final class AppModel {
     /// Клиент движка. Движок запускается при первом обращении, а не на
     /// старте приложения: холодный запуск не должен ждать Go-рантайм и DHT.
     func engineClient() async throws -> TorrServerClient {
-        if let client { return client }
+        if let client {
+            if settingsStale { await applySettingsIfIdle(client) }
+            return client
+        }
         // Два одновременных вызова — прогрев из карточки и «Смотреть» —
         // ждут один запуск: второй `start` поднял бы движок на другом порту.
         if let starting { return try await starting.value }
@@ -296,13 +308,37 @@ final class AppModel {
         let client = TorrServerClient(port: port)
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
 
-        let device: EngineSettings.DeviceClass =
-            UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
-        try? await client.applySettings(
-            .mobileDefaults(for: device, cachePath: cacheDirectory.path)
-        )
+        try? await client.applySettings(engineSettings)
         self.client = client
         return client
+    }
+
+    private var engineSettings: EngineSettings {
+        let device: EngineSettings.DeviceClass =
+            UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
+        return .mobileDefaults(for: device, cachePath: cacheDirectory.path, cellular: onCellular)
+    }
+
+    /// Ушли с Wi‑Fi на сотовую или вернулись — движок перенастраивается:
+    /// на сотовой не отдаёт и не разгоняется без нужды.
+    private func watchNetwork() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let cellular = path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi)
+            Task { @MainActor in
+                guard let self, self.onCellular != cellular else { return }
+                self.onCellular = cellular
+                self.settingsStale = true
+                if let client = self.client { await self.applySettingsIfIdle(client) }
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "app.grain.network"))
+    }
+
+    private func applySettingsIfIdle(_ client: TorrServerClient) async {
+        guard settingsStale, !player.isActive,
+              let open = try? await client.list(), open.isEmpty else { return }
+        settingsStale = false
+        try? await client.applySettings(engineSettings)
     }
 
     // MARK: - Хранилище

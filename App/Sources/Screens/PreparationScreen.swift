@@ -35,6 +35,16 @@ struct PreparationScreen: View {
     /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
     @State private var now = Date()
+    /// Открытые раздачи: до старта — участники гонки, после — запасные,
+    /// на которые можно перейти, если выбранная поползёт.
+    @State private var race: SourceRace?
+    /// Раздача, из которой набирается буфер.
+    @State private var activeHash: String?
+    /// Сколько раз уже переходили на другую раздачу — не больше двух,
+    /// чтобы не метаться.
+    @State private var switches = 0
+    /// Что приложение решило за зрителя: другое качество, другая раздача.
+    @State private var sourceNote: String?
 
     private enum Stage: Equatable {
         case connecting
@@ -91,7 +101,7 @@ struct PreparationScreen: View {
         .toolbar { episodeMenu }
         .toolbar { downloadButton }
         .task(id: attempt) { await start() }
-        .task(id: file?.id) { await buffer() }
+        .task(id: bufferKey) { await buffer() }
         .onChange(of: stage) { autoStartIfReady() }
         .onDisappear(perform: release)
         .sensoryFeedback(.success, trigger: stage == .ready)
@@ -154,7 +164,16 @@ struct PreparationScreen: View {
                 .foregroundStyle(isStuck ? Palette.warn.opacity(0.9) : .white.opacity(0.55))
                 .lineLimit(3, reservesSpace: false)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let sourceNote {
+                Label(sourceNote, systemImage: "arrow.triangle.swap")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.accent)
+                    .lineLimit(2)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
+            }
         }
+        .animation(Motion.spring, value: sourceNote)
     }
 
     @ViewBuilder
@@ -173,6 +192,32 @@ struct PreparationScreen: View {
             .buttonStyle(.pressable)
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
         } else if file != nil, stage != .ready {
+            HStack(spacing: 10) {
+                watchNowButton
+                // Загрузка стоит, а запасная раздача уже открыта — переход
+                // в одно нажатие, без возврата в карточку.
+                if isStuck, hasRunnerUp {
+                    Button {
+                        Task { await switchToRunnerUp(manual: true) }
+                    } label: {
+                        Label("Другая раздача", systemImage: "arrow.triangle.swap")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(.white.opacity(0.1), in: .capsule)
+                            .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+                    }
+                    .buttonStyle(.pressable(scale: 0.97))
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            .animation(Motion.spring, value: isStuck)
+        }
+    }
+
+    private var watchNowButton: some View {
+        Group {
             // Запуск сам по готовности буфера; кнопка — для нетерпеливых.
             // Когда буфер набран, фильм уже стартует, и её нет.
             Button {
@@ -400,7 +445,8 @@ struct PreparationScreen: View {
             item: session.item, candidate: candidate, target: session.target, voice: session.voice,
             alternates: session.alternates.filter { $0.infoHash != candidate.infoHash }
                 + (candidate.infoHash != session.candidate.infoHash ? [session.candidate] : []),
-            reserves: session.reserves
+            reserves: session.reserves,
+            runtime: session.runtime
         )
     }
 
@@ -423,6 +469,9 @@ struct PreparationScreen: View {
         if session.item?.kind == .tv {
             model.memory.pin(candidate, for: session.titleKey)
         }
+        // Запасные больше не нужны: у плеера своё спасение застрявшей
+        // раздачи, а лишние соединения отнимают скорость у той, что играет.
+        race?.drop()
         model.player.play(request)
         if isInSheet {
             model.openedMagnet = nil
@@ -433,48 +482,89 @@ struct PreparationScreen: View {
 
     // MARK: - Работа с движком
 
+    /// Буфер перезапускается при смене файла или раздачи: у двух раздач
+    /// номер файла может совпасть.
+    private var bufferKey: String {
+        "\(activeHash ?? "")#\(file?.id ?? -1)"
+    }
+
+    /// Запасная раздача открыта и в ней есть нужный файл.
+    private var hasRunnerUp: Bool {
+        race?.runners.contains { $0.file != nil } ?? false
+    }
+
     private func start() async {
+        // Новая попытка — прошлые раздачи больше не нужны.
+        await race?.dropAll()
+        race = nil
+        if let client, let old = activeHash,
+           !model.downloads.isBusy(hash: old), !model.player.isPlaying(hash: old) {
+            // Дожидаемся: та же раздача сейчас добавится заново, и
+            // запоздавшая выгрузка выбила бы её.
+            try? await client.drop(hash: old)
+        }
         do {
             stage = .connecting
             stuckSince = nil
+            sourceNote = nil
+            switches = 0
             let client = try await model.engineClient()
             self.client = client
 
             stage = .fetchingInfo
             chosen = nil
-            let ready = try await race(client)
-            guard let ready, !ready.files.isEmpty else {
-                stage = .failed("За две минуты раздача так и не ответила. Попробуйте другую — или выключите VPN, если он включён.")
+            activeHash = nil
+            layout = nil
+            file = nil
+
+            let race = SourceRace(client: client, target: target) { [model] hash in
+                model.downloads.isBusy(hash: hash) || model.player.isPlaying(hash: hash)
+            }
+            self.race = race
+            await race.open(SourceRace.lineup(for: session))
+            if Task.isCancelled { race.drop(); return }
+            guard !race.runners.isEmpty else {
+                stage = .failed("Движок не принял раздачу. Попробуйте ещё раз или выберите другую.")
                 return
             }
+            torrent = race.runners.first?.state
 
-            let layout = EpisodeMatcher().match(files: ready.files)
-            self.layout = layout
-            // С анимацией: вместе с файлом в панели появляется кнопка
-            // загрузки, и она должна выплыть, а не выскочить.
-            if let target {
-                // Нужна конкретная серия. Не нашлась — говорим прямо и даём
-                // выбрать самому: раньше молча включалась первая серия
-                // первого сезона.
-                let found = EpisodeMatcher().file(
-                    season: target.season, episode: target.episode, in: layout, files: ready.files
-                )
-                withAnimation(Motion.spring) { file = found }
-                if found == nil {
-                    stage = .failed(layout.episodes.isEmpty
-                        ? "В этой раздаче не нашлась \(target.episode)-я серия \(target.season)-го сезона. Попробуйте другую раздачу."
-                        : "В этой раздаче не нашлась \(target.episode)-я серия \(target.season)-го сезона. Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче.")
-                }
-            } else {
-                withAnimation(Motion.spring) {
-                    file = layout.episodes.first?.video
-                        ?? ready.playableFiles.max { $0.length < $1.length }
-                }
-                if file == nil {
-                    stage = .failed("В раздаче нет видеофайлов.")
+            // Запасных нет — «Продолжить», виджет, ссылка. Ищем их сразу,
+            // параллельно, а в гонку они войдут, если основная промолчит.
+            let reinforcements: Task<[RaceLineup.Entry], Never>? =
+                session.spares.isEmpty && session.item != nil
+                ? Task { [model, session] in await model.freshSpares(for: session) }
+                : nil
+
+            let outcome = try await race.run(timeout: 120, reinforcements: reinforcements) { race, _ in
+                if let live = race.liveliest?.state {
+                    torrent = live
+                    track(live)
                 }
             }
+            switch outcome {
+            case .won(let runner):
+                adopt(runner, from: race)
+            case .missingEpisode(let runner):
+                // Серии нет ни в одной раздаче — говорим прямо и даём
+                // выбрать самому из первой: раньше молча включалась первая
+                // серия первого сезона.
+                race.detach(runner.hash)
+                race.drop()
+                chosen = runner.candidate.infoHash == session.candidate.infoHash ? nil : runner.candidate
+                activeHash = runner.hash
+                torrent = runner.state
+                layout = runner.layout
+                let what = target.map { "\($0.episode)-я серия \($0.season)-го сезона" } ?? "видео"
+                stage = .failed((runner.layout?.episodes.isEmpty ?? true)
+                    ? "В раздачах не нашлась \(what). Попробуйте другой перевод или качество."
+                    : "В раздачах не нашлась \(what). Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче.")
+            case .timedOut:
+                race.drop()
+                stage = .failed("За две минуты ни одна раздача не ответила. Попробуйте другой перевод или качество — или выключите VPN, если он включён.")
+            }
         } catch is CancellationError {
+            race?.drop()
             return
         } catch let error as TorrServerClient.ClientError {
             stage = .failed(error.message)
@@ -483,57 +573,59 @@ struct PreparationScreen: View {
         }
     }
 
-    /// Гонка раздач: основная и до двух запасных того же перевода и
-    /// качества открываются разом, побеждает та, что первой отдала список
-    /// файлов с живыми пирами. Проигравшие сразу выгружаются.
-    private func race(_ client: TorrServerClient) async throws -> EngineTorrent? {
-        let first = session.candidate
-        var contenders: [(candidate: TorrentCandidate, hash: String)] = []
-        let added = try await client.add(link: first.magnet, title: first.title)
-        contenders.append((first, added.hash))
-        torrent = added
-        for spare in session.alternates.prefix(2) where spare.infoHash != first.infoHash {
-            if let extra = try? await client.add(link: spare.magnet, title: spare.title) {
-                contenders.append((spare, extra.hash))
-            }
-        }
+    /// Победитель становится основной раздачей. Две запасные с нужным
+    /// файлом остаются открытыми: если основная поползёт на буфере,
+    /// переход будет мгновенным. Остальные выгружаются.
+    private func adopt(_ runner: SourceRace.Runner, from race: SourceRace) {
+        let previous = candidate
+        race.detach(runner.hash)
+        let keep = race.runners.filter { $0.file != nil }.prefix(2).map(\.hash)
+        race.drop(keeping: Set(keep))
 
-        let started = Date()
-        let deadline = started.addingTimeInterval(120)
-        while !Task.isCancelled, Date() < deadline {
-            var states: [EngineTorrent] = []
-            for contender in contenders {
-                if let state = try? await client.torrent(hash: contender.hash) { states.append(state) }
-            }
-            guard states.count == contenders.count else {
-                try await Task.sleep(for: .milliseconds(500))
-                continue
-            }
-            // На экране — самая живая из раздач, чтобы цифры не стояли на нуле.
-            let liveliest = states.max { $0.activePeers < $1.activePeers } ?? states[0]
-            torrent = liveliest
-            track(liveliest)
-
-            let probes = states.enumerated().map { index, state in
-                CandidateRace.Probe(
-                    index: index, hasFiles: !state.files.isEmpty,
-                    activePeers: state.activePeers, seeders: state.connectedSeeders,
-                    speed: state.downloadSpeed
-                )
-            }
-            if let winner = CandidateRace.winner(probes, waited: Date().timeIntervalSince(started)) {
-                for (index, contender) in contenders.enumerated() where index != winner {
-                    if !model.downloads.isBusy(hash: contender.hash), !model.player.isPlaying(hash: contender.hash) {
-                        try? await client.drop(hash: contender.hash)
-                    }
-                }
-                if winner != 0 { chosen = contenders[winner].candidate }
-                torrent = states[winner]
-                return states[winner]
-            }
-            try await Task.sleep(for: .milliseconds(500))
+        chosen = runner.candidate.infoHash == session.candidate.infoHash ? nil : runner.candidate
+        if runner.candidate.infoHash != previous.infoHash {
+            sourceNote = runner.isFallback
+                ? "\(Self.quality(previous)) не отвечает — включаем \(Self.quality(runner.candidate))"
+                : "Взяли более живую раздачу с тем же переводом"
         }
-        return nil
+        layout = runner.layout
+        torrent = runner.state
+        activeHash = runner.hash
+        stuckSince = nil
+        // С анимацией: вместе с файлом в панели появляется кнопка
+        // загрузки, и она должна выплыть, а не выскочить.
+        withAnimation(Motion.spring) { file = runner.file }
+    }
+
+    private static func quality(_ candidate: TorrentCandidate) -> String {
+        let label = QualityTier(candidate.parsed.resolution).label
+        return label == QualityTier.unknown.label ? "Выбранное качество" : label
+    }
+
+    /// Переход на запасную раздачу, пока набирается буфер.
+    ///
+    /// - Parameter manual: зритель нажал сам — тогда берём лучшую из
+    ///   запасных без проверки перевеса.
+    private func switchToRunnerUp(manual: Bool) async {
+        guard let race, let current = torrent, let old = activeHash else { return }
+        await race.refresh()
+        let me = CandidateRace.Probe(
+            index: -1, hasFiles: true, activePeers: current.activePeers,
+            seeders: current.connectedSeeders, speed: current.downloadSpeed
+        )
+        let probes = race.probes
+        let pick: Int? = manual
+            ? probes.filter(\.hasFiles).max { CandidateRace.score($0) < CandidateRace.score($1) }?.index
+            : probes.first { CandidateRace.shouldSwitch(from: me, to: $0) }?.index
+        guard let pick else { return }
+        let runner = race.runners[pick]
+        switches += 1
+        adopt(runner, from: race)
+        sourceNote = manual ? "Переключились на другую раздачу" : "Раздача медленная — перешли на более живую"
+        // Медленная остаётся запасной: вдруг оживёт, а переход назад дёшев.
+        if !model.downloads.isBusy(hash: old), !model.player.isPlaying(hash: old) {
+            try? await race.client.drop(hash: old)
+        }
     }
 
     /// Отмечает, с какого момента загрузка стоит: пока нет списка файлов,
@@ -549,11 +641,15 @@ struct PreparationScreen: View {
         }
     }
 
-    /// Файл нужной серии. Сезон из раздачи может быть не подписан — тогда
-    /// хватает совпадения номера серии.
-    /// Предзагрузка выбранного файла. Перезапускается при смене серии.
+    /// Предзагрузка выбранного файла. Перезапускается при смене серии или
+    /// раздачи.
+    ///
+    /// Сколько набирать, решает битрейт: быстрой раздаче хватает пары
+    /// секунд фильма, медленной нужно больше — иначе пауза через минуту.
+    /// Если раздача заметно медленнее фильма, а запасная живее, переходим
+    /// на неё сами.
     private func buffer() async {
-        guard let file, let client, let hash = torrent?.hash else { return }
+        guard let file, let client, let hash = activeHash, !isFailed || manualPick else { return }
         stage = .buffering
 
         // Движок держит запрос предзагрузки открытым до её конца,
@@ -563,31 +659,46 @@ struct PreparationScreen: View {
         }
         defer { preload.cancel() }
 
+        let isEpisode = target != nil || layout?.episodes.contains { $0.video.id == file.id && $0.episode > 0 } == true
+        let bitrate = BufferPolicy.bitrate(fileBytes: file.length, runtimeMinutes: session.runtime, isEpisode: isEpisode)
         let started = Date()
+        var failures = 0
         while !Task.isCancelled {
-            guard let current = try? await client.torrent(hash: hash) else { break }
+            guard let current = try? await client.torrent(hash: hash) else {
+                // Движок не ответил разок — не повод бросать.
+                failures += 1
+                if failures >= 10 {
+                    stage = .failed("Движок перестал отвечать. Попробуйте ещё раз.")
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+                continue
+            }
+            failures = 0
             torrent = current
             track(current)
-            if Self.enoughToStart(current, waited: Date().timeIntervalSince(started)) {
+            let waited = Date().timeIntervalSince(started)
+            if BufferPolicy.enoughToStart(
+                preloaded: current.preloadedBytes, preloadSize: current.preloadSize,
+                speed: current.downloadSpeed, bitrate: bitrate, waited: waited
+            ) {
                 stage = .ready
-                break
+                return
+            }
+            if switches < 2, !manualPick, hasRunnerUp,
+               BufferPolicy.isTooSlow(speed: current.downloadSpeed, bitrate: bitrate, waited: waited) {
+                await switchToRunnerUp(manual: false)
+                // Смена раздачи перезапустит эту задачу с новым ключом.
+                if activeHash != hash { return }
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
-    /// Хватит ли набранного, чтобы начать. Последние проценты буфера
-    /// часто тянутся дольше первых: хвост приходит от медленных пиров.
-    /// Дальше VLC держит свой запас, а движок докачивает впереди.
-    static func enoughToStart(_ torrent: EngineTorrent, waited: TimeInterval) -> Bool {
-        guard torrent.preloadSize > 0 else { return false }
-        if torrent.preloadProgress >= 0.85 { return true }
-        return waited > 12 && torrent.preloadedBytes >= 4 << 20
-    }
-
-    /// Выгружает раздачу из памяти, чтобы не греть устройство впустую.
+    /// Выгружает раздачи из памяти, чтобы не греть устройство впустую.
     private func release() {
-        guard let client, let hash = torrent?.hash else { return }
+        race?.drop()
+        guard let client, let hash = activeHash ?? torrent?.hash else { return }
         // Фильм смотрят в общем плеере — раздача нужна ему.
         guard !model.player.isPlaying(hash: hash) else { return }
         // Раздачу качают в загрузки — выгрузка оборвала бы их.

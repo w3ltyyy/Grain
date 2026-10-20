@@ -92,9 +92,26 @@ struct VoiceExtractor {
     /// `... [2008, США, боевик, BDRip] Dub + MVO + Original (Eng) + Sub Rus`
     private func fromBracketTail(_ title: String, _ present: Studios) -> [VoiceTrack] {
         guard let close = title.lastIndex(of: "]") else { return [] }
-        let tail = String(title[title.index(after: close)...])
+        var tail = String(title[title.index(after: close)...])
+        // Озвучка бывает и последней группой в скобках:
+        // «[1994, США, криминал, HDTVRip] [мног. закадровый, Goblin, англ]».
+        // Группу с годом и страной не трогаем — там жанры, не дорожки.
+        if tail.trimmingCharacters(in: .whitespaces).isEmpty,
+           let open = title[..<close].lastIndex(of: "[") {
+            let group = String(title[title.index(after: open)..<close])
+            if group.range(of: #"^\s*(19|20)\d\d"#, options: .regularExpression) == nil { tail = group }
+        }
 
         return splitCodes(tail).compactMap { chunk in
+            if let kind = TokenScanner(chunk).firstMatch(Dictionaries.voicePhrases) {
+                return VoiceTrack(kind: kind)
+            }
+            if let author = knownAuthor(chunk) {
+                return VoiceTrack(kind: .author, author: author)
+            }
+            if chunk == "англ" || chunk == "eng" {
+                return VoiceTrack(kind: .original, language: .en)
+            }
             let (raw, paren) = splitParenthetical(chunk)
             // «sub rus», «original eng», «2x avo» — берём значимое слово.
             let words = raw.split(separator: " ").map(String.init)
@@ -174,8 +191,28 @@ struct VoiceExtractor {
                               ("dvo", .twoVoice), ("avo", .author)] where scanner.has(token) {
             tracks.append(VoiceTrack(kind: kind))
         }
+        // Формат словами — «| Дубляж», «двухголосый закадровый».
+        if let kind = scanner.firstMatch(Dictionaries.voicePhrases), !tracks.contains(where: { $0.kind == kind }) {
+            tracks.append(VoiceTrack(kind: kind))
+        }
         for (name, kind) in present {
             tracks.append(VoiceTrack(kind: kind, studio: displayStudio(name)))
+        }
+        // Автор-одноголосник, названный сам по себе: «| IMAX | Гаврилов».
+        if let author = knownAuthor(title), !tracks.contains(where: { $0.kind == .author }) {
+            tracks.append(VoiceTrack(kind: .author, author: author))
+        }
+        // Ничего не нашлось, но звук лицензионный или из iTunes — это
+        // кинотеатральный дубляж: другого официального русского звука у
+        // фильмов почти не бывает.
+        if tracks.isEmpty, scanner.hasAny(["лицензия", "itunes"]) {
+            tracks.append(VoiceTrack(kind: .dubbing))
+        }
+        // «Ukr», «2xUkr», «3хУкр» — множитель приклеен к слову, и границы
+        // слова там нет.
+        if scanner.normalized.range(of: #"(^|[^a-zа-я])(\d+\s*[xх]\s*)?(ukr|укр)"#, options: .regularExpression) != nil,
+           !tracks.contains(where: { $0.language == .uk }) {
+            tracks.append(VoiceTrack(kind: .multiVoice, language: .uk))
         }
         return dedupe(tracks)
     }
@@ -187,7 +224,9 @@ struct VoiceExtractor {
 
         var result = tracks
         for (name, kind) in present {
-            if let i = result.firstIndex(where: { $0.kind == kind && $0.studio == nil }) {
+            // Дорожка с автором — уже чья-то: «Goblin, Гаврилов» — два
+            // разных перевода, а не Гаврилов студии «Гоблин».
+            if let i = result.firstIndex(where: { $0.kind == kind && $0.studio == nil && $0.author == nil }) {
                 result[i].studio = displayStudio(name)
             } else if !result.contains(where: { $0.studio == displayStudio(name) }) {
                 result.append(VoiceTrack(kind: kind, studio: displayStudio(name)))
@@ -298,6 +337,14 @@ struct VoiceExtractor {
         case "sunshine studio": "Sunshine Studio"
         case "flarrow films": "Flarrow Films"
         case "кпк": "КПК"
+        case "goblin": "Гоблин"
+        case "linefilm", "line film": "LineFilm"
+        case "novamedia", "новамедиа", "новамедия": "Novamedia"
+        case "omskbird": "OMSKBIRD"
+        case "ideafilm": "IdeaFilm"
+        case "le-production": "LE-Production"
+        case "anilibria": "AniLibria"
+        case "rudub": "RuDub"
         default: key.capitalized
         }
     }

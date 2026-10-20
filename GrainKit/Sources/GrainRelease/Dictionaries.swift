@@ -85,6 +85,8 @@ enum Dictionaries {
         "l": .amateurMulti, "l1": .amateurSingle, "l2": .amateurTwo,
         "vo": .singleVoice,
         "sub": .subtitles, "original": .original, "orig": .original,
+        // Кириллическая «Р» вместо латинской P — набирают с русской раскладки.
+        "р": .multiVoice,
         "оригинал": .original, "ориг": .original, "суб": .subtitles,
     ]
 
@@ -120,6 +122,29 @@ enum Dictionaries {
         ("videofilm", .multiVoice), ("voize", .multiVoice),
         ("мосфильм-мастер", .dubbing), ("селена интернешнл", .dubbing),
         ("позитив-мультимедиа", .dubbing), ("украина", .multiVoice),
+        // Встречаются в выдаче постоянно, а без них раздача уходила в
+        // «Озвучка не указана» и проигрывала при выборе.
+        ("linefilm", .multiVoice), ("line film", .multiVoice),
+        ("novamedia", .multiVoice), ("новамедиа", .multiVoice), ("новамедия", .multiVoice),
+        ("gears media", .multiVoice), ("omskbird", .multiVoice),
+        ("ideafilm", .multiVoice), ("le-production", .multiVoice),
+        ("lizard cinema", .multiVoice), ("anilibria", .multiVoice),
+        ("bravo records", .dubbing), ("rudub", .dubbing),
+        ("kerob", .singleVoice), ("goblin", .author), ("рентв", .multiVoice),
+    ]
+
+    /// Формат дорожки словами — так его пишут rutracker в скобках и rutor
+    /// после черты: «мног. закадровый», «Дубляж», «двухголосый».
+    /// От длинного к короткому: «многоголосый закадровый» раньше «многоголосый».
+    static let voicePhrases: [(String, VoiceKind)] = [
+        ("профессиональный многоголосый", .multiVoice),
+        ("многоголосый закадровый", .multiVoice), ("мног. закадровый", .multiVoice),
+        ("многоголосый", .multiVoice), ("многоголосая", .multiVoice),
+        ("двухголосый закадровый", .twoVoice), ("двухголосый", .twoVoice),
+        ("одноголосый закадровый", .singleVoice), ("одноголосый", .singleVoice),
+        ("дублированный", .dubbing), ("дубляж", .dubbing), ("дублляж", .dubbing),
+        ("авторский", .author), ("любительский", .amateurMulti),
+        ("субтитры", .subtitles),
     ]
 
     /// Авторы-одноголоски эпохи VHS. В заголовке идут в скобках после «АП».

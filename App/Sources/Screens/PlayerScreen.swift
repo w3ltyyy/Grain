@@ -88,10 +88,39 @@ struct PlayerScreen: View {
                 gestureLayer(size: proxy.size)
 
                 if video.status == .opening || video.status == .buffering, center.switchingTo == nil {
-                    LoadingArc()
-                        .frame(width: 54, height: 54)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+                    VStack(spacing: 14) {
+                        LoadingArc()
+                            .frame(width: 54, height: 54)
+                            .allowsHitTesting(false)
+                        // Пауза затянулась — показываем, что происходит с
+                        // раздачей, и даём уйти на другую не дожидаясь.
+                        if let info = center.stallInfo {
+                            Text(info)
+                                .font(.footnote.monospacedDigit().weight(.medium))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.black.opacity(0.45), in: .capsule)
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
+                            if center.canFindAnotherSource, center.rescue == nil {
+                                Button {
+                                    center.findAnotherSource()
+                                } label: {
+                                    Label("Другая раздача", systemImage: "arrow.triangle.swap")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 9)
+                                        .background(.white.opacity(0.16), in: .capsule)
+                                }
+                                .buttonStyle(.pressable(scale: 0.96))
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            }
+                        }
+                    }
+                    .animation(.snappy, value: center.stallInfo)
+                    .transition(.opacity)
                 }
 
                 if let target = video.castingTo {
@@ -650,15 +679,28 @@ struct PlayerScreen: View {
                 .foregroundStyle(Palette.warn)
             Text("Не удалось открыть видео")
                 .font(.headline)
-            Text("Раздача могла перестать отдавать данные. Попробуйте другое качество.")
+            Text("Раздача могла перестать отдавать данные.")
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Button("Ещё раз") { center.retry() }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(.white.opacity(0.14), in: .capsule)
+                if center.canFindAnotherSource {
+                    Button("Другая раздача") { center.findAnotherSource() }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.onAccent)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(Palette.accentGradient, in: .capsule)
+                }
+            }
             Button("Закрыть") { center.close() }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(.white.opacity(0.14), in: .capsule)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.6))
         }
         .foregroundStyle(.white)
         .padding(32)
