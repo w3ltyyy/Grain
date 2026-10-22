@@ -15,9 +15,17 @@ struct MacRootView: View {
     /// заново при каждом переключении — лента не грузится с нуля и не
     /// теряет место прокрутки.
     @State private var visited: [String] = []
-    /// Раздел на экране. Отстаёт от выбранного на кадр: новый раздел
-    /// успевает встать за краем и въехать, а не возникнуть на месте.
-    @State private var current = ""
+    /// Раздел на экране.
+    @State private var shown = ""
+    /// Раздел, который въезжает: пока он невидимо стоит за краем и
+    /// раскладывается, старый уже уезжает.
+    @State private var entering: String?
+    /// Раздел, который уезжает.
+    @State private var leaving: String?
+    /// Разделы, которые уже раскладывались на экране: им пауза перед
+    /// въездом короче.
+    @State private var settled: Set<String> = []
+    @State private var switchTask: Task<Void, Never>?
 
     /// Порядок разделов — как в нижней панели: от него зависит, в какую
     /// сторону уезжает экран.
@@ -89,52 +97,82 @@ struct MacRootView: View {
         }
     }
 
-    /// Разделы стопкой: на экране один, остальные ждут за краем. При
-    /// смене текущий уезжает в сторону следующего с размытием, новый
-    /// въезжает с другой стороны. Анимируются только сдвиг, прозрачность и
-    /// размытие — раскладка внутри раздела не трогается, поэтому экран не
-    /// «раздувается» и ничего не прилетает сверху.
+    /// Разделы стопкой: на экране один, остальные невидимы.
+    ///
+    /// Смена в две фазы. Старый раздел сразу уезжает в сторону следующего
+    /// и растворяется; новый в это время невидимо стоит за другим краем и
+    /// успевает разложиться — первая раскладка раздела на виду давала
+    /// рывок содержимого. Потом новый въезжает пружиной. Масштаба нет:
+    /// от него по краям уезжающего экрана проступало чёрное.
     private var content: some View {
         GeometryReader { proxy in
-            let shift = min(proxy.size.width * 0.16, 240)
+            let shift = min(proxy.size.width * 0.2, 280)
             ZStack {
                 ForEach(visited, id: \.self) { tab in
-                    let distance = Self.position(tab) - Self.position(current)
-                    let shown = tab == current
+                    let place = placement(of: tab, shift: shift)
                     section(tab)
                         .id("\(tab)-\(model.themeRevision)")
                         .frame(width: proxy.size.width, height: proxy.size.height)
-                        .environment(\.tabIsActive, shown)
-                        .allowsHitTesting(shown)
-                        .accessibilityHidden(!shown)
-                        .animation(.smooth(duration: 0.46)) { view in
-                            view
-                                .offset(x: shown ? 0 : (distance > 0 ? shift : -shift))
-                                .opacity(shown ? 1 : 0)
-                                .blur(radius: shown ? 0 : 16)
-                                .scaleEffect(shown ? 1 : 0.985)
-                        }
-                        .zIndex(shown ? 1 : 0)
+                        .environment(\.tabIsActive, tab == shown && entering == nil)
+                        .offset(x: place.x)
+                        .opacity(place.visible ? 1 : 0)
+                        .blur(radius: place.visible ? 0 : 10)
+                        .allowsHitTesting(tab == shown && entering == nil)
+                        .accessibilityHidden(tab != shown)
+                        .zIndex(tab == entering ? 2 : tab == shown ? 1 : 0)
                 }
             }
+            .clipped()
         }
         // Под разделами — фон кинозала, а не серый фон окна: при сдвиге
         // край экрана не светится.
         .background(GColor.ground)
-        .onChange(of: model.selectedTab, initial: true) { _, tab in
-            if !visited.contains(tab) { visited.append(tab) }
-            guard !current.isEmpty else {
-                current = tab
-                return
-            }
-            // Кадр на то, чтобы новый раздел отрисовался за краем.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(16))
-                current = tab
-            }
-        }
+        .onChange(of: model.selectedTab, initial: true) { _, tab in switchTo(tab) }
         // Название окна — в панели навигации.
         .toolbar(removing: .title)
+    }
+
+    /// Где стоит раздел и виден ли он.
+    private func placement(of tab: String, shift: CGFloat) -> (x: CGFloat, visible: Bool) {
+        let target = entering ?? shown
+        let forward = Self.position(target) >= Self.position(leaving ?? shown)
+        if tab == entering { return (forward ? shift : -shift, false) }
+        if tab == leaving { return (forward ? -shift : shift, false) }
+        if tab == shown { return (0, true) }
+        return (0, false)
+    }
+
+    private func switchTo(_ tab: String) {
+        if !visited.contains(tab) { visited.append(tab) }
+        guard !shown.isEmpty else {
+            shown = tab
+            settled.insert(tab)
+            return
+        }
+        guard tab != shown || entering != nil else { return }
+        switchTask?.cancel()
+        let fresh = !settled.contains(tab)
+        let outgoing = entering ?? shown
+        switchTask = Task { @MainActor in
+            // Новый раздел — за краем, без анимации.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                entering = tab
+                leaving = nil
+            }
+            // Старый уезжает.
+            withAnimation(.easeIn(duration: 0.2)) { leaving = outgoing }
+            try? await Task.sleep(for: .milliseconds(fresh ? 170 : 90))
+            guard !Task.isCancelled else { return }
+            // Новый въезжает.
+            withAnimation(.spring(response: 0.46, dampingFraction: 0.88)) {
+                shown = tab
+                entering = nil
+                leaving = nil
+            }
+            settled.insert(tab)
+        }
     }
 
     private static func position(_ tab: String) -> Int {
