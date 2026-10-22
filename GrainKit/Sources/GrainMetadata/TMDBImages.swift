@@ -11,6 +11,7 @@ public struct TMDBImages: Sendable, Hashable {
     public enum Size: String, Sendable {
         case posterSmall = "w154"
         case poster = "w342"
+        /// И логотип-надпись в афише — ширина та же.
         case posterLarge = "w500"
         case backdrop = "w780"
         case backdropLarge = "w1280"

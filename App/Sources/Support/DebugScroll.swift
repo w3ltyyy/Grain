@@ -1,0 +1,33 @@
+import SwiftUI
+
+extension Notification.Name {
+    /// Только отладка: прокрутить открытый экран до отметки по высоте.
+    static let debugScroll = Notification.Name("Grain.debugScroll")
+}
+
+extension View {
+    /// Даёт отладке прокручивать ленту без рук — для снимков экрана.
+    /// В релизе ничего не делает.
+    func debugScrollable() -> some View {
+        #if DEBUG
+        modifier(DebugScroll())
+        #else
+        self
+        #endif
+    }
+}
+
+#if DEBUG
+private struct DebugScroll: ViewModifier {
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onReceive(NotificationCenter.default.publisher(for: .debugScroll)) { note in
+                guard let y = note.object as? Double else { return }
+                position.scrollTo(y: y)
+            }
+    }
+}
+#endif

@@ -109,17 +109,19 @@ public struct GBackdropCard: View {
     var subtitle: String? = nil
     var progress: Double? = nil
     var badge: String? = nil
+    var rating: Double? = nil
     var width: CGFloat = GSize.wide
     var showsPlay = true
 
     @State private var hovering = false
 
-    public init(image: URL?, title: String, subtitle: String? = nil, progress: Double? = nil, badge: String? = nil, width: CGFloat = GSize.wide, showsPlay: Bool = true) {
+    public init(image: URL?, title: String, subtitle: String? = nil, progress: Double? = nil, badge: String? = nil, rating: Double? = nil, width: CGFloat = GSize.wide, showsPlay: Bool = true) {
         self.image = image
         self.title = title
         self.subtitle = subtitle
         self.progress = progress
         self.badge = badge
+        self.rating = rating
         self.width = width
         self.showsPlay = showsPlay
     }
@@ -155,6 +157,9 @@ public struct GBackdropCard: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if let badge { GBadge(badge, tone: .onImage).padding(8) }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if progress == nil, let rating, rating > 0 { GRatingBadge(rating).padding(8) }
                 }
                 .clipShape(.rect(cornerRadius: GRadius.card, style: .continuous))
                 .overlay {

@@ -122,7 +122,7 @@ enum MediaLabel {
         var parts: [String] = []
         if item.kind == .tv { parts.append("Сериал") }
         if let year = item.year { parts.append(String(year)) }
-        let names = item.genreIDs.compactMap(GenreNames.name).prefix(genres).map(\.capitalizedFirst)
+        let names = item.genreIDs.compactMap(GenreNames.label).prefix(genres)
         parts.append(contentsOf: names)
         return parts.joined(separator: " · ")
     }

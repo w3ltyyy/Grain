@@ -1,0 +1,44 @@
+import Foundation
+
+/// Подборки главной, которые можно открыть целиком: у каждой свой адрес
+/// в TMDB и, кроме трендов, один вид.
+public enum CatalogFeed: String, Sendable, Hashable, Codable, CaseIterable {
+    case trendingWeek, trendingDay
+    case popularMovies, popularShows
+    case topMovies, topShows
+    case nowPlaying, airing
+
+    public var title: String {
+        switch self {
+        case .trendingWeek: "Тренды недели"
+        case .trendingDay: "Топ сегодня"
+        case .popularMovies: "Популярные фильмы"
+        case .popularShows: "Популярные сериалы"
+        case .topMovies: "Лучшие фильмы всех времён"
+        case .topShows: "Лучшие сериалы"
+        case .nowPlaying: "Сейчас в кино"
+        case .airing: "Сейчас выходят"
+        }
+    }
+
+    var path: String {
+        switch self {
+        case .trendingWeek: "trending/all/week"
+        case .trendingDay: "trending/all/day"
+        case .popularMovies: "movie/popular"
+        case .popularShows: "tv/popular"
+        case .topMovies: "movie/top_rated"
+        case .topShows: "tv/top_rated"
+        case .nowPlaying: "movie/now_playing"
+        case .airing: "tv/on_the_air"
+        }
+    }
+
+    public var kind: MediaKind? {
+        switch self {
+        case .trendingWeek, .trendingDay: nil
+        case .popularMovies, .topMovies, .nowPlaying: .movie
+        case .popularShows, .topShows, .airing: .tv
+        }
+    }
+}

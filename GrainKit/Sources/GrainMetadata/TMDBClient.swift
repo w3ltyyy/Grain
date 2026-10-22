@@ -136,7 +136,40 @@ public struct TMDBClient: Sendable {
         return (parts.dropLast().joined(separator: " "), year)
     }
 
+    /// Подборка целиком, страница за страницей — для экрана «Все».
+    public func feed(_ feed: CatalogFeed, page: Int = 1) async throws -> [MediaSummary] {
+        try await list(feed.path, kind: feed.kind, query: [URLQueryItem(name: "page", value: String(page))])
+    }
+
     // MARK: - Рядом с карточкой
+
+    /// Логотип-надпись тайтла для афиши: русский, иначе английский, иначе
+    /// без языка. Векторные пропускаются — их не нарисовать как картинку.
+    public func logo(for item: MediaSummary) async throws -> String? {
+        let raw: RawImages = try await get("\(item.kind == .movie ? "movie" : "tv")/\(item.id)/images")
+        return Self.pickLogo(raw.logos ?? [])
+    }
+
+    static func pickLogo(_ logos: [RawImage]) -> String? {
+        func rank(_ language: String?) -> Int {
+            switch language {
+            case "ru": 0
+            case "en": 1
+            case nil: 2
+            default: 3
+            }
+        }
+        return logos
+            .filter { !$0.filePath.lowercased().hasSuffix(".svg") && rank($0.iso6391) < 3 }
+            // Слишком узкие и высокие логотипы в афише не читаются.
+            .filter { ($0.aspectRatio ?? 2) >= 1.2 }
+            .sorted {
+                rank($0.iso6391) != rank($1.iso6391)
+                    ? rank($0.iso6391) < rank($1.iso6391)
+                    : ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0)
+            }
+            .first?.filePath
+    }
 
     /// Трейлеры: сначала русские, потом официальные английские.
     public func trailers(for item: MediaSummary) async throws -> [Trailer] {

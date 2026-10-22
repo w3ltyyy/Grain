@@ -14,21 +14,8 @@ struct PosterCard: View {
     var caption: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PosterArt(item: item, images: images)
-                .frame(width: width, height: width * 1.5)
-                .hoverLift()
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.cardTitle)
-                    .lineLimit(1)
-                Text(caption ?? MediaLabel.meta(item))
-                    .font(.cardMeta)
-                    .foregroundStyle(Palette.tertiary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(width: width, alignment: .leading)
+        GPosterCard(image: images.url(item.posterPath, .poster), title: item.title,
+                    subtitle: caption ?? MediaLabel.meta(item), rating: item.voteAverage, width: width)
     }
 }
 
@@ -38,17 +25,7 @@ struct PosterArt: View {
     let images: TMDBImages
 
     var body: some View {
-        CatalogImage(url: images.url(item.posterPath, .poster))
-            .clipShape(.rect(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
-                    .strokeBorder(Palette.hairline)
-            }
-            .overlay(alignment: .bottomLeading) {
-                if item.voteAverage > 0 {
-                    RatingBadge(value: item.voteAverage).padding(7)
-                }
-            }
+        GPosterArt(image: images.url(item.posterPath, .poster), rating: item.voteAverage)
     }
 }
 

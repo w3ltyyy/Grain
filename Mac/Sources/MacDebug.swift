@@ -28,6 +28,7 @@ enum MacDebug {
         switch parts[0] {
         case "snapshot": snapshot(to: parts[1])
         case "render": renderCatalog(parts[1], model: model)
+        case "y": NotificationCenter.default.post(name: .debugScroll, object: Double(parts[1]) ?? 0)
         case "scroll": NotificationCenter.default.post(name: CatalogScreen.scrollNote, object: parts[1])
         case "theme": UserDefaults.standard.set(parts[1], forKey: "appearance")
         case "tab": model.selectedTab = parts[1]

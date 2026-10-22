@@ -70,159 +70,44 @@ struct Mood: Identifiable, Hashable {
 
 // MARK: - Переключатель
 
-/// «Всё · Фильмы · Сериалы» и кнопка фильтров. Подсветка переезжает под
-/// выбранный пункт, а не перескакивает.
+/// «Всё · Фильмы · Сериалы» и кнопка фильтров.
 struct KindSwitcher: View {
     @Binding var kind: HomeKind
     let activeFilters: Int
     let onFilters: () -> Void
-    @Namespace private var pill
 
     var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(HomeKind.allCases) { option in
-                    Button {
-                        withAnimation(Motion.spring) { kind = option }
-                    } label: {
-                        Text(option.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .foregroundStyle(kind == option ? Palette.onAccent : .primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background {
-                                if kind == option {
-                                    Capsule()
-                                        .fill(Palette.accentGradient)
-                                        .matchedGeometryEffect(id: "pill", in: pill)
-                                        .shadow(color: Palette.accent.opacity(0.35), radius: 8, y: 3)
-                                }
-                            }
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(3)
-            .background(Palette.surface, in: .capsule)
-            .overlay { Capsule().strokeBorder(Palette.line.opacity(0.6)) }
-
+        HStack(spacing: GSpace.s) {
+            GSegmented(HomeKind.allCases, selection: $kind) { $0.title }
             Spacer(minLength: 0)
-
-            Button(action: onFilters) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(Palette.surface, in: .circle)
-                    .overlay {
-                        Circle().strokeBorder(activeFilters > 0 ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(Palette.line.opacity(0.6)),
-                                              lineWidth: activeFilters > 0 ? 1.5 : 1)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if activeFilters > 0 {
-                            Text("\(activeFilters)")
-                                .font(.caption2.weight(.heavy))
-                                .foregroundStyle(Palette.onAccent)
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(Palette.accentGradient, in: .circle)
-                                .offset(x: 4, y: -4)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-            }
-            .accessibilityLabel("Фильтры")
-            .buttonStyle(.pressable)
-            .animation(Motion.spring, value: activeFilters)
+            GChip("Фильтры", symbol: "slider.horizontal.3", isSelected: activeFilters > 0,
+                  count: activeFilters > 0 ? activeFilters : nil, action: onFilters)
+                .accessibilityLabel("Фильтры")
         }
-        .sensoryFeedback(.selection, trigger: kind)
+        .animation(GMotion.spring, value: activeFilters)
     }
 }
 
 // MARK: - Настроения
 
-/// Плитки настроений на живом переливающемся градиенте.
+/// Готовые подборки — плитки на кадрах из них самих.
 struct MoodRow: View {
     let selected: String?
     let onSelect: (Mood) -> Void
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ShelfHeader(title: "Под настроение")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(Array(Mood.all.enumerated()), id: \.element.id) { index, mood in
-                        Button { onSelect(mood) } label: {
-                            MoodTile(mood: mood, phase: Double(index) * 1.7, isSelected: selected == mood.name)
-                        }
-                        .buttonStyle(.pressable(scale: 0.94))
-                        .shelfTransition()
+        GShelf("Под настроение", subtitle: "Готовые подборки одним нажатием", spacing: GSpace.m) {
+            ForEach(Mood.all) { mood in
+                Button { onSelect(mood) } label: {
+                    CategoryTile(title: mood.name, symbol: mood.symbol, tint: mood.colors[0],
+                                 artKey: "mood-\(mood.name)", isSelected: selected == mood.name) {
+                        try await model.catalog.discover(.movie, filter: mood.filter)
                     }
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 16)
+                .buttonStyle(.pressable(scale: 0.96))
+                .shelfTransition()
             }
-            .scrollTargetBehavior(.viewAligned)
-        }
-    }
-}
-
-struct MoodTile: View {
-    let mood: Mood
-    let phase: Double
-    var isSelected = false
-    @State private var bounce = 0
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LivingGradient(colors: mood.colors, phase: phase)
-            // Зерно поверх градиента — чтобы не выглядел пластиком.
-            LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: mood.symbol)
-                    .font(.system(size: 22, weight: .semibold))
-                    .symbolEffect(.bounce, value: bounce)
-                Spacer(minLength: 0)
-                Text(mood.name)
-                    .font(.headline.weight(.bold))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-            .padding(14)
-        }
-        .frame(width: 150, height: 112)
-        .clipShape(.rect(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(isSelected ? 0.9 : 0.12), lineWidth: isSelected ? 2 : 1)
-        }
-        .shadow(color: mood.colors[0].opacity(0.35), radius: 12, y: 6)
-        .onAppear { bounce += 1 }
-    }
-}
-
-/// Сетка 3×3 из цветов настроения, чьи внутренние точки медленно плывут.
-struct LivingGradient: View {
-    let colors: [Color]
-    var phase: Double = 0
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate * 0.6 + phase
-            let wobble = { (speed: Double, offset: Double) in Float(sin(t * speed + offset) * 0.18) }
-            let a = colors[0], b = colors[1 % colors.count], c = colors[2 % colors.count]
-            MeshGradient(
-                width: 3, height: 3,
-                points: [
-                    [0, 0], [0.5 + wobble(0.9, 0), 0], [1, 0],
-                    [0, 0.5 + wobble(0.7, 1)], [0.5 + wobble(1.1, 2), 0.5 + wobble(0.8, 3)], [1, 0.5 + wobble(0.6, 4)],
-                    [0, 1], [0.5 + wobble(0.5, 5), 1], [1, 1],
-                ],
-                colors: [a, b, c, b, a, c, c, a, b]
-            )
         }
     }
 }
@@ -246,15 +131,14 @@ struct RouletteCard: View {
             HStack(spacing: 16) {
                 poster(current)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("ЧТО ПОСМОТРЕТЬ?")
-                        .font(.caption2.weight(.heavy))
-                        .tracking(1.2)
-                        .foregroundStyle(Palette.accentSoft)
+                    Text("Что посмотреть?")
+                        .gEyebrowStyle(.white.opacity(0.7))
                     Group {
                         if let landed {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(landed.title)
-                                    .font(.title3.weight(.heavy))
+                                    .font(.system(size: 22, weight: .bold))
+                                    .tracking(-0.4)
                                     .lineLimit(2)
                                 Text(meta(landed))
                                     .font(.footnote)
@@ -269,57 +153,36 @@ struct RouletteCard: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    HStack(spacing: 8) {
+                    HStack(spacing: GSpace.s) {
                         if let landed {
                             NavigationLink(value: Route.title(landed)) {
-                                Label("Открыть", systemImage: "play.fill")
-                                    .font(.subheadline.weight(.bold))
-                                    .lineLimit(1)
-                                    .fixedSize()
-                                    .foregroundStyle(Palette.onAccent)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .background(Palette.accentGradient, in: .capsule)
+                                GButtonLabel(title: "Открыть", symbol: "play.fill", size: .medium)
                             }
-                            .buttonStyle(.pressable)
+                            .buttonStyle(GButtonStyle(variant: .primary, size: .medium))
                             .transition(.scale.combined(with: .opacity))
                         }
                         Button { Task { await spin() } } label: {
-                            Label(landed == nil ? "Крутить" : "Ещё", systemImage: "dice.fill")
-                                .labelStyle(DiceLabelStyle(compact: landed != nil))
-                                .font(.subheadline.weight(.bold))
-                                .lineLimit(1)
-                                .fixedSize()
-                                .foregroundStyle(landed == nil ? Palette.onAccent : .white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background {
-                                    if landed == nil {
-                                        Capsule().fill(Palette.accentGradient)
-                                    } else {
-                                        Capsule().fill(.white.opacity(0.15))
-                                    }
-                                }
+                            GButtonLabel(title: landed == nil ? "Крутить" : "Ещё", symbol: "dice.fill", size: .medium)
                                 .symbolEffect(.rotate, value: spins)
                         }
-                        .buttonStyle(.pressable)
+                        .buttonStyle(GButtonStyle(variant: landed == nil ? .primary : .glass, size: .medium))
                         .disabled(spinning)
                     }
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(height: 214)
+            .padding(GSpace.l + 2)
+            .frame(height: 220)
+            .frame(maxWidth: GPlatform.isMac ? 720 : .infinity, alignment: .leading)
             .background { backdrop(current) }
-            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .clipShape(.rect(cornerRadius: GRadius.xl, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(landed != nil ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(.white.opacity(0.1)),
-                                  lineWidth: landed != nil ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous)
+                    .strokeBorder(.white.opacity(landed != nil ? 0.22 : 0.08))
             }
-            .shadow(color: Palette.accent.opacity(landed != nil ? 0.35 : 0.1), radius: 18, y: 8)
-            .padding(.horizontal, 16)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, GSpace.gutter)
             .sensoryFeedback(.selection, trigger: index) { _, _ in spinning }
             // Постеры барабана — заранее, иначе при вращении мелькают пустые.
             .task(id: pool.first?.id) {
@@ -350,7 +213,7 @@ struct RouletteCard: View {
 
     private func backdrop(_ item: MediaSummary) -> some View {
         ZStack {
-            Color(hex: 0x0B0A10)
+            Color(hex: 0x0B0B0C)
             CatalogImage(url: images.url(item.backdropPath ?? item.posterPath, .backdrop))
                 .blur(radius: 30)
                 .opacity(0.55)
@@ -388,17 +251,6 @@ struct RouletteCard: View {
     }
 }
 
-/// После остановки «Ещё» сжимается до значка: рядом нужна «Открыть».
-private struct DiceLabelStyle: LabelStyle {
-    let compact: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.icon
-            if !compact { configuration.title }
-        }
-    }
-}
 
 // MARK: - Лист фильтров
 
@@ -721,24 +573,21 @@ struct GridPoster: View {
     let images: TMDBImages
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CatalogImage(url: images.url(item.posterPath, .poster))
-                .aspectRatio(2 / 3, contentMode: .fill)
+        VStack(alignment: .leading, spacing: GSpace.s) {
+            GPosterArt(image: images.url(item.posterPath, .poster), rating: item.voteAverage)
+                .aspectRatio(2 / 3, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-                .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.08))
-                }
-                .overlay(alignment: .topTrailing) {
-                    if item.voteAverage > 0 { RatingBadge(value: item.voteAverage).padding(6) }
-                }
-                .shadow(color: .black.opacity(0.3), radius: 8, y: 5)
-            Text(item.title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-            Text([item.year.map(String.init), item.kind == .tv ? "сериал" : nil].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption2)
-                .foregroundStyle(Palette.tertiary)
+                .hoverLift()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.gCardTitle)
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
+                Text(MediaLabel.meta(item))
+                    .font(.gCaption)
+                    .foregroundStyle(GColor.textTertiary)
+                    .lineLimit(1)
+            }
         }
     }
 }

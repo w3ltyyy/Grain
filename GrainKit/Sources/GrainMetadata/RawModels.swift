@@ -215,3 +215,15 @@ struct RawPersonCredits: Decodable {
     let cast: [RawItem]?
     let crew: [RawItem]?
 }
+
+/// Картинки тайтла: нужны логотипы-надписи для афиши.
+struct RawImages: Decodable {
+    let logos: [RawImage]?
+}
+
+struct RawImage: Decodable {
+    let filePath: String
+    let iso6391: String?
+    let voteAverage: Double?
+    let aspectRatio: Double?
+}

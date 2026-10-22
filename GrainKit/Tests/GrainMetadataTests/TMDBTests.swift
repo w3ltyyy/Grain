@@ -137,4 +137,31 @@ final class TMDBTests: XCTestCase {
             XCTAssertEqual(error as? TMDBClient.TMDBError, .missingToken)
         }
     }
+
+    // MARK: - Логотипы
+
+    /// Русская надпись важнее английской с лучшей оценкой; векторные и
+    /// вертикальные пропускаются.
+    func testLogoPrefersRussianRasterWide() throws {
+        let json = """
+        {"logos": [
+          {"file_path": "/en.png", "iso_639_1": "en", "vote_average": 9, "aspect_ratio": 3.2},
+          {"file_path": "/ru.svg", "iso_639_1": "ru", "vote_average": 8, "aspect_ratio": 3},
+          {"file_path": "/ru-tall.png", "iso_639_1": "ru", "vote_average": 7, "aspect_ratio": 0.9},
+          {"file_path": "/ru.png", "iso_639_1": "ru", "vote_average": 2, "aspect_ratio": 2.4},
+          {"file_path": "/de.png", "iso_639_1": "de", "vote_average": 10, "aspect_ratio": 3}
+        ]}
+        """
+        let raw: RawImages = try TMDBClient.decode(Data(json.utf8))
+        XCTAssertEqual(TMDBClient.pickLogo(raw.logos ?? []), "/ru.png")
+    }
+
+    func testLogoFallsBackToEnglishThenNone() throws {
+        let english: RawImages = try TMDBClient.decode(Data("""
+        {"logos": [{"file_path": "/x.png", "iso_639_1": null, "vote_average": 9, "aspect_ratio": 3},
+                   {"file_path": "/en.png", "iso_639_1": "en", "vote_average": 1, "aspect_ratio": 3}]}
+        """.utf8))
+        XCTAssertEqual(TMDBClient.pickLogo(english.logos ?? []), "/en.png")
+        XCTAssertNil(TMDBClient.pickLogo([]))
+    }
 }

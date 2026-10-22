@@ -47,6 +47,8 @@ enum Route: Hashable {
     case preparation(WatchSession)
     /// Подборка по жанру — номер в ``GenreChoice/all``.
     case genre(Int)
+    /// Лента с главной целиком — «Все» у заголовка.
+    case feed(CatalogFeed)
     /// Актёр или режиссёр.
     case person(Int)
     case settings

@@ -72,6 +72,16 @@ public struct RemoteImage: View {
         }
     }
 
+    /// Картинка по адресу — из памяти или из сети. Для мест, где нужна
+    /// своя раскладка: логотип в афише прижат влево, а не по центру.
+    public static func image(for url: URL) async -> PlatformImage? {
+        if let cached = ImageMemory.shared.object(forKey: url as NSURL) { return cached }
+        guard let (data, _) = try? await session.data(from: url),
+              let decoded = PlatformImage(data: data) else { return nil }
+        ImageMemory.shared.setObject(decoded, forKey: url as NSURL)
+        return decoded
+    }
+
     /// Уже загруженная картинка — для мгновенного показа без мигания.
     public static func cached(_ url: URL?) -> PlatformImage? {
         url.flatMap { ImageMemory.shared.object(forKey: $0 as NSURL) }
