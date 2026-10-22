@@ -287,78 +287,86 @@ struct FilterSheet: View {
 
     static let ratings: [Double] = [6, 7, 8]
 
+    /// Сколько условий выбрано — в шапке и на кнопке.
+    private var activeCount: Int {
+        var count = draft.genres.count
+        if draft.years != nil { count += 1 }
+        if draft.minRating != nil { count += 1 }
+        if draft.country != nil { count += 1 }
+        if draft.sort != .popular { count += 1 }
+        if draftKind != .all { count += 1 }
+        return count
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    section("Что") {
-                        chips(HomeKind.allCases, title: \.title, isOn: { draftKind == $0 }) { draftKind = $0 }
-                    }
-                    section("Жанры") {
-                        chips(GenreChoice.all, title: \.name, symbol: \.symbol, isOn: isGenreOn) { toggleGenre($0) }
-                    }
-                    section("Годы") {
-                        chips(Self.eras, title: \.title, isOn: { draft.years == $0.years }) { era in
-                            draft.years = draft.years == era.years ? nil : era.years
-                        }
-                    }
-                    section("Рейтинг") {
-                        chips(Self.ratings, title: { "от \(Int($0))" }, symbol: { _ in "star.fill" }, isOn: { draft.minRating == $0 }) { value in
-                            draft.minRating = draft.minRating == value ? nil : value
-                        }
-                    }
-                    section("Страна") {
-                        chips(Self.countries.map(\.code), title: { code in Self.countries.first { $0.code == code }?.name ?? code },
-                              isOn: { draft.country == $0 }) { code in
-                            draft.country = draft.country == code ? nil : code
-                        }
-                    }
-                    section("Сначала") {
-                        chips(DiscoverFilter.Sort.allCases, title: Self.sortTitle, isOn: { draft.sort == $0 }) { draft.sort = $0 }
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.xl + 2) {
+                GSheetHeader("Фильтры", subtitle: activeCount == 0 ? "Ничего не выбрано" : "Выбрано условий: \(activeCount)") {
+                    dismiss()
+                }
+                .contentTransition(.numericText())
+                section("Что") {
+                    GSegmented(HomeKind.allCases, selection: $draftKind) { $0.title }
+                }
+                section("Жанры") {
+                    chips(GenreChoice.all, title: \.name, symbol: \.symbol, isOn: isGenreOn) { toggleGenre($0) }
+                }
+                section("Годы") {
+                    chips(Self.eras, title: \.title, isOn: { draft.years == $0.years }) { era in
+                        draft.years = draft.years == era.years ? nil : era.years
                     }
                 }
-                .padding(20)
-                .padding(.bottom, 90)
+                section("Рейтинг") {
+                    chips(Self.ratings, title: { "от \(Int($0))" }, symbol: { _ in "star.fill" }, isOn: { draft.minRating == $0 }) { value in
+                        draft.minRating = draft.minRating == value ? nil : value
+                    }
+                }
+                section("Страна") {
+                    chips(Self.countries.map(\.code), title: { code in Self.countries.first { $0.code == code }?.name ?? code },
+                          isOn: { draft.country == $0 }) { code in
+                        draft.country = draft.country == code ? nil : code
+                    }
+                }
+                section("Сначала") {
+                    chips(DiscoverFilter.Sort.allCases, title: Self.sortTitle, isOn: { draft.sort == $0 }) { draft.sort = $0 }
+                }
             }
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
-                    Button("Сбросить") {
-                        withAnimation(Motion.spring) {
-                            draft = DiscoverFilter()
-                            draftKind = .all
-                        }
+            .padding(GSpace.l + 4)
+            .padding(.bottom, 90)
+        }
+        .scrollIndicators(.hidden)
+        .background(GColor.elevated)
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: GSpace.m) {
+                GButton("Сбросить", variant: .ghost, size: .large) {
+                    withAnimation(Motion.spring) {
+                        draft = DiscoverFilter()
+                        draftKind = .all
                     }
-                    .font(.headline)
-                    .foregroundStyle(Palette.secondary)
-                    .padding(.horizontal, 8)
-                    Button {
-                        filter = draft
-                        kind = draftKind
-                        onApply()
-                        dismiss()
-                    } label: {
-                        AccentButtonLabel(title: "Показать", systemImage: "sparkles")
-                    }
-                    .buttonStyle(.pressable(scale: 0.97))
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-                .background(.ultraThinMaterial)
+                .disabled(activeCount == 0)
+                GButton(activeCount == 0 ? "Показать всё" : "Показать", symbol: "sparkles", variant: .primary,
+                        size: .large, fullWidth: true) {
+                    filter = draft
+                    kind = draftKind
+                    onApply()
+                    dismiss()
+                }
             }
-            .navigationTitle("Фильтры")
-            .inlineNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }
-                }
+            .padding(.horizontal, GSpace.l + 4)
+            .padding(.top, GSpace.m)
+            .padding(.bottom, GSpace.s)
+            .background {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(alignment: .top) { Rectangle().fill(GColor.hairline).frame(height: 1) }
+                    .ignoresSafeArea()
             }
         }
         .onAppear {
             draft = filter
             draftKind = kind
         }
+        .animation(GMotion.spring, value: activeCount)
         .sensoryFeedback(.selection, trigger: draft)
     }
 
@@ -384,8 +392,8 @@ struct FilterSheet: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel(text: title)
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text(title).gEyebrowStyle()
             content()
         }
     }
@@ -394,31 +402,11 @@ struct FilterSheet: View {
         _ items: [Item], title: @escaping (Item) -> String, symbol: ((Item) -> String)? = nil,
         isOn: @escaping (Item) -> Bool, toggle: @escaping (Item) -> Void
     ) -> some View {
-        FlowLayout(spacing: 8) {
+        FlowLayout(spacing: GSpace.s) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                let on = isOn(item)
-                Button {
+                GChip(title(item), symbol: symbol?(item), isSelected: isOn(item)) {
                     withAnimation(Motion.snappy) { toggle(item) }
-                } label: {
-                    HStack(spacing: 6) {
-                        if let symbol { Image(systemName: symbol(item)).font(.caption) }
-                        Text(title(item))
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(on ? Palette.onAccent : .primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background {
-                        if on {
-                            Capsule().fill(Palette.accentGradient)
-                        } else {
-                            Capsule().fill(Palette.surface)
-                        }
-                    }
-                    .overlay { Capsule().strokeBorder(on ? .clear : Palette.line.opacity(0.7)) }
-                    .scaleEffect(on ? 1.03 : 1)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -577,7 +565,7 @@ struct GridPoster: View {
             GPosterArt(image: images.url(item.posterPath, .poster), rating: item.voteAverage)
                 .aspectRatio(2 / 3, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-                .hoverLift()
+                .gTilt()
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.gCardTitle)

@@ -16,6 +16,7 @@ struct SplashView: View {
     @State private var leaving = false
 
     private let letters = Array("Grain")
+    private static let size: CGFloat = GPlatform.isMac ? 88 : 64
 
     var body: some View {
         ZStack {
@@ -37,7 +38,7 @@ struct SplashView: View {
                 HStack(spacing: 0) {
                     ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
                         Text(String(letter))
-                            .font(.system(size: 64, weight: .black, design: .rounded))
+                            .font(.system(size: Self.size, weight: .black, design: .rounded))
                             .foregroundStyle(.white)
                             .opacity(index < lettersShown ? 1 : 0)
                             .blur(radius: index < lettersShown ? 0 : 14)
@@ -58,7 +59,7 @@ struct SplashView: View {
                     }
                     .mask {
                         Text("Grain")
-                            .font(.system(size: 64, weight: .black, design: .rounded))
+                            .font(.system(size: Self.size, weight: .black, design: .rounded))
                     }
                     .allowsHitTesting(false)
                 }

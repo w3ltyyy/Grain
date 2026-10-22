@@ -49,7 +49,7 @@ public struct GPosterCard: View {
         VStack(alignment: .leading, spacing: GSpace.s) {
             GPosterArt(image: image, rating: rating, badge: badge)
                 .frame(width: width, height: width * 1.5)
-                .hoverLift()
+                .gTilt()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.gCardTitle)

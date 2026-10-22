@@ -173,7 +173,7 @@ struct PlayerScreen: View {
                     VStack {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "waveform.badge.exclamationmark")
-                                .foregroundStyle(Palette.warn)
+                                .foregroundStyle(GColor.warning)
                             Text("«\(mismatch.wanted)» в этой раздаче не нашлась — играет «\(mismatch.playing)». Сменить можно в меню субтитров и озвучки.")
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(.white)
@@ -434,9 +434,8 @@ struct PlayerScreen: View {
                     ZStack(alignment: .bottom) {
                         Capsule().fill(.white.opacity(0.18))
                         Capsule()
-                            .fill(Palette.accentGradient)
+                            .fill(.white)
                             .frame(height: proxy.size.height * CGFloat(adjust.level))
-                            .shadow(color: Palette.accent.opacity(0.6), radius: 6)
                     }
                 }
                 .frame(width: 6, height: 130)
@@ -512,33 +511,23 @@ struct PlayerScreen: View {
     }
 
     private var minimizeButton: some View {
-        Button { center.minimize() } label: {
-            Image(systemName: "chevron.down")
-                .font(.headline)
-                .frame(width: 42, height: 42)
-                .background(.ultraThinMaterial, in: .circle)
-        }
+        GIconButton("chevron.down", variant: .glass, help: "Свернуть") { center.minimize() }
     }
 
     private var closeButton: some View {
-        Button { center.close() } label: {
-            Image(systemName: "xmark")
-                .font(.headline)
-                .frame(width: 42, height: 42)
-                .background(.ultraThinMaterial, in: .circle)
-        }
+        GIconButton("xmark", variant: .glass, help: "Закрыть") { center.close() }
     }
 
     private func titleBlock(_ request: PlaybackRequest) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(request.title)
-                .font(.headline)
+                .font(.system(size: 16, weight: .semibold))
                 .lineLimit(1)
             let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
             if !details.isEmpty {
                 Text(details.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.gCaption)
+                    .foregroundStyle(GColor.onImageSecondary)
                     .lineLimit(1)
             }
         }
@@ -555,15 +544,18 @@ struct PlayerScreen: View {
             }
             Button { showsCast = true } label: {
                 Image(systemName: video.castingTo == nil ? "tv" : "tv.inset.filled")
-                    .foregroundStyle(video.castingTo == nil ? .white : Palette.accentSoft)
+                    .foregroundStyle(.white)
+                    .symbolEffect(.pulse, isActive: video.castingTo != nil)
                     .frame(width: 38, height: 40)
             }
             tracksMenu
             moreMenu
         }
-        .font(.headline)
+        .font(.system(size: 15, weight: .semibold))
         .padding(.horizontal, 4)
         .background(.ultraThinMaterial, in: .capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
+        .environment(\.colorScheme, .dark)
     }
 
     /// Скорость, кадр, блокировка, звук и субтитры — всё, что нужно редко.
@@ -667,7 +659,8 @@ struct PlayerScreen: View {
                     .contentTransition(.symbolEffect(.replace.downUp))
                     .frame(width: 84, height: 84)
                     .background(.ultraThinMaterial, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.12)) }
+                    .overlay { Circle().strokeBorder(.white.opacity(0.18)) }
+                    .environment(\.colorScheme, .dark)
             }
             .buttonStyle(.pressable(scale: 0.9))
             Button { skip(forward: true); scheduleHide() } label: {
@@ -701,50 +694,41 @@ struct PlayerScreen: View {
                 Spacer()
                 Text("−" + Self.format(max(0, video.duration - (scrubbing ?? video.time))))
             }
-            .font(.caption.weight(.medium).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.75))
+            .font(.system(size: 12, weight: .medium).monospacedDigit())
+            .foregroundStyle(GColor.onImageSecondary)
         }
     }
 
     private var failure: some View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.largeTitle)
-                .foregroundStyle(Palette.warn)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(GColor.warning)
             Text("Не удалось открыть видео")
-                .font(.headline)
+                .font(.gHeadline)
             Text("Раздача могла перестать отдавать данные.")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.7))
+                .font(.gCallout)
+                .foregroundStyle(GColor.onImageSecondary)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 10) {
-                Button("Ещё раз") { center.retry() }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(.white.opacity(0.14), in: .capsule)
+            HStack(spacing: GSpace.s) {
+                GButton("Ещё раз", symbol: "arrow.clockwise", variant: .glass) { center.retry() }
                 if center.canFindAnotherSource {
-                    Button("Другая раздача") { center.findAnotherSource() }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.onAccent)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(Palette.accentGradient, in: .capsule)
+                    GButton("Другая раздача", symbol: "arrow.triangle.swap", variant: .primary) { center.findAnotherSource() }
                 }
             }
-            Button("Закрыть") { center.close() }
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
+            GButton("Закрыть", variant: .ghost, size: .small) { center.close() }
         }
         .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
         .padding(32)
     }
 
     private func castingBanner(_ target: CastTarget) -> some View {
         VStack(spacing: 12) {
             Image(systemName: target.isChromecast ? "tv.and.mediabox" : "tv")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Palette.accentGradient)
+                .font(.system(size: 44, weight: .ultraLight))
+                .foregroundStyle(.white)
+                .symbolEffect(.pulse)
             Text("Идёт на «\(target.name)»")
                 .font(.headline)
             Text("Управляйте воспроизведением здесь")
@@ -843,8 +827,8 @@ struct PlayerScreen: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: "pip")
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(Palette.accentSoft)
+                    .font(.system(size: 44, weight: .ultraLight))
+                    .foregroundStyle(.white)
                     .symbolEffect(.pulse, isActive: video.pictureInPicture.isStarting)
                 Text(video.pictureInPicture.isStarting ? "Открываем окошко…" : "Видео в окошке")
                     .font(.title3.weight(.bold))
@@ -853,24 +837,11 @@ struct PlayerScreen: View {
                     .foregroundStyle(.white.opacity(0.6))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 280)
-                HStack(spacing: 12) {
-                    Button { center.minimize() } label: {
-                        Text("Свернуть")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 11)
-                            .background(.white.opacity(0.12), in: .capsule)
-                    }
-                    Button { video.pictureInPicture.restore() } label: {
-                        Label("Вернуть сюда", systemImage: "pip.exit")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Palette.onAccent)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 11)
-                            .background(Palette.accentGradient, in: .capsule)
-                    }
+                HStack(spacing: GSpace.s) {
+                    GButton("Свернуть", variant: .glass) { center.minimize() }
+                    GButton("Вернуть сюда", symbol: "pip.exit", variant: .primary) { video.pictureInPicture.restore() }
                 }
-                .buttonStyle(.pressable)
+                .environment(\.colorScheme, .dark)
                 .padding(.top, 6)
             }
             .foregroundStyle(.white)
@@ -893,7 +864,7 @@ struct PlayerScreen: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
                         .background(.ultraThinMaterial, in: .capsule)
-                        .overlay { Capsule().strokeBorder(Palette.accent.opacity(0.5)) }
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.22)) }
                         .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(.pressable)
@@ -926,7 +897,7 @@ struct PlayerScreen: View {
                             .lineLimit(1)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(Palette.accentSoft)
+                            .foregroundStyle(.white.opacity(0.7))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
@@ -949,10 +920,8 @@ struct PlayerScreen: View {
                 Spacer()
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("СЛЕДУЮЩАЯ СЕРИЯ")
-                            .font(.caption2.weight(.heavy))
-                            .tracking(1)
-                            .foregroundStyle(Palette.accentSoft)
+                        Text("Следующая серия")
+                            .gEyebrowStyle(GColor.onImageSecondary)
                         Text(next.label ?? "С тем же переводом")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
@@ -968,7 +937,7 @@ struct PlayerScreen: View {
                             Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                             Circle()
                                 .trim(from: 0, to: CGFloat(nextCountdown ?? 10) / 10)
-                                .stroke(Palette.accentGradient, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Image(systemName: "play.fill")
                                 .font(.system(size: 15, weight: .bold))
@@ -990,10 +959,10 @@ struct PlayerScreen: View {
                 .padding(.leading, 18)
                 .padding(.trailing, 12)
                 .padding(.vertical, 12)
-                .background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Palette.accent.opacity(0.35))
+                    RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous)
+                        .strokeBorder(.white.opacity(0.16))
                 }
                 .environment(\.colorScheme, .dark)
             }
@@ -1018,13 +987,13 @@ struct PlayerScreen: View {
             HStack(spacing: 10) {
                 switch state {
                 case .searching:
-                    ProgressView().tint(.white).controlSize(.small)
+                    GSpinner(size: 14)
                     Text("Раздача застряла — ищем другую с тем же переводом")
                 case .switched:
-                    Image(systemName: "arrow.triangle.swap").foregroundStyle(Palette.accentSoft)
+                    Image(systemName: "arrow.triangle.swap").foregroundStyle(GColor.positive)
                     Text("Переключились на живую раздачу")
                 case .failed:
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.warn)
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(GColor.warning)
                     Text("Живой раздачи с этим переводом не нашлось — ждём эту")
                 }
             }
@@ -1033,9 +1002,11 @@ struct PlayerScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(.ultraThinMaterial, in: .capsule)
+            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 20)
             .padding(.top, controlsVisible ? 80 : 30)
+            .transition(.move(edge: .top).combined(with: .opacity))
             Spacer()
         }
         .allowsHitTesting(false)
@@ -1090,16 +1061,19 @@ struct PlayerScreen: View {
             Spacer()
             HStack(spacing: 14) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(GColor.onImageSecondary)
                 Text("Продолжаем с \(Self.format(position))")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
                 Button("С начала") { center.restartFromBeginning() }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Palette.accent)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .underline()
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .background(.ultraThinMaterial, in: .capsule)
+            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
+            .environment(\.colorScheme, .dark)
             .padding(.bottom, controlsVisible ? 120 : 40)
         }
         .foregroundStyle(.white)
@@ -1149,22 +1123,22 @@ private struct Scrubber: View {
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(.white.opacity(0.22))
-                    .frame(height: dragging ? 8 : 4)
+                    .frame(height: dragging ? 7 : 3)
                 Capsule()
-                    .fill(Palette.accent)
-                    .frame(width: max(0, width * fraction), height: dragging ? 8 : 4)
-                    .shadow(color: Palette.accent.opacity(0.6), radius: dragging ? 8 : 4)
+                    .fill(.white)
+                    .frame(width: max(0, width * fraction), height: dragging ? 7 : 3)
                 Circle()
                     .fill(.white)
-                    .frame(width: dragging ? 22 : 14, height: dragging ? 22 : 14)
-                    .shadow(color: .black.opacity(0.4), radius: 4)
-                    .offset(x: width * fraction - (dragging ? 11 : 7))
+                    .frame(width: dragging ? 20 : 12, height: dragging ? 20 : 12)
+                    .shadow(color: .black.opacity(0.35), radius: 4)
+                    .offset(x: width * fraction - (dragging ? 10 : 6))
                 if dragging {
                     Text(PlayerScreen.format(value))
                         .font(.caption.weight(.bold).monospacedDigit())
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(.ultraThinMaterial, in: .capsule)
+                        .environment(\.colorScheme, .dark)
                         .fixedSize()
                         .offset(
                             x: min(max(0, width * fraction - 30), width - 60),
@@ -1192,15 +1166,14 @@ private struct Scrubber: View {
     }
 }
 
-/// Вращающаяся дуга цвета акцента — ожидание данных.
+/// Вращающаяся белая дуга — ожидание данных.
 private struct LoadingArc: View {
     @State private var spin = false
 
     var body: some View {
         Circle()
             .trim(from: 0, to: 0.28)
-            .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            .shadow(color: Palette.accent.opacity(0.7), radius: 8)
+            .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
             .rotationEffect(.degrees(spin ? 360 : 0))
             .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
             .onAppear { spin = true }

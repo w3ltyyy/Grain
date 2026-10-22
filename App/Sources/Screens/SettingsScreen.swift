@@ -13,6 +13,7 @@ struct SettingsScreen: View {
     @AppStorage("autoPiP") private var autoPiP = true
     @AppStorage("shareOnWiFi") private var shareOnWiFi = true
     @AppStorage("episodeAlerts") private var episodeAlerts = false
+    @AppStorage("macNavigation") private var macNavigation = "dock"
 
     @State private var health: HealthState = .unknown
     @State private var cacheBytes: Int64?
@@ -198,6 +199,18 @@ struct SettingsScreen: View {
                         case .dark: "Тёмная"
                         case .light: "Светлая"
                         case .system: "Как в системе"
+                        }
+                    }
+                }
+                if GPlatform.isMac {
+                    GDivider()
+                    HStack {
+                        Text("Навигация").font(.gBody).foregroundStyle(GColor.textPrimary)
+                        Spacer()
+                        GSegmented(["dock", "sidebar"], selection: $macNavigation) {
+                            $0 == "dock" ? "Панель снизу" : "Боковая панель"
+                        } symbol: {
+                            $0 == "dock" ? "dock.rectangle" : "sidebar.left"
                         }
                     }
                 }

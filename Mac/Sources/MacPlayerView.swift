@@ -137,13 +137,14 @@ struct MacPlayerView: View {
             if let request = center.request {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(request.title)
-                        .font(.title3.weight(.bold))
+                        .font(.system(size: 18, weight: .semibold))
+                        .tracking(-0.2)
                         .lineLimit(1)
                     let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
                     if !details.isEmpty {
                         Text(details.joined(separator: " · "))
-                            .font(.callout)
-                            .foregroundStyle(.white.opacity(0.65))
+                            .font(.gCallout)
+                            .foregroundStyle(GColor.onImageSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -160,6 +161,7 @@ struct MacPlayerView: View {
             }
             .padding(.horizontal, 4)
             .background(.ultraThinMaterial, in: .capsule)
+            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             roundButton("xmark", help: "Закрыть плеер") { center.close() }
         }
     }
@@ -198,9 +200,10 @@ struct MacPlayerView: View {
                     plainButton("goforward.10", size: 18, help: "Вперёд на 10 секунд (→)") { skip(10) }
                 }
 
-                Text("\(Self.format(scrubbing ?? video.time)) / \(Self.format(video.duration))")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.8))
+                (Text(Self.format(scrubbing ?? video.time)).foregroundStyle(.white)
+                    + Text("  /  \(Self.format(video.duration))").foregroundStyle(GColor.onImageSecondary))
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .contentTransition(.numericText())
 
                 Spacer(minLength: 8)
 
@@ -214,16 +217,10 @@ struct MacPlayerView: View {
                 volumeControl
 
                 if let next = center.request?.next {
-                    Button {
+                    GButton(next.label.map { "Далее: \($0)" } ?? "Следующая серия", symbol: "forward.end.fill",
+                            variant: .glass, size: .small) {
                         playNext(byViewer: true)
-                    } label: {
-                        Label(next.label.map { "Далее: \($0)" } ?? "Следующая серия", systemImage: "forward.end.fill")
-                            .font(.callout.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(.white.opacity(0.14), in: .capsule)
                     }
-                    .buttonStyle(.plain)
                     .help("Следующая серия (N)")
                 }
             }
@@ -299,12 +296,12 @@ struct MacPlayerView: View {
             }
             .buttonStyle(.plain)
             .help("Звук (M)")
-            Slider(
+            GSlider(
                 value: Binding(get: { Double(video.isMuted ? 0 : video.volume) }, set: { video.setVolume(Int($0)) }),
                 in: 0...200
             )
-            .controlSize(.mini)
-            .frame(width: 90)
+            .tint(.white)
+            .frame(width: 96)
         }
     }
 
@@ -368,13 +365,13 @@ struct MacPlayerView: View {
             }
             if let position = center.resumeBanner {
                 HStack(spacing: 14) {
-                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Palette.accentSoft)
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.white)
                     Text("Продолжаем с \(Self.format(position))")
                         .font(.callout.weight(.semibold))
                     Button("С начала") { center.restartFromBeginning() }
                         .buttonStyle(.plain)
                         .font(.callout.weight(.bold))
-                        .foregroundStyle(Palette.accentSoft)
+                        .foregroundStyle(Color.white)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 11)
@@ -406,7 +403,7 @@ struct MacPlayerView: View {
                 Text("СЛЕДУЮЩАЯ СЕРИЯ")
                     .font(.caption2.weight(.heavy))
                     .tracking(1)
-                    .foregroundStyle(Palette.accentSoft)
+                    .foregroundStyle(Color.white)
                 Text(next.label ?? "С тем же переводом")
                     .font(.headline)
                     .lineLimit(1)
@@ -421,7 +418,7 @@ struct MacPlayerView: View {
                     Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                     Circle()
                         .trim(from: 0, to: CGFloat(countdown ?? 10) / 10)
-                        .stroke(Palette.accentGradient, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Image(systemName: "play.fill")
                         .font(.system(size: 16, weight: .bold))
@@ -446,7 +443,7 @@ struct MacPlayerView: View {
         .padding(.vertical, 14)
         .background(.ultraThinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.accent.opacity(0.35))
+            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.16))
         }
         .environment(\.colorScheme, .dark)
     }
@@ -495,7 +492,7 @@ struct MacPlayerView: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.largeTitle)
-                .foregroundStyle(Palette.warn)
+                .foregroundStyle(GColor.warning)
             Text("Не удалось открыть видео")
                 .font(.title3.weight(.bold))
             Text("Раздача могла перестать отдавать данные.")
@@ -524,7 +521,7 @@ struct MacPlayerView: View {
             VStack(spacing: 14) {
                 Image(systemName: "pip")
                     .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(Palette.accentSoft)
+                    .foregroundStyle(Color.white)
                     .symbolEffect(.pulse, isActive: video.pictureInPicture.isStarting)
                 Text(video.pictureInPicture.isStarting ? "Открываем окошко…" : "Видео в окошке")
                     .font(.title3.weight(.bold))
@@ -576,18 +573,20 @@ struct MacPlayerView: View {
     private func banner(_ text: String, symbol: String, busy: Bool) -> some View {
         HStack(spacing: 10) {
             if busy {
-                ProgressView().controlSize(.small).tint(.white)
+                GSpinner(size: 14)
             } else {
-                Image(systemName: symbol).foregroundStyle(Palette.accentSoft)
+                Image(systemName: symbol).foregroundStyle(.white)
             }
             Text(text)
-                .font(.callout.weight(.semibold))
+                .font(.system(size: 13.5, weight: .semibold))
                 .multilineTextAlignment(.leading)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 11)
         .frame(maxWidth: 560)
         .background(.ultraThinMaterial, in: .capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
+        .transition(.move(edge: .top).combined(with: .opacity))
         .environment(\.colorScheme, .dark)
     }
 
@@ -599,30 +598,25 @@ struct MacPlayerView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 11)
                 .background(.ultraThinMaterial, in: .capsule)
-                .overlay { Capsule().strokeBorder(accent ? Palette.accent.opacity(0.6) : .white.opacity(0.15)) }
+                .overlay { Capsule().strokeBorder(.white.opacity(accent ? 0.4 : 0.15)) }
                 .environment(\.colorScheme, .dark)
         }
         .buttonStyle(.plain)
     }
 
     private func roundButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
-                .frame(width: 38, height: 38)
-                .background(.ultraThinMaterial, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        GIconButton(symbol, variant: .glass, help: help, action: action)
     }
 
+    /// Кнопка внутри стеклянной капсулы: без своей подложки, подсветка —
+    /// только под курсором.
     private func capsuleButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 34, height: 34)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlayerHoverStyle())
         .help(help)
     }
 
@@ -633,7 +627,7 @@ struct MacPlayerView: View {
                 .frame(width: 38, height: 38)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlayerHoverStyle())
         .help(help)
     }
 
@@ -754,6 +748,35 @@ struct MacPlayerView: View {
     }
 }
 
+// MARK: - Кнопка под курсором
+
+/// Кнопка плеера без подложки: под курсором — мягкий круг, при нажатии —
+/// проседание.
+private struct PlayerHoverStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PlayerHoverLabel(configuration: configuration)
+    }
+}
+
+private struct PlayerHoverLabel: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        configuration.label
+            .background {
+                Circle()
+                    .fill(.white.opacity(configuration.isPressed ? 0.22 : hovering ? 0.12 : 0))
+            }
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(GMotion.snappy, value: configuration.isPressed)
+            .animation(GMotion.fade, value: hovering)
+            .onHover { hovering = $0 && isEnabled }
+    }
+}
+
 // MARK: - Шкала
 
 /// Шкала времени: главы файла отмечены зазорами, при наведении — время и
@@ -783,9 +806,8 @@ private struct MacScrubber: View {
                         .frame(width: hover, height: active ? 7 : 4)
                 }
                 Capsule()
-                    .fill(Palette.accentGradient)
+                    .fill(.white)
                     .frame(width: max(0, width * fraction), height: active ? 7 : 4)
-                    .shadow(color: Palette.accent.opacity(0.6), radius: 6)
                 ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
                     if duration > 0 {
                         Rectangle()

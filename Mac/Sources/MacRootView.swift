@@ -8,6 +8,9 @@ import GrainPlayer
 struct MacRootView: View {
     @Environment(AppModel.self) private var model
     @State private var columns = NavigationSplitViewVisibility.all
+    /// Навигация: «dock» — плавающая панель внизу окна, «sidebar» —
+    /// боковая панель.
+    @AppStorage("macNavigation") private var navigation = "dock"
 
     private var center: PlayerCenter { model.player }
     private var playerCoversWindow: Bool { center.isActive && center.mode == .full }
@@ -15,19 +18,32 @@ struct MacRootView: View {
     var body: some View {
         @Bindable var model = model
         ZStack {
-            NavigationSplitView(columnVisibility: $columns) {
-                MacSidebar()
-                    .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 280)
-            } detail: {
-                section(model.selectedTab)
-                    .id("\(model.selectedTab)-\(model.themeRevision)")
-                    // Название окна уже в боковой панели.
-                    .toolbar(removing: .title)
+            Group {
+                if navigation == "sidebar" {
+                    NavigationSplitView(columnVisibility: $columns) {
+                        MacSidebar()
+                            .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 280)
+                    } detail: {
+                        content
+                    }
+                } else {
+                    content
+                        // Лента уходит под панель, но последняя строка над
+                        // ней не прячется.
+                        .safeAreaPadding(.bottom, 76)
+                        .overlay(alignment: .bottom) {
+                            MacDock()
+                                .padding(.bottom, 18)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if center.isActive, center.mode == .mini {
                     MacMiniPlayer()
                         .padding(20)
+                        // Над нижней панелью, а не поверх неё.
+                        .padding(.bottom, navigation == "sidebar" ? 0 : 66)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -60,6 +76,19 @@ struct MacRootView: View {
             .frame(minWidth: 760, minHeight: 620)
             .environment(model)
         }
+    }
+
+    /// Раздел с мягкой сменой: старый растворяется с размытием, новый
+    /// проявляется — без резкого щелчка.
+    private var content: some View {
+        ZStack {
+            section(model.selectedTab)
+                .id("\(model.selectedTab)-\(model.themeRevision)")
+                .transition(.blurReplace)
+        }
+        .animation(.smooth(duration: 0.35), value: model.selectedTab)
+        // Название окна — в панели навигации.
+        .toolbar(removing: .title)
     }
 
     @ViewBuilder

@@ -14,6 +14,7 @@ struct GrainMacApp: App {
     @State private var model: AppModel
     private let notificationRouter = NotificationRouter()
     @AppStorage("appearance") private var appearance = Appearance.dark
+    @State private var showsSplash = true
 
     init() {
         let model = AppModel()
@@ -24,7 +25,14 @@ struct GrainMacApp: App {
 
     var body: some Scene {
         Window("Grain", id: "main") {
-            MacRootView()
+            ZStack {
+                MacRootView()
+                if showsSplash {
+                    // Та же заставка, что на iPhone: луч проектора и название.
+                    SplashView { showsSplash = false }
+                        .zIndex(10)
+                }
+            }
                 .environment(model)
                 .tint(Palette.accent)
                 .preferredColorScheme(appearance.colorScheme)

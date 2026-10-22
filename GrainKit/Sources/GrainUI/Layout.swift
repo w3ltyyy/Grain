@@ -315,6 +315,46 @@ public struct HoverLift: ViewModifier {
     }
 }
 
+/// Наклон под курсором: карточка поворачивается к мыши на несколько
+/// градусов, по ней скользит блик — как глянцевая открытка в руке. На
+/// iPhone курсора нет, и карточка остаётся ровной.
+public struct GTilt: ViewModifier {
+    var degrees: Double = 7
+    var cornerRadius: CGFloat = GRadius.card
+    @State private var point: CGPoint?
+    @State private var size: CGSize = .zero
+
+    public func body(content: Content) -> some View {
+        let x = point.map { ($0.x / max(1, size.width)) - 0.5 } ?? 0
+        let y = point.map { ($0.y / max(1, size.height)) - 0.5 } ?? 0
+        content
+            .overlay {
+                // Блик идёт за курсором, мягкий и почти незаметный.
+                if let point {
+                    RadialGradient(colors: [.white.opacity(0.16), .clear], center: .init(
+                        x: point.x / max(1, size.width), y: point.y / max(1, size.height)
+                    ), startRadius: 0, endRadius: max(size.width, size.height) * 0.7)
+                    .blendMode(.plusLighter)
+                    .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+                    .allowsHitTesting(false)
+                }
+            }
+            .rotation3DEffect(.degrees(-y * degrees), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .rotation3DEffect(.degrees(x * degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .scaleEffect(point == nil ? 1 : 1.035)
+            .shadow(color: .black.opacity(point == nil ? 0 : 0.35), radius: 18, x: -x * 10, y: 10 - y * 6)
+            .animation(.spring(response: 0.35, dampingFraction: 0.75), value: point == nil)
+            .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.8), value: point)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location): point = location
+                case .ended: point = nil
+                }
+            }
+    }
+}
+
 private struct AppearModifier: ViewModifier {
     let delay: Double
     @State private var visible = false
@@ -332,6 +372,11 @@ private struct AppearModifier: ViewModifier {
 
 public extension View {
     func hoverLift(_ scale: CGFloat = 1.03) -> some View { modifier(HoverLift(scale: scale)) }
+
+    /// Наклон и блик под курсором — для постеров.
+    func gTilt(_ degrees: Double = 7, cornerRadius: CGFloat = GRadius.card) -> some View {
+        modifier(GTilt(degrees: degrees, cornerRadius: cornerRadius))
+    }
 
     /// Появление снизу с задержкой по порядку — для лент и секций.
     func appear(delay: Double = 0) -> some View { modifier(AppearModifier(delay: delay)) }

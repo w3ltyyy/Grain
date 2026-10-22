@@ -1,0 +1,174 @@
+import SwiftUI
+import GrainPlayer
+
+/// Навигация внизу окна — плавающая стеклянная панель вместо боковой.
+///
+/// Выбранный раздел — светлая «пилюля» со значком и подписью, она
+/// переезжает к новому разделу пружиной; остальные — только значки, с
+/// подсказкой под курсором. Справа — то, что сейчас играет: щелчок
+/// разворачивает плеер. Окно целиком отдано кадрам, а панель не мешает
+/// ни ленте, ни карточке.
+struct MacDock: View {
+    @Environment(AppModel.self) private var model
+    @Namespace private var pill
+
+    struct Item: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let symbol: String
+    }
+
+    private var items: [Item] {
+        var list = [
+            Item(id: "home", title: "Главная", symbol: "play.rectangle.on.rectangle"),
+            Item(id: "search", title: "Поиск", symbol: "magnifyingglass"),
+            Item(id: "profile", title: "Профиль", symbol: "person.crop.circle"),
+        ]
+        if model.showsDownloadsTab || !model.downloads.records.isEmpty {
+            list.append(Item(id: "downloads", title: "Загрузки", symbol: "arrow.down.circle"))
+        }
+        return list
+    }
+
+    var body: some View {
+        HStack(spacing: GSpace.xs) {
+            wordmark
+                .padding(.leading, GSpace.m)
+                .padding(.trailing, GSpace.s)
+            ForEach(items) { item in
+                DockButton(item: item, selected: model.selectedTab == item.id, pill: pill,
+                           badge: item.id == "downloads" ? model.downloads.activeCount : 0) {
+                    select(item.id)
+                }
+            }
+            Rectangle()
+                .fill(GColor.hairlineStrong)
+                .frame(width: 1, height: 22)
+                .padding(.horizontal, GSpace.xs)
+            DockButton(item: Item(id: "settings", title: "Настройки", symbol: "gearshape"),
+                       selected: model.selectedTab == "settings", pill: pill) {
+                select("settings")
+            }
+            if model.player.isActive, model.player.mode != .full {
+                nowPlaying
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.8, anchor: .leading).combined(with: .opacity),
+                        removal: .opacity
+                    ))
+            }
+        }
+        .padding(GSpace.xs + 1)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay { Capsule().fill(GColor.ground.opacity(0.35)) }
+        }
+        .overlay { Capsule().strokeBorder(GColor.hairlineStrong) }
+        .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+        .animation(GMotion.spring, value: model.selectedTab)
+        .animation(GMotion.spring, value: model.player.isActive)
+        .animation(GMotion.spring, value: items)
+    }
+
+    private func select(_ tab: String) {
+        guard model.selectedTab != tab else { return }
+        model.selectedTab = tab
+    }
+
+    private var wordmark: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text("Grain")
+                .font(.system(size: 15, weight: .black, design: .rounded))
+                .foregroundStyle(GColor.textPrimary)
+            Circle()
+                .fill(GColor.accent)
+                .frame(width: 4, height: 4)
+        }
+    }
+
+    /// Что играет: живые полоски и название. Щелчок — плеер во всё окно.
+    @ViewBuilder
+    private var nowPlaying: some View {
+        if let request = model.player.request {
+            Button { model.player.expand() } label: {
+                HStack(spacing: GSpace.s) {
+                    Image(systemName: model.player.video.status == .playing ? "waveform" : "pause.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .symbolEffect(.variableColor.iterative, isActive: model.player.video.status == .playing)
+                        .frame(width: 16)
+                    Text(request.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: 160, alignment: .leading)
+                }
+                .foregroundStyle(GColor.textPrimary)
+                .padding(.horizontal, GSpace.m)
+                .frame(height: 34)
+                .background(GColor.raised, in: .capsule)
+                .overlay { Capsule().strokeBorder(GColor.hairline) }
+            }
+            .buttonStyle(.pressable(scale: 0.95))
+            .help("Вернуться к фильму")
+        }
+    }
+}
+
+/// Кнопка панели: значок, у выбранной — ещё и подпись на светлой пилюле.
+private struct DockButton: View {
+    let item: MacDock.Item
+    let selected: Bool
+    let pill: Namespace.ID
+    var badge = 0
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .symbolEffect(.bounce, value: selected)
+                if selected {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .fixedSize()
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(x: -6)),
+                            removal: .opacity
+                        ))
+                }
+            }
+            .foregroundStyle(selected ? GColor.onPrimary : hovering ? GColor.textPrimary : GColor.textSecondary)
+            .padding(.horizontal, selected ? 14 : 11)
+            .frame(height: 34)
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(GColor.primaryFill)
+                        .matchedGeometryEffect(id: "pill", in: pill)
+                } else if hovering {
+                    Capsule().fill(GColor.textPrimary.opacity(0.08))
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(GColor.onPrimary)
+                        .frame(minWidth: 15, minHeight: 15)
+                        .background(GColor.primaryFill, in: .circle)
+                        .offset(x: 3, y: -3)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.pressable(scale: 0.94))
+        .onHover { hovering = $0 }
+        .animation(GMotion.fade, value: hovering)
+        .help(item.title)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
