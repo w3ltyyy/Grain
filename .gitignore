@@ -25,3 +25,7 @@ Design/3D/renders/raw/
 Design/3D/renders/preview-*
 Design/3D/renders/rc-*
 Design/3D/*.blend1
+
+# Моушн: зависимости рендера и тяжёлый мастер 1080p
+Design/Motion/node_modules/
+Design/Motion/grain-promo.mp4
