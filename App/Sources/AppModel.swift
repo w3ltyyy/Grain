@@ -250,6 +250,8 @@ final class AppModel {
     }
 
     init() {
+        // Картинки GrainUI ходят через сессию приложения: с кэшем и прокси.
+        RemoteImage.session = AppNetwork.session
         let support = AppFolder.root
         // Не `Caches`: система вправе очистить его прямо во время просмотра.
         let engineDirectory = support.appendingPathComponent("Engine", isDirectory: true)

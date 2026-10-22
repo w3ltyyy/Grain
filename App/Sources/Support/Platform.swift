@@ -1,22 +1,9 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
-/// Картинка платформы: на iPhone — UIImage, на Mac — NSImage.
-typealias PlatformImage = UIImage
 #else
 import AppKit
-typealias PlatformImage = NSImage
 #endif
-
-extension Image {
-    init(platformImage: PlatformImage) {
-        #if os(iOS)
-        self.init(uiImage: platformImage)
-        #else
-        self.init(nsImage: platformImage)
-        #endif
-    }
-}
 
 /// Панель навигации iPhone. На Mac у окна своя панель, и эти настройки
 /// к ней не относятся — модификаторы там ничего не делают.

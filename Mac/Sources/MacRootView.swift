@@ -69,6 +69,9 @@ struct MacRootView: View {
         case "profile": ProfileScreen()
         case "downloads": DownloadsScreen()
         case "settings": NavigationStack { SettingsScreen() }
+        #if DEBUG
+        case "catalog": CatalogScreen()
+        #endif
         default: HomeScreen()
         }
     }

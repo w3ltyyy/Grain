@@ -27,6 +27,9 @@ enum MacDebug {
         guard parts.count == 2 else { return }
         switch parts[0] {
         case "snapshot": snapshot(to: parts[1])
+        case "render": renderCatalog(parts[1], model: model)
+        case "scroll": NotificationCenter.default.post(name: CatalogScreen.scrollNote, object: parts[1])
+        case "theme": UserDefaults.standard.set(parts[1], forKey: "appearance")
         case "tab": model.selectedTab = parts[1]
         case "url": if let url = URL(string: parts[1]) { _ = model.handle(url) }
         case "magnet": if let url = URL(string: parts[1]) { model.openedMagnet = TorrentCandidate.fromMagnet(url) }
@@ -47,6 +50,28 @@ enum MacDebug {
                 window.setFrame(frame, display: true, animate: false)
             }
         default: break
+        }
+    }
+
+    /// `render:dark:/путь.png` — каталог GrainUI целиком одной картинкой,
+    /// с живыми постерами. Окно столько не вмещает.
+    private static func renderCatalog(_ argument: String, model: AppModel) {
+        let parts = argument.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let scheme: ColorScheme = parts[0] == "light" ? .light : .dark
+        let width = 1240.0
+        Task { @MainActor in
+            let items = (try? await model.catalog.trending()) ?? []
+            let samples = CatalogScreen.samples(items, images: model.images)
+            await RemoteImage.prefetch(samples.flatMap { [$0.poster, $0.backdrop] }.compactMap { $0 })
+            let view = GrainUICatalog(samples: samples, scrolls: false)
+                .frame(width: width)
+                .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            guard let image = renderer.cgImage else { return }
+            let rep = NSBitmapImageRep(cgImage: image)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[1]))
         }
     }
 

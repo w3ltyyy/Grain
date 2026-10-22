@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "GrainMetadata", targets: ["GrainMetadata"]),
         .library(name: "GrainPlayer", targets: ["GrainPlayer"]),
         .library(name: "GrainLibrary", targets: ["GrainLibrary"]),
+        .library(name: "GrainUI", targets: ["GrainUI"]),
     ],
     targets: [
         .target(name: "GrainCore"),
@@ -39,6 +40,8 @@ let package = Package(
         ),
         .testTarget(name: "GrainPlayerTests", dependencies: ["GrainPlayerCore"]),
         .target(name: "GrainLibrary", dependencies: ["GrainCore", "GrainMetadata"]),
+        // Дизайн-система: токены и компоненты, общие для iPhone и Mac.
+        .target(name: "GrainUI"),
         .testTarget(name: "GrainLibraryTests", dependencies: ["GrainLibrary"]),
         .testTarget(
             name: "GrainMetadataTests",
