@@ -17,14 +17,13 @@ struct MacRootView: View {
     @State private var visited: [String] = []
     /// Раздел на экране.
     @State private var shown = ""
-    /// Раздел, который въезжает: пока он невидимо стоит за краем и
-    /// раскладывается, старый уже уезжает.
-    @State private var entering: String?
-    /// Раздел, который уезжает.
-    @State private var leaving: String?
-    /// Разделы, которые уже раскладывались на экране: им пауза перед
-    /// въездом короче.
-    @State private var settled: Set<String> = []
+    /// Раздел, который уезжает, пока новый въезжает.
+    @State private var previous: String?
+    /// Раздел, который считает себя открытым: витрина и трейлеры главной
+    /// включаются по нему. Переключается, когда движение уже закончилось,
+    /// — иначе в последний миг анимации разом просыпался весь раздел и
+    /// она подтормаживала.
+    @State private var active = ""
     @State private var switchTask: Task<Void, Never>?
 
     /// Порядок разделов — как в нижней панели: от него зависит, в какую
@@ -99,27 +98,29 @@ struct MacRootView: View {
 
     /// Разделы стопкой: на экране один, остальные невидимы.
     ///
-    /// Смена в две фазы. Старый раздел сразу уезжает в сторону следующего
-    /// и растворяется; новый в это время невидимо стоит за другим краем и
-    /// успевает разложиться — первая раскладка раздела на виду давала
-    /// рывок содержимого. Потом новый въезжает пружиной. Масштаба нет:
-    /// от него по краям уезжающего экрана проступало чёрное.
+    /// Смена — одним движением, как перелистывание: новый раздел въезжает
+    /// со стороны следующей вкладки и чуть разворачивается к зрителю, как
+    /// страница, старый в это время отходит назад и гаснет. Все разделы
+    /// заранее разложены невидимо, поэтому движение начинается сразу, без
+    /// паузы на первую раскладку. Размытия нет: размывать всё окно на
+    /// каждом кадре дорого, от этого и подтормаживало.
     private var content: some View {
         GeometryReader { proxy in
-            let shift = min(proxy.size.width * 0.2, 280)
+            let width = proxy.size.width
             ZStack {
                 ForEach(visited, id: \.self) { tab in
-                    let place = placement(of: tab, shift: shift)
+                    let place = placement(of: tab, width: width)
                     section(tab)
                         .id("\(tab)-\(model.themeRevision)")
                         .frame(width: proxy.size.width, height: proxy.size.height)
-                        .environment(\.tabIsActive, tab == shown && entering == nil)
+                        .environment(\.tabIsActive, tab == active)
+                        .rotation3DEffect(.degrees(place.turn), axis: (x: 0, y: 1, z: 0),
+                                          anchor: place.turn > 0 ? .leading : .trailing, perspective: 0.35)
                         .offset(x: place.x)
-                        .opacity(place.visible ? 1 : 0)
-                        .blur(radius: place.visible ? 0 : 10)
-                        .allowsHitTesting(tab == shown && entering == nil)
+                        .opacity(place.opacity)
+                        .allowsHitTesting(tab == shown)
                         .accessibilityHidden(tab != shown)
-                        .zIndex(tab == entering ? 2 : tab == shown ? 1 : 0)
+                        .zIndex(tab == shown ? 2 : tab == previous ? 1 : 0)
                 }
             }
             .clipped()
@@ -128,50 +129,52 @@ struct MacRootView: View {
         // край экрана не светится.
         .background(GColor.ground)
         .onChange(of: model.selectedTab, initial: true) { _, tab in switchTo(tab) }
+        // Остальные разделы раскладываются заранее, пока смотрят главную.
+        .task {
+            try? await Task.sleep(for: .seconds(2.5))
+            for tab in Self.order where tab != "catalog" && !visited.contains(tab) {
+                visited.append(tab)
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
         // Название окна — в панели навигации.
         .toolbar(removing: .title)
     }
 
-    /// Где стоит раздел и виден ли он.
-    private func placement(of tab: String, shift: CGFloat) -> (x: CGFloat, visible: Bool) {
-        let target = entering ?? shown
-        let forward = Self.position(target) >= Self.position(leaving ?? shown)
-        if tab == entering { return (forward ? shift : -shift, false) }
-        if tab == leaving { return (forward ? -shift : shift, false) }
-        if tab == shown { return (0, true) }
-        return (0, false)
+    /// Где стоит раздел: сдвиг, поворот и прозрачность.
+    private func placement(of tab: String, width: CGFloat) -> (x: CGFloat, turn: Double, opacity: Double) {
+        let shift = min(width * 0.32, 420)
+        // Сторона — по месту вкладки в панели относительно открытой: те,
+        // что правее, ждут справа, левее — слева. Так новый раздел уже
+        // стоит где надо, и листание начинается в тот же кадр, что и
+        // движение пилюли.
+        let side: CGFloat = Self.position(tab) > Self.position(shown) ? 1 : -1
+        if tab == shown { return (0, 0, 1) }
+        if tab == previous { return (side * shift * 0.4, 0, 0) }
+        return (side * shift, -side * 9, 0)
     }
 
     private func switchTo(_ tab: String) {
         if !visited.contains(tab) { visited.append(tab) }
         guard !shown.isEmpty else {
             shown = tab
-            settled.insert(tab)
+            active = tab
             return
         }
-        guard tab != shown || entering != nil else { return }
+        guard tab != shown else { return }
         switchTask?.cancel()
-        let fresh = !settled.contains(tab)
-        let outgoing = entering ?? shown
+        let outgoing = shown
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+            previous = outgoing
+            shown = tab
+        }
         switchTask = Task { @MainActor in
-            // Новый раздел — за краем, без анимации.
+            try? await Task.sleep(for: .milliseconds(520))
+            guard !Task.isCancelled else { return }
+            active = tab
             var instant = Transaction()
             instant.disablesAnimations = true
-            withTransaction(instant) {
-                entering = tab
-                leaving = nil
-            }
-            // Старый уезжает.
-            withAnimation(.easeIn(duration: 0.2)) { leaving = outgoing }
-            try? await Task.sleep(for: .milliseconds(fresh ? 170 : 90))
-            guard !Task.isCancelled else { return }
-            // Новый въезжает.
-            withAnimation(.spring(response: 0.46, dampingFraction: 0.88)) {
-                shown = tab
-                entering = nil
-                leaving = nil
-            }
-            settled.insert(tab)
+            withTransaction(instant) { previous = nil }
         }
     }
 
