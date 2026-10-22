@@ -86,13 +86,26 @@ enum Palette {
 
 extension Color {
     init(light: UInt32, dark: UInt32) {
+        #if os(iOS)
         self.init(uiColor: UIColor { traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
+        #else
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return NSColor(hex: isDark ? dark : light)
+        })
+        #endif
     }
 }
 
-private extension UIColor {
+#if os(iOS)
+typealias PlatformColor = UIColor
+#else
+typealias PlatformColor = NSColor
+#endif
+
+private extension PlatformColor {
     convenience init(hex: UInt32) {
         self.init(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -113,5 +126,19 @@ struct SectionLabel: View {
             .tracking(1)
             .foregroundStyle(Palette.tertiary)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Оформление. Тёмное по умолчанию: в тёмном зале кино смотрят именно
+/// так, но светлая тема равноправна и включается в настройках.
+enum Appearance: String {
+    case system, dark, light
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .dark: .dark
+        case .light: .light
+        }
     }
 }

@@ -1,0 +1,122 @@
+import SwiftUI
+import AppKit
+import UserNotifications
+import GrainCore
+
+/// Grain для Mac.
+///
+/// Каталог, выбор раздачи, подготовка и вся логика — те же, что на iPhone:
+/// экраны общие. Своё здесь — окно с боковой панелью вместо вкладок,
+/// меню и плеер под мышь и клавиатуру.
+@main
+struct GrainMacApp: App {
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
+    @State private var model: AppModel
+    private let notificationRouter = NotificationRouter()
+    @AppStorage("appearance") private var appearance = Appearance.dark
+
+    init() {
+        let model = AppModel()
+        _model = State(initialValue: model)
+        notificationRouter.model = model
+        UNUserNotificationCenter.current().delegate = notificationRouter
+    }
+
+    var body: some Scene {
+        Window("Grain", id: "main") {
+            MacRootView()
+                .environment(model)
+                .tint(Palette.accent)
+                .preferredColorScheme(appearance.colorScheme)
+                .frame(minWidth: 980, minHeight: 640)
+                .onAppear {
+                    delegate.model = model
+                    model.warmUpEngine()
+                    #if DEBUG
+                    MacDebug.install(model: model)
+                    #endif
+                }
+                .onOpenURL { url in
+                    if model.handle(url) { return }
+                    model.openedMagnet = TorrentCandidate.fromMagnet(url)
+                }
+        }
+        .defaultSize(width: 1320, height: 840)
+        .windowToolbarStyle(.unifiedCompact)
+        .commands { MacCommands(model: model) }
+
+        Settings {
+            NavigationStack {
+                SettingsScreen()
+            }
+            .environment(model)
+            .tint(Palette.accent)
+            .preferredColorScheme(appearance.colorScheme)
+            .frame(width: 520, height: 640)
+        }
+    }
+}
+
+/// Движок — отдельная программа: при выходе её нужно погасить, иначе она
+/// осталась бы работать и держать порт и сеть.
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor weak var model: AppModel?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { model?.shutdownEngineForExit() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let model else { return }
+            model.downloads.wake()
+            Task { await EpisodeAlerts.checkIfDue(model: model) }
+        }
+    }
+}
+
+/// Меню приложения: разделы и управление воспроизведением.
+struct MacCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {}
+        CommandMenu("Перейти") {
+            Button("Главная") { model.selectedTab = "home" }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Поиск") { model.selectedTab = "search" }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("Профиль") { model.selectedTab = "profile" }
+                .keyboardShortcut("2", modifiers: .command)
+            Button("Загрузки") { model.selectedTab = "downloads" }
+                .keyboardShortcut("3", modifiers: .command)
+        }
+        CommandMenu("Воспроизведение") {
+            let center = model.player
+            Button(center.video.status == .playing ? "Пауза" : "Играть") { center.video.togglePlay() }
+                .keyboardShortcut("p", modifiers: .command)
+                .disabled(!center.isActive)
+            Button("Вперёд на 10 секунд") { center.video.skip(by: 10) }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .disabled(!center.isActive)
+            Button("Назад на 10 секунд") { center.video.skip(by: -10) }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+                .disabled(!center.isActive)
+            Divider()
+            Button("Следующая серия") { Task { await center.advance() } }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+                .disabled(center.request?.next == nil)
+            Divider()
+            Button(center.mode == .full ? "Свернуть плеер" : "Развернуть плеер") {
+                center.mode == .full ? center.minimize() : center.expand()
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(!center.isActive)
+            Button("Закрыть плеер") { center.close() }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .disabled(!center.isActive)
+        }
+    }
+}

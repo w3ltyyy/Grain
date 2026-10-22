@@ -101,17 +101,3 @@ struct GrainApp: App {
         }
     }
 }
-
-/// Оформление. Тёмное по умолчанию: в тёмном зале кино смотрят именно
-/// так, но светлая тема равноправна и включается в настройках.
-enum Appearance: String {
-    case system, dark, light
-
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .dark: .dark
-        case .light: .light
-        }
-    }
-}

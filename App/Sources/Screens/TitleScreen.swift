@@ -63,14 +63,19 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 hero
                 VStack(alignment: .leading, spacing: 22) {
-                    chips
-                        .appear()
-                    watchButton
-                        .appear(delay: 0.05)
-                    secondaryActions
-                        .appear(delay: 0.08)
-                    about
-                        .appear(delay: 0.11)
+                    // На широком окне кнопки и описание — колонкой
+                    // читаемой ширины, а не во всю ширину экрана.
+                    VStack(alignment: .leading, spacing: 22) {
+                        chips
+                            .appear()
+                        watchButton
+                            .appear(delay: 0.05)
+                        secondaryActions
+                            .appear(delay: 0.08)
+                        about
+                            .appear(delay: 0.11)
+                    }
+                    .frame(maxWidth: ReadableWidth.column, alignment: .leading)
                     if show != nil { episodes.appear(delay: 0.14) }
                     if !cast.isEmpty { castRow.appear(delay: 0.17) }
                     if !similar.isEmpty { similarRow.appear(delay: 0.2) }
@@ -88,8 +93,8 @@ struct TitleScreen: View {
             if case .failed = new { return true }
             return false
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .inlineNavigationTitle()
+        .clearNavigationBar()
         .task { await loadDetails() }
         .task { await loadExtras() }
         .onAppear { model.warmUpEngine() }
@@ -109,6 +114,7 @@ struct TitleScreen: View {
             .presentationDragIndicator(.visible)
             .presentationBackground(.ultraThinMaterial)
             .presentationCornerRadius(32)
+            .closableSheet(width: 580, height: 760)
         }
         .sheet(item: $episodeSheet) { episode in
             let target = EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber)
@@ -131,12 +137,14 @@ struct TitleScreen: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Palette.ground)
+            .closableSheet(width: 600, height: 760)
         }
         .sheet(item: $playingTrailer) { trailer in
             TrailerSheet(trailer: trailer, title: item.title)
                 .presentationDetents([.medium])
                 .presentationBackground(.black)
                 .preferredColorScheme(.dark)
+                .closableSheet(width: 860, height: 600)
         }
         .navigationDestination(item: $destination) { route in
             RouteView(route: route)

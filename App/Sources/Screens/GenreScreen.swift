@@ -12,7 +12,7 @@ struct GenreScreen: View {
     @State private var isLoading = true
     @State private var error: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)]
+    private let columns = PosterGrid.columns
 
     private var kinds: [MediaKind] {
         [genre.movieID.map { _ in MediaKind.movie }, genre.showID.map { _ in MediaKind.tv }].compactMap { $0 }
@@ -37,8 +37,8 @@ struct GenreScreen: View {
         .scrollIndicators(.hidden)
         .background(Palette.ground)
         .ignoresSafeArea(edges: .top)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .clearNavigationBar()
+        .inlineNavigationTitle()
         .sensoryFeedback(.selection, trigger: kind)
         .task(id: kind) { await load() }
         .onAppear { if let first = kinds.first, !kinds.contains(kind) { kind = first } }

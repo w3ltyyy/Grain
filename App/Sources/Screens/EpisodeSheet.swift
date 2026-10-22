@@ -78,7 +78,7 @@ struct EpisodeSheet: View {
                     WatchSheet(title: item.title, item: item, options: options, target: target, initial: remembered) { voice, tier in
                         onStart(voice, tier)
                     }
-                    .navigationBarTitleDisplayMode(.inline)
+                    .inlineNavigationTitle()
                 }
             }
         }

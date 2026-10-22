@@ -10,7 +10,7 @@ struct PersonScreen: View {
     @State private var error: String?
     @State private var expanded = false
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)]
+    private let columns = PosterGrid.columns
 
     var body: some View {
         ScrollView {
@@ -32,8 +32,8 @@ struct PersonScreen: View {
         .scrollIndicators(.hidden)
         .background(alignment: .top) { backdrop }
         .background(Palette.ground)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .inlineNavigationTitle()
+        .clearNavigationBar()
         .task { await load() }
     }
 

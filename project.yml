@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: app.grain
   deploymentTarget:
     iOS: "18.0"
+    macOS: "15.0"
   createIntermediateGroups: true
   developmentLanguage: ru
 settings:
@@ -126,7 +127,97 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES
 
+  # Grain для Mac: те же экраны и логика, что на iPhone, своя оболочка —
+  # окно с боковой панелью, меню и плеер под мышь и клавиатуру.
+  GrainMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Mac/Sources
+      - path: Mac/Resources/Assets.xcassets
+      - path: App/Sources
+        excludes:
+          # Оболочка iPhone: своя точка входа, полноэкранный плеер с
+          # жестами, мини-плеер под вкладками, яркость и громкость, виджет.
+          - GrainApp.swift
+          - Screens/PlayerScreen.swift
+          - Player/PlayerHost.swift
+          - Player/AirPlay.swift
+          - Support/SystemControls.swift
+          - Support/WidgetPublisher.swift
+    configFiles:
+      Debug: App/Config/App.xcconfig
+      Release: App/Config/App.xcconfig
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Grain
+        CFBundleName: Grain
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        TMDBReadToken: $(TMDB_READ_TOKEN)
+        CFBundleDevelopmentRegion: ru
+        LSApplicationCategoryType: public.app-category.entertainment
+        NSHumanReadableCopyright: Grain
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: app.grain.magnet
+            CFBundleURLSchemes: [magnet]
+            CFBundleTypeRole: Viewer
+          - CFBundleURLName: app.grain.link
+            CFBundleURLSchemes: [grain]
+            CFBundleTypeRole: Viewer
+        NSLocalNetworkUsageDescription: Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм.
+        NSBonjourServices: [_googlecast._tcp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.grain.mac
+        PRODUCT_NAME: Grain
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Локальная сборка: подпись без сертификата, без песочницы —
+        # движок запускается отдельной программой из пакета приложения.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        COMBINE_HIDPI_IMAGES: YES
+    postBuildScripts:
+      - name: Вложить движок
+        basedOnDependencyAnalysis: false
+        script: |
+          helper="${SRCROOT}/GrainKit/Frameworks/TorrServer-macOS/torrserver"
+          if [ ! -x "$helper" ]; then
+            echo "error: нет движка для Mac — запустите GrainKit/Frameworks/fetch.sh"
+            exit 1
+          fi
+          cp -f "$helper" "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/torrserver"
+          codesign --force --sign - "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/torrserver"
+    dependencies:
+      - package: GrainKit
+        product: GrainCore
+      - package: GrainKit
+        product: GrainRelease
+      - package: GrainKit
+        product: GrainIndexers
+      - package: GrainKit
+        product: GrainTorrent
+      - package: GrainKit
+        product: GrainMetadata
+      - package: GrainKit
+        product: GrainPlayer
+      - package: GrainKit
+        product: GrainLibrary
+
 schemes:
+  GrainMac:
+    build:
+      targets:
+        GrainMac: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Grain:
     build:
       targets:

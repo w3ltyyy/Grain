@@ -1,0 +1,75 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+import GrainCore
+
+/// Только отладка: проверка окна без рук. Приложение слушает
+/// распределённое уведомление `app.grain.debug` и выполняет команды:
+/// `snapshot:/путь.png` — снимок своего окна (без разрешения на запись
+/// экрана), `tab:search` — раздел, `url:grain://…` — ссылка, `key:space` —
+/// клавиша плееру.
+@MainActor
+enum MacDebug {
+    private static var observer: NSObjectProtocol?
+
+    static func install(model: AppModel) {
+        guard observer == nil else { return }
+        observer = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("app.grain.debug"), object: nil, queue: .main
+        ) { note in
+            guard let command = note.object as? String else { return }
+            MainActor.assumeIsolated { run(command, model: model) }
+        }
+    }
+
+    private static func run(_ command: String, model: AppModel) {
+        let parts = command.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        switch parts[0] {
+        case "snapshot": snapshot(to: parts[1])
+        case "tab": model.selectedTab = parts[1]
+        case "url": if let url = URL(string: parts[1]) { _ = model.handle(url) }
+        case "magnet": if let url = URL(string: parts[1]) { model.openedMagnet = TorrentCandidate.fromMagnet(url) }
+        case "player":
+            switch parts[1] {
+            case "mini": model.player.minimize()
+            case "full": model.player.expand()
+            case "close": model.player.close()
+            case "toggle": model.player.video.togglePlay()
+            default: break
+            }
+        case "quit": NSApp.terminate(nil)
+        case "resize":
+            let size = parts[1].split(separator: "x").compactMap { Double($0) }
+            if size.count == 2, let window = mainWindow {
+                var frame = window.frame
+                frame.size = NSSize(width: size[0], height: size[1])
+                window.setFrame(frame, display: true, animate: false)
+            }
+        default: break
+        }
+    }
+
+    private static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.contentView != nil && !($0 is NSPanel) }
+    }
+
+    /// Снимок окна у WindowServer — как его видит человек, со всеми
+    /// слоями. Своё окно снимать можно без разрешения на запись экрана.
+    /// Функция в новых SDK скрыта, поэтому берётся по имени.
+    private static func snapshot(to path: String) {
+        guard let main = mainWindow else { return }
+        // Открытый лист — отдельное окно поверх главного: снимаем его.
+        let window = main.attachedSheet ?? main
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let handle = dlopen(nil, RTLD_NOW),
+              let symbol = dlsym(handle, "CGWindowListCreateImage") else { return }
+        let capture = unsafeBitCast(symbol, to: Capture.self)
+        // .null, .optionIncludingWindow, .boundsIgnoreFraming | .bestResolution
+        guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), (1 << 0) | (1 << 3))?
+            .takeRetainedValue() else { return }
+        let rep = NSBitmapImageRep(cgImage: image)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+#endif

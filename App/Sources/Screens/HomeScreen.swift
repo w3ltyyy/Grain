@@ -124,7 +124,7 @@ struct HomeScreen: View {
                 }
             }
             .background(Palette.ground)
-            .toolbar(.hidden, for: .navigationBar)
+            .hiddenNavigationBar()
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route, zoom: zoom)
             }
@@ -417,7 +417,7 @@ struct RouteView: View {
         case .title(let item, let autoplay, let source):
             if let source, let zoom {
                 TitleScreen(item: item, autoplay: autoplay)
-                    .navigationTransition(.zoom(sourceID: source, in: zoom))
+                    .zoomTransition(from: source, in: zoom)
             } else {
                 TitleScreen(item: item, autoplay: autoplay)
             }
@@ -476,7 +476,21 @@ private struct HeroCarousel: View {
         let visible: Bool
     }
 
+    #if os(iOS)
     private let height: CGFloat = 520
+    private static let titleSize: CGFloat = 34
+    private static let overviewFont = Font.subheadline
+    private static let overviewLines = 2
+    private static let captionWidth: CGFloat = .infinity
+    private static let captionInset: CGFloat = 20
+    #else
+    private let height: CGFloat = 600
+    private static let titleSize: CGFloat = 52
+    private static let overviewFont = Font.body
+    private static let overviewLines = 3
+    private static let captionWidth: CGFloat = 640
+    private static let captionInset: CGFloat = 40
+    #endif
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -505,7 +519,10 @@ private struct HeroCarousel: View {
         .sensoryFeedback(.selection, trigger: current) { _, _ in isInteracting }
         .frame(height: height)
         .overlay(alignment: .bottom) { dots.padding(.bottom, 14) }
+        #if os(iOS)
+        // На Mac название приложения — в боковой панели.
         .overlay(alignment: .topLeading) { wordmark }
+        #endif
         .visualEffect { content, proxy in
             // Оттягивание вниз: кадр растёт вверх от нижнего края.
             let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
@@ -598,17 +615,19 @@ private struct HeroCarousel: View {
             .foregroundStyle(.white.opacity(0.9))
 
             Text(item.title)
-                .font(.system(size: 34, weight: .heavy))
+                .font(.system(size: Self.titleSize, weight: .heavy))
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .shadow(color: .black.opacity(0.4), radius: 10, y: 3)
             Text(item.overview)
-                .font(.subheadline)
+                .font(Self.overviewFont)
                 .foregroundStyle(.white.opacity(0.75))
-                .lineLimit(2)
+                .lineLimit(Self.overviewLines)
         }
-        .padding(.horizontal, 20)
+        // На широком окне подпись не тянется во всю ширину кадра.
+        .frame(maxWidth: Self.captionWidth, alignment: .leading)
+        .padding(.horizontal, Self.captionInset)
         .padding(.bottom, 44)
     }
 

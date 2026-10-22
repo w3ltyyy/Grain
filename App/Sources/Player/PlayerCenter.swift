@@ -425,7 +425,9 @@ final class PlayerCenter {
         video.pause()
         let player = AVPlayer(url: reachable)
         player.allowsExternalPlayback = true
+        #if os(iOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        #endif
         player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
         player.play()
         withAnimation(.snappy) { airPlayer = player }

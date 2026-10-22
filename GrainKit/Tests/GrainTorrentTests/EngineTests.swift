@@ -19,9 +19,34 @@ final class EngineTests: XCTestCase {
         #if os(iOS)
         XCTAssertTrue(TorrentEngine.isSupported, "под iOS движок обязан быть собран")
         #else
-        XCTAssertFalse(TorrentEngine.isSupported, "под macOS слайса нет — и это ожидаемо")
+        // На Mac движок — программа в пакете приложения, у тестов её нет.
+        XCTAssertFalse(TorrentEngine.isSupported)
         #endif
     }
+
+    #if os(macOS)
+    /// Программа TorrServer для Mac из Frameworks/fetch.sh — если скачана.
+    private var macHelper: URL? {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Frameworks/TorrServer-macOS/torrserver")
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+
+    /// На Mac движок поднимается отдельным процессом, отвечает по
+    /// localhost, а после остановки процесса больше нет.
+    func testMacHelperStartsAndStops() async throws {
+        let helper = try XCTUnwrap(macHelper, "движок для Mac не скачан: Frameworks/fetch.sh")
+        let engine = TorrentEngine(dataDirectory: makeDataDirectory(), preferredPort: 18300, helper: helper)
+        let port = try await engine.start()
+        let url = URL(string: "http://127.0.0.1:\(port)/echo")!
+        let (_, response) = try await URLSession.shared.data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        await engine.stop()
+        let alive = await HTTPServerProbe().waitUntilReady(port: port, timeout: 1)
+        XCTAssertFalse(alive, "движок должен закрыться вместе с приложением")
+    }
+    #endif
 
     #if os(iOS)
 

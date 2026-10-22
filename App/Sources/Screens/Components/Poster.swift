@@ -9,7 +9,7 @@ struct CatalogImage: View {
     let url: URL?
     var contentMode: ContentMode = .fill
 
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
 
     var body: some View {
         // Картинка лежит в overlay, а не в стеке: заполняющее изображение
@@ -35,7 +35,7 @@ struct CatalogImage: View {
             }
             .overlay {
                 if let image {
-                    Image(uiImage: image)
+                    Image(platformImage: image)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                         .transition(.opacity)
@@ -52,7 +52,7 @@ struct CatalogImage: View {
             return
         }
         guard let (data, _) = try? await AppNetwork.session.data(from: url),
-              let decoded = UIImage(data: data) else { return }
+              let decoded = PlatformImage(data: data) else { return }
         ImageMemory.shared.setObject(decoded, forKey: url as NSURL)
         withAnimation(.easeOut(duration: 0.2)) { image = decoded }
     }
@@ -66,7 +66,7 @@ extension CatalogImage {
             for url in urls where ImageMemory.shared.object(forKey: url as NSURL) == nil {
                 group.addTask {
                     guard let (data, _) = try? await AppNetwork.session.data(from: url),
-                          let decoded = UIImage(data: data) else { return }
+                          let decoded = PlatformImage(data: data) else { return }
                     ImageMemory.shared.setObject(decoded, forKey: url as NSURL)
                 }
             }
@@ -77,8 +77,8 @@ extension CatalogImage {
 /// Уже декодированные картинки: при прокрутке ленты туда-обратно
 /// декодировать заново незачем.
 private enum ImageMemory {
-    nonisolated(unsafe) static let shared: NSCache<NSURL, UIImage> = {
-        let cache = NSCache<NSURL, UIImage>()
+    nonisolated(unsafe) static let shared: NSCache<NSURL, PlatformImage> = {
+        let cache = NSCache<NSURL, PlatformImage>()
         cache.totalCostLimit = 80 << 20
         return cache
     }()

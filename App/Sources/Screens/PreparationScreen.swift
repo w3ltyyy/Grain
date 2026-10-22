@@ -107,11 +107,11 @@ struct PreparationScreen: View {
         .background(.black)
         .preferredColorScheme(.dark)
         .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .inlineNavigationTitle()
+        .clearNavigationBar()
         // Панель вкладок спрятана, чтобы кадр был во весь экран; выезжает
         // на мгновение, когда в неё летит загрузка.
-        .toolbar(showsTabBar ? .visible : .hidden, for: .tabBar)
+        .tabBarVisible(showsTabBar)
         .animation(Motion.spring, value: showsTabBar)
         .toolbar { episodeMenu }
         .toolbar { downloadButton }
@@ -299,7 +299,7 @@ struct PreparationScreen: View {
         // Выбор серии — когда раздача пак без цели, или когда нужная серия
         // не нашлась и выбирать приходится вручную.
         if let layout, layout.episodes.count > 1, session.target == nil || manualPick || file == nil {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     ForEach(layout.episodes.prefix(80)) { entry in
                         Button {
@@ -340,7 +340,7 @@ struct PreparationScreen: View {
     @ToolbarContentBuilder
     private var downloadButton: some ToolbarContent {
         if let file {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     download(file)
                 } label: {
@@ -396,7 +396,7 @@ struct PreparationScreen: View {
             return
         }
         let frame = downloadButtonFrame == .zero
-            ? CGRect(x: UIScreen.main.bounds.width - 64, y: 70, width: 44, height: 44)
+            ? CGRect(x: Self.screenWidth - 64, y: 70, width: 44, height: 44)
             : downloadButtonFrame
         showsTabBar = true
         Task {
@@ -790,6 +790,16 @@ struct PreparationScreen: View {
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
+    }
+
+    /// Ширина экрана — откуда вылетает кнопка загрузки, если её место ещё
+    /// не измерено.
+    private static var screenWidth: CGFloat {
+        #if os(iOS)
+        UIScreen.main.bounds.width
+        #else
+        NSScreen.main?.frame.width ?? 1200
+        #endif
     }
 
     /// Выгружает раздачи из памяти, чтобы не греть устройство впустую.

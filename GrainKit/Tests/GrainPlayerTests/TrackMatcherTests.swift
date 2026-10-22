@@ -1,5 +1,5 @@
 import XCTest
-@testable import GrainPlayer
+@testable import GrainPlayerCore
 
 /// Какая дорожка включится под выбранный перевод.
 final class TrackMatcherTests: XCTestCase {

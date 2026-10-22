@@ -146,7 +146,7 @@ public enum TrackMatcher {
     }
 
     /// Имя, которое VLC даёт внешней дорожке без метаданных: «Track 3».
-    static func isGenericName(_ name: String) -> Bool {
+    public static func isGenericName(_ name: String) -> Bool {
         let lowered = name.lowercased()
         return lowered.hasPrefix("track ") || lowered.hasPrefix("дорожка ")
     }

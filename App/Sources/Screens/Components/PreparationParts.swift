@@ -81,7 +81,7 @@ struct FilmGrain: View {
             let dy = CGFloat((seed * 104_729).truncatingRemainder(dividingBy: 1)) * 160
             GeometryReader { proxy in
                 if let noise = GrainTexture.image {
-                    Image(uiImage: noise)
+                    Image(decorative: noise, scale: 2)
                         .resizable(resizingMode: .tile)
                         .frame(width: proxy.size.width + 200, height: proxy.size.height + 200)
                         .offset(x: -dx, y: -dy)
@@ -96,7 +96,7 @@ struct FilmGrain: View {
 
 /// Текстура шума, посчитанная один раз на всё приложение.
 private enum GrainTexture {
-    static let image: UIImage? = {
+    static let image: CGImage? = {
         let random = CIFilter.randomGenerator()
         let mono = CIFilter.colorControls()
         mono.inputImage = random.outputImage
@@ -105,7 +105,7 @@ private enum GrainTexture {
         guard let output = mono.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: 160, height: 160)),
               let cg = CIContext().createCGImage(output, from: output.extent)
         else { return nil }
-        return UIImage(cgImage: cg, scale: 2, orientation: .up)
+        return cg
     }()
 }
 

@@ -44,9 +44,7 @@ struct SettingsScreen: View {
 
                 Section {
                     TextField("Адрес", text: $model.indexerAddress)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                        .urlEntry()
                     SecureField("Ключ доступа, если нужен", text: $model.indexerKey)
                     Button {
                         Task { await check() }
@@ -150,7 +148,7 @@ struct SettingsScreen: View {
             .scrollContentBackground(.hidden)
             .background(Palette.ground)
             .navigationTitle("Настройки")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .task { cacheBytes = await model.cacheSize() }
             .onChange(of: model.indexerAddress) { health = .unknown }
             .onChange(of: model.indexerKey) { health = .unknown }

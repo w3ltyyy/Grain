@@ -6,3 +6,4 @@ DerivedData/
 # Бинарные фреймворки не хранятся в репозитории: сотни мегабайт.
 # Движок качается скриптом Frameworks/fetch.sh из релизов TorrServer.
 Frameworks/*.xcframework/
+Frameworks/TorrServer-macOS/

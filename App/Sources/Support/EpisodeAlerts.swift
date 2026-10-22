@@ -1,6 +1,8 @@
 import Foundation
 import UserNotifications
+#if os(iOS)
 import BackgroundTasks
+#endif
 import GrainMetadata
 
 /// Уведомления о новых сериях.
@@ -31,7 +33,11 @@ enum EpisodeAlerts {
     }
 
     /// Регистрирует фоновую проверку. Вызывается до конца запуска.
+    ///
+    /// На Mac фоновых задач iOS нет: там сверка идёт при открытии и
+    /// раз в несколько часов, пока приложение запущено.
     static func register(model: AppModel) {
+        #if os(iOS)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskID, using: .main) { task in
             guard let refresh = task as? BGAppRefreshTask else { return }
             let work = Task { @MainActor in
@@ -41,13 +47,16 @@ enum EpisodeAlerts {
             refresh.expirationHandler = { work.cancel() }
             Task { @MainActor in schedule() }
         }
+        #endif
     }
 
     static func schedule() {
+        #if os(iOS)
         guard isEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: taskID)
         request.earliestBeginDate = Date().addingTimeInterval(4 * 3600)
         try? BGTaskScheduler.shared.submit(request)
+        #endif
     }
 
     /// Сверка при открытии приложения — не чаще раза в три часа.

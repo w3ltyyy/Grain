@@ -25,10 +25,13 @@ final class DownloadManager {
     @ObservationIgnored private var preparing: Task<Void, Never>?
     @ObservationIgnored private var lastSample: (date: Date, bytes: Int64)?
     @ObservationIgnored private var lastSave = Date.distantPast
+    #if os(macOS)
+    /// Mac не засыпает, пока идут загрузки.
+    @ObservationIgnored private var sleepGuard: NSObjectProtocol?
+    #endif
 
     static let directory: URL = {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Downloads", isDirectory: true)
+        let url = AppFolder.root.appendingPathComponent("Downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         // Гигабайты фильмов в резервной копии iCloud никому не нужны.
         var excluded = url
@@ -255,7 +258,20 @@ final class DownloadManager {
     /// Пока идёт загрузка, экран не гаснет сам: иначе телефон уснёт,
     /// движок остановится вместе с приложением и загрузка встанет.
     private func refreshIdleTimer() {
+        #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = records.contains { $0.isActive }
+        #else
+        // Mac не засыпает, пока качаются загрузки.
+        let busy = records.contains { $0.isActive }
+        if busy, sleepGuard == nil {
+            sleepGuard = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled, .userInitiated], reason: "Загрузки Grain"
+            )
+        } else if !busy, let guardToken = sleepGuard {
+            ProcessInfo.processInfo.endActivity(guardToken)
+            sleepGuard = nil
+        }
+        #endif
     }
 
     private static func availableSpace() -> Int64 {

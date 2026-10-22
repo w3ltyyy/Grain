@@ -193,28 +193,35 @@ struct TrailerSheet: View {
 /// YouTube, — параметр `controls=0` мобильный YouTube не соблюдает. В обоих
 /// режимах плеер сообщает, когда видео реально пошло: недоступный YouTube
 /// не должен подменить кадр чёрным прямоугольником.
-struct YouTubePlayer: UIViewRepresentable {
+struct YouTubePlayer {
     let key: String
     var muted = true
     var controls = false
     var onPlaying: (() -> Void)? = nil
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying) }
+    @MainActor func makeCoordinator() -> Coordinator { Coordinator(onPlaying: onPlaying) }
 
-    func makeUIView(context: Context) -> WKWebView {
+    @MainActor
+    fileprivate func makeWebView(coordinator: Coordinator) -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        #if os(iOS)
         configuration.allowsInlineMediaPlayback = true
+        #endif
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        configuration.userContentController.add(context.coordinator, name: "state")
+        configuration.userContentController.add(coordinator, name: "state")
         configuration.userContentController.addUserScript(WKUserScript(
             source: Self.watcher(hideChrome: !controls),
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: false
         ))
         let web = WKWebView(frame: .zero, configuration: configuration)
+        #if os(iOS)
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
+        #else
+        web.underPageBackgroundColor = .black
+        #endif
 
         let parameters = "autoplay=1&mute=\(muted ? 1 : 0)&controls=\(controls ? 1 : 0)&playsinline=1"
             + "&rel=0&modestbranding=1&iv_load_policy=3&loop=1&playlist=\(key)"
@@ -225,11 +232,10 @@ struct YouTubePlayer: UIViewRepresentable {
         return web
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
-        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "state")
-        uiView.loadHTMLString("", baseURL: nil)
+    @MainActor
+    fileprivate static func dismantle(_ web: WKWebView) {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "state")
+        web.loadHTMLString("", baseURL: nil)
     }
 
     /// Сообщает о старте видео и, для фона, прячет всё, кроме картинки.
@@ -273,3 +279,17 @@ struct YouTubePlayer: UIViewRepresentable {
         }
     }
 }
+
+#if os(iOS)
+extension YouTubePlayer: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { makeWebView(coordinator: context.coordinator) }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) { dismantle(uiView) }
+}
+#else
+extension YouTubePlayer: NSViewRepresentable {
+    func makeNSView(context: Context) -> WKWebView { makeWebView(coordinator: context.coordinator) }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) { dismantle(nsView) }
+}
+#endif

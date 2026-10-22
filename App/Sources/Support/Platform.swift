@@ -1,0 +1,155 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+/// Картинка платформы: на iPhone — UIImage, на Mac — NSImage.
+typealias PlatformImage = UIImage
+#else
+import AppKit
+typealias PlatformImage = NSImage
+#endif
+
+extension Image {
+    init(platformImage: PlatformImage) {
+        #if os(iOS)
+        self.init(uiImage: platformImage)
+        #else
+        self.init(nsImage: platformImage)
+        #endif
+    }
+}
+
+/// Панель навигации iPhone. На Mac у окна своя панель, и эти настройки
+/// к ней не относятся — модификаторы там ничего не делают.
+extension View {
+    /// Заголовок в одну строку, по центру панели.
+    func inlineNavigationTitle() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+
+    /// Прозрачная панель над картинкой.
+    func clearNavigationBar() -> some View {
+        #if os(iOS)
+        toolbarBackground(.hidden, for: .navigationBar)
+        #else
+        // На Mac — прозрачная панель окна поверх кадра и без заголовка.
+        toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar(removing: .title)
+        #endif
+    }
+
+    /// Без панели вовсе — экран рисует свою шапку.
+    func hiddenNavigationBar() -> some View {
+        #if os(iOS)
+        toolbar(.hidden, for: .navigationBar)
+        #else
+        toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar(removing: .title)
+        #endif
+    }
+
+    /// Карточка вырастает из постера. На Mac такого перехода нет —
+    /// карточка просто открывается.
+    func zoomTransition(from source: String, in namespace: Namespace.ID) -> some View {
+        #if os(iOS)
+        navigationTransition(.zoom(sourceID: source, in: namespace))
+        #else
+        self
+        #endif
+    }
+
+    /// Панель вкладок iPhone. На Mac вкладок нет — боковая панель.
+    func tabBarVisible(_ visible: Bool) -> some View {
+        #if os(iOS)
+        toolbar(visible ? .visible : .hidden, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
+    /// Поле для адреса: без автозамены и заглавных букв.
+    func urlEntry() -> some View {
+        #if os(iOS)
+        keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        #else
+        autocorrectionDisabled()
+        #endif
+    }
+}
+
+/// Ширина колонки текста и кнопок: на телефоне — весь экран, на Mac —
+/// столько, сколько удобно читать.
+enum ReadableWidth {
+    #if os(iOS)
+    static let column: CGFloat = .infinity
+    #else
+    static let column: CGFloat = 760
+    #endif
+}
+
+/// Лист на Mac: смахнуть вниз нечем, поэтому крестик в углу и Esc, и
+/// размер под окно, а не под телефон. На iPhone ничего не меняет.
+private struct ClosableSheet: ViewModifier {
+    let width: CGFloat
+    let height: CGFloat
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .frame(minWidth: width, idealWidth: width, minHeight: height, idealHeight: height)
+            .overlay(alignment: .topTrailing) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(.quaternary, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .help("Закрыть (Esc)")
+                .padding(14)
+            }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    func closableSheet(width: CGFloat = 560, height: CGFloat = 680) -> some View {
+        modifier(ClosableSheet(width: width, height: height))
+    }
+}
+
+/// Сетка постеров: на телефоне три-четыре в ряд, на Mac — крупнее, чтобы
+/// на большом окне не было десятка мелких.
+enum PosterGrid {
+    #if os(iOS)
+    static let columns = [GridItem(.adaptive(minimum: 104, maximum: 140), spacing: 12, alignment: .top)]
+    #else
+    static let columns = [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 18, alignment: .top)]
+    #endif
+}
+
+/// Где приложение хранит своё: историю, загрузки, кэш движка. На iPhone
+/// Application Support и так принадлежит только Grain, а на Mac без
+/// песочницы он общий для всех программ — там своя папка `Grain`.
+enum AppFolder {
+    static let root: URL = {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if os(iOS)
+        return support
+        #else
+        let url = support.appendingPathComponent("Grain", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+        #endif
+    }()
+}

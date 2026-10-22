@@ -69,7 +69,7 @@ struct PlaybackSettingsSheet: View {
             }
             .scrollContentBackground(.hidden)
             .navigationTitle("Субтитры и звук")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
         }
         .onAppear { style = model.subtitleStyle }
     }
@@ -123,6 +123,15 @@ struct CastSheet: View {
     @State private var searchedLong = false
 
     private var video: VideoPlayerModel { model.player.video }
+
+    /// Настройки доступа к локальной сети.
+    static var networkSettingsURL: URL? {
+        #if os(iOS)
+        URL(string: UIApplication.openSettingsURLString)
+        #else
+        URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork")
+        #endif
+    }
 
     /// AirPlay — Apple TV и телевизоры Samsung, LG, Sony с AirPlay 2.
     @ViewBuilder
@@ -185,7 +194,7 @@ struct CastSheet: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Button("Открыть настройки") {
-                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                                if let url = Self.networkSettingsURL { openURL(url) }
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.accent)
@@ -231,7 +240,7 @@ struct CastSheet: View {
             .scrollContentBackground(.hidden)
             .tint(Palette.accent)
             .navigationTitle("На телевизор")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .animation(Motion.spring, value: video.castTargets)
             .animation(Motion.spring, value: searchedLong)
         }

@@ -33,13 +33,16 @@ struct ProfileScreen: View {
             }
             .scrollIndicators(.hidden)
             .background(Palette.ground)
+            #if os(iOS)
+            // На Mac настройки — в боковой панели и в меню.
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .primaryAction) {
                     NavigationLink(value: Route.settings) {
                         Image(systemName: "gearshape")
                     }
                 }
             }
+            #endif
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route)
             }

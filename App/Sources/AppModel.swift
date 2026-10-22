@@ -203,8 +203,7 @@ final class AppModel {
     }
 
     private static var historyURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("History.json")
+        AppFolder.root.appendingPathComponent("History.json")
     }
 
     private static func loadHistory() -> WatchHistory {
@@ -251,7 +250,7 @@ final class AppModel {
     }
 
     init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let support = AppFolder.root
         // Не `Caches`: система вправе очистить его прямо во время просмотра.
         let engineDirectory = support.appendingPathComponent("Engine", isDirectory: true)
         cacheDirectory = engineDirectory.appendingPathComponent("Cache", isDirectory: true)
@@ -270,7 +269,7 @@ final class AppModel {
         } else {
             var initial = RankingPreferences.default
             initial.maxSizeBytes = RankingPreferences.sizeBudget(
-                compactDevice: UIDevice.current.userInterfaceIdiom == .phone,
+                compactDevice: Self.isPhone,
                 cellular: false
             )
             preferences = initial
@@ -337,6 +336,16 @@ final class AppModel {
         Task { _ = try? await engineClient() }
     }
 
+    #if os(macOS)
+    /// Гасит движок при выходе. На Mac он отдельная программа и сам с
+    /// приложением не закроется. Синхронно: выход не ждёт очередей.
+    func shutdownEngineForExit() {
+        player.close()
+        engine.terminateImmediately()
+        client = nil
+    }
+    #endif
+
     private func startEngine() async throws -> TorrServerClient {
         let port = try await engine.start()
         let client = TorrServerClient(port: port)
@@ -347,9 +356,23 @@ final class AppModel {
         return client
     }
 
+    /// Телефон — бюджет размера раздач скромнее: экран маленький.
+    private static var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+
     private var engineSettings: EngineSettings {
-        let device: EngineSettings.DeviceClass =
-            UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
+        let device: EngineSettings.DeviceClass
+        #if os(iOS)
+        device = UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
+        #else
+        // Mac: диск и сеть свободнее — кэш крупнее, соединений больше.
+        device = .desktop
+        #endif
         return .mobileDefaults(
             for: device, cachePath: cacheDirectory.path, cellular: onCellular,
             shareOnWiFi: UserDefaults.standard.object(forKey: "shareOnWiFi") as? Bool ?? true

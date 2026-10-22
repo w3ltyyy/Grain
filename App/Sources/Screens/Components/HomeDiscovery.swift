@@ -496,7 +496,7 @@ struct FilterSheet: View {
                 .background(.ultraThinMaterial)
             }
             .navigationTitle("Фильтры")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }
@@ -641,7 +641,7 @@ struct DiscoverResults: View {
         let filter: DiscoverFilter
     }
 
-    private let columns = [GridItem(.adaptive(minimum: 104, maximum: 140), spacing: 12, alignment: .top)]
+    private let columns = PosterGrid.columns
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -1,10 +1,18 @@
-#if canImport(MobileVLCKit)
+#if canImport(MobileVLCKit) || canImport(VLCKit)
 import Foundation
+#if canImport(MobileVLCKit)
 import UIKit
+#else
+import AppKit
+#endif
 import AVKit
 import SwiftUI
 import CoreMedia
+#if canImport(MobileVLCKit)
 import MobileVLCKit
+#else
+import VLCKit
+#endif
 import CVLCVideo
 
 /// «Картинка в картинке» для любого файла, включая MKV.
@@ -94,7 +102,9 @@ public final class PictureInPicture: NSObject {
         inlineDuration = duration
         install(on: native, format: .nv12)
         let controller = self.controller ?? makeController()
+        #if os(iOS)
         controller.canStartPictureInPictureAutomaticallyFromInline = true
+        #endif
         startSync()
     }
 
@@ -102,7 +112,9 @@ public final class PictureInPicture: NSObject {
     func detach() {
         guard isInline else { return }
         if let controller, controller.isPictureInPictureActive { controller.stopPictureInPicture() }
+        #if os(iOS)
         controller?.canStartPictureInPictureAutomaticallyFromInline = false
+        #endif
         syncTask?.cancel()
         syncTask = nil
         player = nil
@@ -413,16 +425,26 @@ extension PictureInPicture: AVPictureInPictureSampleBufferPlaybackDelegate {
 // MARK: - Слой
 
 /// Вид, чей слой — `AVSampleBufferDisplayLayer`.
-public final class SampleLayerView: UIView {
+public final class SampleLayerView: PlatformView {
+    #if os(iOS)
     public override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+    #else
+    public override func makeBackingLayer() -> CALayer { AVSampleBufferDisplayLayer() }
+    public override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    #endif
 
     var sampleLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        sampleLayer.videoGravity = .resizeAspect
+        #if os(iOS)
         backgroundColor = .black
         isUserInteractionEnabled = false
+        #else
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        #endif
+        sampleLayer.videoGravity = .resizeAspect
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -430,27 +452,40 @@ public final class SampleLayerView: UIView {
 
 /// Слой кадров для SwiftUI в режиме передачи: лежит под видео основного
 /// плеера. Во встроенном режиме слой живёт внутри поверхности видео.
-public struct PictureInPictureLayer: UIViewRepresentable {
+public struct PictureInPictureLayer {
     let pip: PictureInPicture
 
     public init(pip: PictureInPicture) {
         self.pip = pip
     }
 
-    public func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+    @MainActor
+    fileprivate func makeContainer() -> PlatformView {
+        let container = PlatformView()
+        #if os(iOS)
         container.isUserInteractionEnabled = false
+        #endif
         if !pip.isInline {
             pip.displayView.removeFromSuperview()
             pip.displayView.frame = container.bounds
-            pip.displayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            pip.displayView.autoresizingMask = PlatformView.fillsParent
             container.addSubview(pip.displayView)
         }
         return container
     }
+}
 
+#if os(iOS)
+extension PictureInPictureLayer: UIViewRepresentable {
+    public func makeUIView(context: Context) -> UIView { makeContainer() }
     public func updateUIView(_ uiView: UIView, context: Context) {}
 }
+#else
+extension PictureInPictureLayer: NSViewRepresentable {
+    public func makeNSView(context: Context) -> NSView { makeContainer() }
+    public func updateNSView(_ nsView: NSView, context: Context) {}
+}
+#endif
 
 // MARK: - Кадры из VLC
 
@@ -468,15 +503,18 @@ final class FrameSink: @unchecked Sendable {
         case bgra(maxWidth: UInt32)
     }
 
-    private let layer: AVSampleBufferDisplayLayer
+    /// Очередь кадров слоя. Сам слой живёт на главном потоке, а его
+    /// очередь Apple разрешает пополнять из любого — с потока VLC.
+    private let renderer: AVSampleBufferVideoRenderer
     private let format: Format
     private let lock = NSLock()
     private var pool: CVPixelBufferPool?
     private var description: CMVideoFormatDescription?
     private(set) var hasFrames = false
 
+    @MainActor
     init(layer: AVSampleBufferDisplayLayer, format: Format) {
-        self.layer = layer
+        self.renderer = layer.sampleBufferRenderer
         self.format = format
     }
 
@@ -599,7 +637,6 @@ final class FrameSink: @unchecked Sendable {
                                  Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
-        let renderer = layer.sampleBufferRenderer
         if renderer.status == .failed { renderer.flush() }
         renderer.enqueue(sample)
         hasFrames = true

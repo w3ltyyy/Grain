@@ -1,10 +1,18 @@
-#if canImport(MobileVLCKit)
+#if canImport(MobileVLCKit) || canImport(VLCKit)
 import Foundation
-import UIKit
 import SwiftUI
-import MobileVLCKit
 import AVFoundation
 import Network
+#if canImport(MobileVLCKit)
+import UIKit
+import MobileVLCKit
+/// Вид, на который рисует VLC, — свой на каждой платформе.
+public typealias PlatformView = UIView
+#else
+import AppKit
+import VLCKit
+public typealias PlatformView = NSView
+#endif
 
 /// Плеер на VLCKit.
 ///
@@ -39,7 +47,7 @@ public final class VideoPlayerModel: NSObject {
     public private(set) var chapters: [PlayerChapter] = []
 
     /// Поверхность, на которую VLC рисует видео.
-    public let surface = UIView()
+    public let surface = PlatformView()
     /// «Картинка в картинке»: пока окошко открыто, этот плеер стоит.
     public let pictureInPicture = PictureInPicture()
 
@@ -90,11 +98,16 @@ public final class VideoPlayerModel: NSObject {
 
     public override init() {
         super.init()
+        #if os(iOS)
         surface.backgroundColor = .black
+        #else
+        surface.wantsLayer = true
+        surface.layer?.backgroundColor = NSColor.black.cgColor
+        #endif
         player.drawable = surface
         player.delegate = self
         pictureInPicture.displayView.frame = surface.bounds
-        pictureInPicture.displayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pictureInPicture.displayView.autoresizingMask = PlatformView.fillsParent
     }
 
     /// - Parameters:
@@ -143,6 +156,12 @@ public final class VideoPlayerModel: NSObject {
         // картинка будет замирать на каждом провале скорости.
         media.addOptions(["network-caching": 5000])
         media.addOptions(style.vlcOptions)
+        #if os(macOS)
+        // Аппаратный декодер Mac отдаёт кадр с высотой, выровненной до 16
+        // строк, а вывод VLC в формате 420v показывает лишние строки
+        // зелёной полосой внизу кадра. В BGRA их нет.
+        media.addOptions(["videotoolbox-cvpx-chroma": "BGRA"])
+        #endif
         // Идёт трансляция напрямую на Chromecast — и следующая серия туда же.
         if let castOptions { media.addOptions(castOptions) }
         player.media = media
@@ -336,6 +355,23 @@ public final class VideoPlayerModel: NSObject {
         seek(to: max(0, min(duration, time + seconds)))
     }
 
+    /// Громкость фильма, проценты: 100 — как в файле, до 200 — тихие
+    /// дорожки можно подтянуть.
+    public private(set) var volume: Int = 100
+    public private(set) var isMuted = false
+
+    public func setVolume(_ value: Int) {
+        let clamped = max(0, min(200, value))
+        player.audio?.volume = Int32(clamped)
+        volume = clamped
+        if isMuted, clamped > 0 { setMuted(false) }
+    }
+
+    public func setMuted(_ muted: Bool) {
+        player.audio?.isMuted = muted
+        isMuted = muted
+    }
+
     public func setRate(_ value: Float) {
         player.rate = value
         rate = value
@@ -367,6 +403,7 @@ public final class VideoPlayerModel: NSObject {
             // мини-плеер и обратно.
             surface.addSubview(pictureInPicture.displayView)
             pictureInPicture.displayView.frame = surface.bounds
+            pictureInPicture.displayView.autoresizingMask = PlatformView.fillsParent
             pictureInPicture.attach(to: fresh) { [weak self] in self?.duration ?? 0 }
         } else {
             if pictureInPicture.displayView.superview === surface {
@@ -418,8 +455,10 @@ public final class VideoPlayerModel: NSObject {
         if castingTo != nil { cast(to: nil) }
         stopCastDiscovery()
         player.stop()
+        #if os(iOS)
         // Другие приложения — музыка, подкасты — получают звук обратно.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     /// Сессия воспроизведения фильма.
@@ -429,9 +468,11 @@ public final class VideoPlayerModel: NSObject {
     /// режиме шёл бы без звука. И фоновый звук, объявленный в Info.plist,
     /// без активной сессии воспроизведения не работает.
     private func activateAudioSession() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
         try? session.setActive(true)
+        #endif
     }
 
     // MARK: - Состояние
@@ -582,6 +623,16 @@ public struct LabeledTrack: Sendable, Hashable {
     }
 }
 
+extension PlatformView {
+    /// Растягиваться вместе с родителем.
+    #if os(iOS)
+    static var fillsParent: UIView.AutoresizingMask { [.flexibleWidth, .flexibleHeight] }
+    #else
+    static var fillsParent: NSView.AutoresizingMask { [.width, .height] }
+    #endif
+}
+
+#if os(iOS)
 /// Поверхность видео для SwiftUI.
 public struct VideoSurface: UIViewRepresentable {
     let model: VideoPlayerModel
@@ -596,33 +647,62 @@ public struct VideoSurface: UIViewRepresentable {
 
     public func updateUIView(_ uiView: UIView, context: Context) {}
 }
+#else
+/// Поверхность видео для SwiftUI.
+public struct VideoSurface: NSViewRepresentable {
+    let model: VideoPlayerModel
+
+    public init(model: VideoPlayerModel) {
+        self.model = model
+    }
+
+    public func makeNSView(context: Context) -> NSView {
+        SurfaceContainer(surface: model.surface)
+    }
+
+    public func updateNSView(_ nsView: NSView, context: Context) {}
+}
+#endif
 
 /// Держатель поверхности. Поверхность у плеера одна, а показывается она
 /// то во весь экран, то в мини-плеере: новый держатель забирает её себе,
 /// как только появляется в окне. Старый, уходя, её уже не держит.
-private final class SurfaceContainer: UIView {
-    private let surface: UIView
+private final class SurfaceContainer: PlatformView {
+    private let surface: PlatformView
 
-    init(surface: UIView) {
+    init(surface: PlatformView) {
         self.surface = surface
         super.init(frame: .zero)
+        #if os(iOS)
         backgroundColor = .black
         clipsToBounds = true
+        #else
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.masksToBounds = true
+        #endif
         adopt()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    #if os(iOS)
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { adopt() }
     }
+    #else
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { adopt() }
+    }
+    #endif
 
     private func adopt() {
         guard surface.superview !== self else { return }
         surface.removeFromSuperview()
         surface.frame = bounds
-        surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.autoresizingMask = PlatformView.fillsParent
         addSubview(surface)
     }
 }

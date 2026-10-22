@@ -12,7 +12,7 @@ struct SearchScreen: View {
     @State private var path: [Route] = []
     @Namespace private var zoom
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)]
+    private let columns = PosterGrid.columns
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -40,6 +40,7 @@ struct SearchScreen: View {
                     .scrollDismissesKeyboard(.immediately)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.ground)
             .navigationTitle("Поиск")
             .searchable(text: $query, prompt: "Фильм, сериал или актёр")
