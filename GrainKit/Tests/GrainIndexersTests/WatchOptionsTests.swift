@@ -37,6 +37,32 @@ final class WatchOptionsTests: XCTestCase {
 
     // MARK: - Что выбирается само
 
+    /// У русского сериала перевода нет — раздачи без пометки о нём это
+    /// родная дорожка, и она первая, а не «Озвучка не указана» в конце.
+    func testRussianTitleGetsNativeTrackFirst() {
+        let parser = ReleaseParser()
+        func make(_ title: String, seeders: Int) -> TorrentCandidate {
+            let bytes: Int64 = 12_000_000_000
+            let hash = String(format: "%040X", abs(title.hashValue) % Int(1e15))
+            return TorrentCandidate(
+                infoHash: InfoHash(hash)!, title: title, tracker: .rutracker,
+                magnet: "magnet:?xt=urn:btih:\(hash)", sizeBytes: bytes, seeders: seeders, leechers: 2,
+                parsed: parser.parse(title: title, tracker: .rutracker, hints: ParseHints(sizeBytes: bytes))
+            )
+        }
+        let pool = [
+            make("Полицейский с Рублевки (2 сезон: 1-8 серии из 8) / 2017 / WEB-DL (1080p)", seeders: 11),
+            make("Полицейский с Рублевки 1-5 сезон (1-40 из 40) (2016) HDTVRip | A", seeders: 20),
+        ]
+        XCTAssertTrue(VoiceIdentity.isRussianTitle("Полицейский с Рублёвки"))
+        XCTAssertFalse(VoiceIdentity.isRussianTitle("Breaking Bad"))
+
+        let native = builder.build(from: pool, season: 2, nativeRussian: true)
+        XCTAssertEqual(native.voices.first?.identity, .russianOriginal)
+        let foreign = builder.build(from: pool, season: 2)
+        XCTAssertFalse(foreign.voices.contains { $0.identity == .russianOriginal })
+    }
+
     /// У фильма дубляж один, кинотеатральный, и его никто не подписывает —
     /// он и должен стоять первым под человеческим названием.
     func testMovieDefaultsToOfficialDub() throws {

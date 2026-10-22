@@ -70,13 +70,22 @@ public struct TorrentCandidate: Sendable, Hashable, Identifiable, Codable {
     /// попадают в `.unknown` и проверяются уже движком на экране
     /// подготовки, где виден настоящий счётчик пиров.
     public var health: Health {
-        switch (seeders, leechers) {
-        case (0, 0): .unknown
-        case (0, _): .weak
-        case (1..<10, _): .weak
-        case (10..<50, _): .ok
-        default: .strong
+        guard seeders > 0 || leechers > 0 else { return .unknown }
+        guard seeders > 0 else { return .weak }
+        switch effectivePeers {
+        case ..<10: return .weak
+        case 10..<50: return .ok
+        default: return .strong
         }
+    }
+
+    /// Сколько пиров реально отдают данные. Качающие тоже раздают уже
+    /// скачанные куски, но не всё: считаем их за треть сида. Раздача с
+    /// восемью сидами и одиннадцатью качающими — живой рой, а не «мало
+    /// сидов»: так её и показываем.
+    public var effectivePeers: Double {
+        guard seeders > 0 else { return 0 }
+        return Double(seeders) + Double(leechers) / 3
     }
 
     public enum Health: Sendable, Hashable {

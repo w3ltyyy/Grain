@@ -28,6 +28,23 @@ enum MacDebug {
         switch parts[0] {
         case "snapshot": snapshot(to: parts[1])
         case "render": renderCatalog(parts[1], model: model)
+        case "fullscreen": mainWindow?.toggleFullScreen(nil)
+        case "click": click(parts[1])
+        case "esc":
+            guard let main = mainWindow else { return }
+            let target = main.attachedSheet ?? main
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: target.windowNumber, context: nil, characters: "\u{1b}",
+                    charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
+                ) { target.sendEvent(event) }
+            }
+        case "frame":
+            if let window = mainWindow {
+                let info = "\(window.frame) full=\(window.styleMask.contains(.fullScreen)) content=\(window.contentLayoutRect)"
+                try? info.write(toFile: "/tmp/grain-frame.txt", atomically: true, encoding: .utf8)
+            }
         case "person": if let id = Int(parts[1]) { model.open(.person(id)) }
         case "search": NotificationCenter.default.post(name: .debugSearch, object: parts[1])
         case "y": NotificationCenter.default.post(name: .debugScroll, object: Double(parts[1]) ?? 0)
@@ -76,6 +93,24 @@ enum MacDebug {
             let rep = NSBitmapImageRep(cgImage: image)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[1]))
         }
+    }
+
+    /// `click:x,y` — щелчок в точке окна (от левого верхнего угла).
+    /// Событие отдаётся окну напрямую — так проверяется та же раздача
+    /// щелчков по видам, что и у настоящей мыши.
+    private static func click(_ argument: String) {
+        let numbers = argument.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count == 2, let window = mainWindow else { return }
+        let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ) else { continue }
+            window.sendEvent(event)
+        }
+        let hit = window.contentView?.superview?.hitTest(point)
+        try? "hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")".write(toFile: "/tmp/grain-hit.txt", atomically: true, encoding: .utf8)
     }
 
     private static var mainWindow: NSWindow? {

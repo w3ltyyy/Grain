@@ -172,8 +172,14 @@ public struct Ranker: Sendable {
         return r.resolutionConfidence == .inferred ? 0.5 + (value - 0.5) * 0.6 : value
     }
 
-    /// Логарифм, а не линейная шкала: разница между 5 и 50 сидами важна,
-    /// между 400 и 500 — нет.
+    /// Живость с потолком: важно не «сколько сидов», а «хватит ли их на
+    /// одну серию такого размера».
+    ///
+    /// Раньше шкала была чистым логарифмом без потолка, и 42 сида всегда
+    /// выигрывали у восьми — даже когда восьми сидов с одиннадцатью
+    /// качающими хватало на Full HD с запасом. Из-за этого лист предлагал
+    /// HD там, где Full HD шёл без единой паузы. Теперь до «достаточно»
+    /// шкала растёт круто, а дальше — едва заметно, и выигрывает качество.
     private func healthScore(_ c: TorrentCandidate) -> Double {
         switch c.health {
         // «Нет данных» чаще значит мёртвую раздачу, чем живую: на живых
@@ -181,9 +187,22 @@ public struct Ranker: Sendable {
         // шесть сидов — не наказание, но и не фора.
         case .unknown: return 0.3
         default:
-            let value = log10(Double(c.seeders) + 1) / log10(500)
-            return max(0, min(1, value))
+            let peers = c.effectivePeers
+            let enough = Self.enoughPeers(c)
+            let toEnough = min(1, log(1 + peers) / log(1 + enough))
+            // Сверх «достаточно» — небольшая прибавка: запас не вредит,
+            // но качество кадра важнее лишней сотни сидов.
+            let surplus = max(0, min(1, log10(1 + peers) / log10(500)))
+            return toEnough * 0.85 + surplus * 0.15
         }
+    }
+
+    /// Сколько пиров достаточно, чтобы серия или фильм шли без пауз:
+    /// по три на гигабайт того, что реально качается, но не меньше шести
+    /// и не больше сорока.
+    static func enoughPeers(_ c: TorrentCandidate) -> Double {
+        let gigabytes = Double(watchedBytes(c)) / 1_000_000_000
+        return max(6, min(40, gigabytes * 3))
     }
 
     /// Насколько раздача рискует не прокачаться, 0...1.
@@ -193,7 +212,7 @@ public struct Ranker: Sendable {
     private func scarcity(_ c: TorrentCandidate) -> Double? {
         guard c.health != .unknown, c.seeders < 60 else { return nil }
         let gigabytes = max(1, Double(Self.watchedBytes(c)) / 1_000_000_000)
-        let seedersPerGigabyte = Double(c.seeders) / gigabytes
+        let seedersPerGigabyte = c.effectivePeers / gigabytes
         guard seedersPerGigabyte < 4 else { return nil }
         return min(1, 1 - seedersPerGigabyte / 4)
     }

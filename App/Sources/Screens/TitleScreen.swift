@@ -484,7 +484,8 @@ struct TitleScreen: View {
             learned: model.memory.learned,
             season: target?.season,
             episode: target?.episode,
-            preferring: model.memory.pinnedSource(for: titleKey)
+            preferring: model.memory.pinnedSource(for: titleKey),
+            nativeRussian: VoiceIdentity.isRussianTitle(item.originalTitle)
         )
     }
 

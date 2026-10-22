@@ -37,7 +37,8 @@ extension AppModel {
             let candidates = try await indexer.search(query)
             let options = WatchOptionsBuilder().build(
                 from: candidates, preferences: preferences,
-                season: session.target?.season, episode: session.target?.episode
+                season: session.target?.season, episode: session.target?.episode,
+                nativeRussian: VoiceIdentity.isRussianTitle(item.originalTitle)
             )
             // Только тот же перевод: другой голос посреди сериала хуже паузы.
             guard let voice = options.voices.first(where: { $0.identity.label == session.voice })

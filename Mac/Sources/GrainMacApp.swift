@@ -60,7 +60,7 @@ struct GrainMacApp: App {
             .environment(model)
             .tint(Palette.accent)
             .preferredColorScheme(appearance.colorScheme)
-            .frame(width: 520, height: 640)
+            .frame(width: 920, height: 660)
         }
     }
 }

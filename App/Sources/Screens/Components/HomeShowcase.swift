@@ -17,13 +17,14 @@ struct HomeShowcase: View {
     let topInset: CGFloat
 
     @Environment(AppModel.self) private var model
+    @Environment(\.tabIsActive) private var tabIsActive
     @AppStorage("heroTrailers") private var heroTrailers = true
 
     @State private var index = 0
     /// Когда показан текущий кадр — от этого считается полоска.
     @State private var shownAt = Date()
     @State private var logos: [String: URL] = [:]
-    @State private var visible = false
+    @State private var appeared = false
     @State private var hovering = false
     /// Направление последней смены — подпись въезжает с той стороны.
     @State private var forward = true
@@ -46,6 +47,9 @@ struct HomeShowcase: View {
     private let captionWidth: CGFloat = 560
     private let inset: CGFloat = 48
     #endif
+
+    /// Витрина на экране: показана и её вкладка открыта.
+    private var visible: Bool { appeared && tabIsActive }
 
     /// Сколько держится кадр. С трейлером — дольше: его стоит досмотреть.
     private var dwell: TimeInterval { trailerPlaying ? 34 : 8 }
@@ -85,10 +89,13 @@ struct HomeShowcase: View {
         #endif
         .sensoryFeedback(.selection, trigger: index)
         .onAppear {
-            visible = true
+            appeared = true
             shownAt = Date()
         }
-        .onDisappear { visible = false }
+        .onDisappear { appeared = false }
+        .onChange(of: tabIsActive) { _, active in
+            if active { shownAt = Date() }
+        }
         .task { await prefetch() }
         .task { await autoAdvance() }
         .task(id: TrailerSlot(item: current.id, visible: visible)) { await loadTrailer() }

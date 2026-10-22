@@ -231,7 +231,8 @@ extension AppModel {
                 from: candidates, preferences: preferences,
                 remembered: remembered?.voiceKey, learned: memory.learned,
                 season: next.season, episode: next.episode,
-                preferring: memory.pinnedSource(for: titleKey)
+                preferring: memory.pinnedSource(for: titleKey),
+                nativeRussian: VoiceIdentity.isRussianTitle(item.originalTitle)
             )
             // Следующая серия — только тем же голосом. Нет его — лучше
             // остановиться и сказать, чем внезапно заговорить другим.

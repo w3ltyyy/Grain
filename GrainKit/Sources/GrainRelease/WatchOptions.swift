@@ -60,6 +60,24 @@ public struct VoiceIdentity: Sendable, Hashable, Codable, Identifiable {
         key: "type:unknown", label: "Озвучка не указана", group: .unknown, language: .ru
     )
 
+    /// Русский тайтл без пометки о переводе: переводить нечего, это
+    /// родная дорожка. Раньше такие раздачи уходили в «Озвучка не
+    /// указана» в конец листа, и у русского сериала первой оказывалась
+    /// случайная авторская дорожка в SD.
+    public static let russianOriginal = VoiceIdentity(
+        key: "type:native:ru", label: "Русский оригинал", group: .original, language: .ru
+    )
+
+    /// Похоже ли оригинальное название на русское: больше половины букв —
+    /// кириллица. У TMDB язык оригинала в списках не приходит, а название
+    /// приходит всегда.
+    public static func isRussianTitle(_ title: String) -> Bool {
+        let letters = title.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        guard !letters.isEmpty else { return false }
+        let cyrillic = letters.filter { (0x0400...0x04FF).contains($0.value) }
+        return Double(cyrillic.count) / Double(letters.count) > 0.5
+    }
+
     private init(key: String, label: String, group: VoiceGroup, language: Language) {
         self.key = key
         self.label = label
@@ -235,7 +253,8 @@ public struct WatchOptionsBuilder: Sendable {
         learned: [String: Int] = [:],
         season: Int? = nil,
         episode: Int? = nil,
-        preferring pinned: TorrentCandidate? = nil
+        preferring pinned: TorrentCandidate? = nil,
+        nativeRussian: Bool = false
     ) -> WatchOptions {
         var pool = filter(candidates, preferences: preferences, season: season)
         if let season, let episode {
@@ -252,7 +271,7 @@ public struct WatchOptionsBuilder: Sendable {
 
         var byVoice: [VoiceIdentity: [TorrentCandidate]] = [:]
         for candidate in pool {
-            for identity in identities(of: candidate) {
+            for identity in identities(of: candidate, nativeRussian: nativeRussian) {
                 byVoice[identity, default: []].append(candidate)
             }
         }
@@ -260,7 +279,9 @@ public struct WatchOptionsBuilder: Sendable {
         let voices = byVoice.map { identity, items in
             makeVoice(identity, items, preferences, pinned: pinned?.infoHash)
         }
-        .sorted { order($0, remembered, learned, preferences) < order($1, remembered, learned, preferences) }
+        .sorted {
+            order($0, remembered, learned, preferences, nativeRussian) < order($1, remembered, learned, preferences, nativeRussian)
+        }
 
         return WatchOptions(voices: voices)
     }
@@ -282,13 +303,12 @@ public struct WatchOptionsBuilder: Sendable {
 
     /// Переводы раздачи. Субтитры переводом не считаются: раздача с
     /// оригиналом и субтитрами попадает в «Оригинал».
-    private func identities(of candidate: TorrentCandidate) -> Set<VoiceIdentity> {
+    private func identities(of candidate: TorrentCandidate, nativeRussian: Bool) -> Set<VoiceIdentity> {
         let audible = candidate.parsed.voices.filter { $0.kind != .subtitles }
         guard !audible.isEmpty else {
             let onlySubtitles = !candidate.parsed.voices.isEmpty
-            return [onlySubtitles
-                ? VoiceIdentity(track: VoiceTrack(kind: .original, language: .en))
-                : .unknown]
+            if onlySubtitles { return [VoiceIdentity(track: VoiceTrack(kind: .original, language: .en))] }
+            return [nativeRussian ? .russianOriginal : .unknown]
         }
         return Set(audible.map(VoiceIdentity.init(track:)))
     }
@@ -342,17 +362,23 @@ public struct WatchOptionsBuilder: Sendable {
         _ voice: WatchOptions.Voice,
         _ remembered: String?,
         _ learned: [String: Int],
-        _ preferences: RankingPreferences
+        _ preferences: RankingPreferences,
+        _ nativeRussian: Bool
     ) -> (Int, Int, Int, Int, String) {
         let identity = voice.identity
         let isRemembered = identity.key == remembered ? 0 : 1
         // Чем чаще выбирали, тем выше; знак минус — чтобы больше шло раньше.
         let learnedCount = -(learned[identity.key] ?? 0)
-        // Родной язык выше, оригинал и неизвестное — в конец.
-        let tail: Int = switch identity.group {
-        case .unknown: 3
-        case .original, .subtitles: 2
-        default: identity.language == preferences.language ? 0 : 1
+        // Родной язык выше, оригинал и неизвестное — в конец. У русского
+        // тайтла родная дорожка — первая.
+        let tail: Int = if nativeRussian, identity == .russianOriginal {
+            -1
+        } else {
+            switch identity.group {
+            case .unknown: 3
+            case .original, .subtitles: 2
+            default: identity.language == preferences.language ? 0 : 1
+            }
         }
         // Распространённость — лучший доступный признак популярности:
         // чем больше раздач с переводом, тем охотнее его смотрят.

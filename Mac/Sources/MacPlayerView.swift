@@ -20,6 +20,10 @@ struct MacPlayerView: View {
     @State private var countdownTask: Task<Void, Never>?
     @State private var mismatchDismissed = false
     @State private var flash: Flash?
+    /// Окно во весь экран. Тогда сверху у macOS невидимая полоса — туда
+    /// выезжают меню и заголовок окна, и щелчки в ней достаются ей, а не
+    /// кнопкам плеера. Панель в этом режиме опускается ниже полосы.
+    @State private var isFullScreen = false
     @FocusState private var focused: Bool
 
     private var center: PlayerCenter { model.player }
@@ -91,6 +95,15 @@ struct MacPlayerView: View {
             if case .active = phase { reveal() }
         }
         .onKeyPress(phases: .down) { press in handle(press) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
+            withAnimation(GMotion.spring) { isFullScreen = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
+            withAnimation(GMotion.spring) { isFullScreen = false }
+        }
+        .onAppear {
+            isFullScreen = (NSApp.keyWindow ?? NSApp.mainWindow)?.styleMask.contains(.fullScreen) == true
+        }
         .onChange(of: video.status) { reveal() }
         .onChange(of: center.request?.id) {
             nextCancelled = false
@@ -118,7 +131,7 @@ struct MacPlayerView: View {
         VStack(spacing: 0) {
             topBar
                 .padding(.horizontal, 24)
-                .padding(.top, 18)
+                .padding(.top, isFullScreen ? 44 : 18)
                 .padding(.bottom, 40)
                 .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
             Spacer(minLength: 0)
@@ -730,10 +743,6 @@ struct MacPlayerView: View {
             controlsVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
-    }
-
-    private var isFullScreen: Bool {
-        NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false
     }
 
     private func toggleFullScreen() {

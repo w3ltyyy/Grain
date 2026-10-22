@@ -145,6 +145,29 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(ranker.rank([deadSD, pack], preferences: budget).first?.infoHash, pack.infoHash)
     }
 
+    /// Случай «Полицейского с Рублёвки»: сезонный пак Full HD с восемью
+    /// сидами и одиннадцатью качающими шёл без пауз, а лист рекомендовал HD
+    /// с 42 сидами. Когда пиров на серию хватает, выигрывает качество.
+    func testEnoughPeersLetQualityWin() {
+        let fullHD = make(
+            "Полицейский с Рублёвки (4 сезон: 1-8 серии из 8) / 2019 / WEB-DL (1080p)",
+            tracker: .rutracker, gigabytes: 14, seeders: 8, leechers: 11
+        )
+        let hd = make(
+            "Полицейский с Рублёвки (4 сезон: 1-8 серии из 8) / 2019 / WEB-DL (720p)",
+            tracker: .rutracker, gigabytes: 7, seeders: 42, leechers: 3
+        )
+        XCTAssertNotEqual(fullHD.health, .weak, "качающие тоже раздают — рой живой")
+        XCTAssertEqual(ranker.rank([hd, fullHD]).first?.infoHash, fullHD.infoHash)
+    }
+
+    /// Но если пиров на размер серии явно не хватает, качество не спасает.
+    func testTooFewPeersStillLoseToLiveLowerQuality() {
+        let starving = make("Фильм / Movie (2014) BDRip 1080p | D", gigabytes: 14, seeders: 2, leechers: 1)
+        let live = make("Фильм / Movie (2014) BDRip 720p | D", gigabytes: 4, seeders: 60)
+        XCTAssertEqual(ranker.rank([starving, live]).first?.infoHash, live.infoHash)
+    }
+
     func testVoicePreferenceOutweighsResolution() {
         var wantsOriginal = RankingPreferences.default
         wantsOriginal.voiceOrder = [.original, .subtitles, .dubbing]

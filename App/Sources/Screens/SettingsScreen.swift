@@ -25,65 +25,65 @@ struct SettingsScreen: View {
         case unreachable
     }
 
-    var body: some View {
-        @Bindable var model = model
+    /// Раздел настроек. На Mac — пункт списка слева, на iPhone — группа
+    /// в общей ленте.
+    enum Pane: String, CaseIterable, Identifiable {
+        case releases, indexer, appearance, network, player, home, storage, about
 
-        // Без своего стека: на iPhone настройки открываются из профиля.
-        ScrollView {
-            VStack(alignment: .leading, spacing: GSpace.xl) {
-                header
-                releases
-                indexer
-                appearanceGroup
-                GListGroup("Загрузка", footer: "На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.") {
-                    GListRow("Делиться на Wi‑Fi", symbol: "arrow.up.arrow.down") {
-                        Toggle("", isOn: $shareOnWiFi).toggleStyle(.grain).labelsHidden()
-                            .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
-                    }
-                }
-                GListGroup("Плеер", footer: "Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Чуть больше расход батареи. Применяется со следующего видео.") {
-                    GListRow("Окошко при выходе из приложения", symbol: "pip") {
-                        Toggle("", isOn: $autoPiP).toggleStyle(.grain).labelsHidden()
-                    }
-                }
-                GListGroup("Главная и уведомления", footer: "Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».") {
-                    GListRow("Трейлеры в афише", symbol: "play.rectangle") {
-                        Toggle("", isOn: $heroTrailers).toggleStyle(.grain).labelsHidden()
-                    }
-                    GListRow("Уведомлять о новых сериях", symbol: "bell") {
-                        Toggle("", isOn: $episodeAlerts).toggleStyle(.grain).labelsHidden()
-                            .onChange(of: episodeAlerts) { _, enabled in
-                                if enabled { Task { await EpisodeAlerts.enable(model: model) } }
-                            }
-                    }
-                }
-                GListGroup("Хранилище", footer: "Куски раздач, которые движок держит для быстрого старта и перемотки.") {
-                    GListRow("Кэш движка", symbol: "internaldrive") {
-                        HStack(spacing: GSpace.m) {
-                            if let cacheBytes {
-                                Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
-                                    .font(.gCallout.monospacedDigit())
-                                    .foregroundStyle(GColor.textSecondary)
-                            } else {
-                                GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
-                            }
-                            GButton("Очистить", variant: .destructive, size: .small) { confirmClear = true }
-                                .disabled(cacheBytes == 0)
-                        }
-                    }
-                }
-                GListGroup("О приложении") {
-                    GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
-                    GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
-                }
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .releases: "Раздачи"
+            case .indexer: "Индексатор"
+            case .appearance: "Оформление"
+            case .network: "Загрузка"
+            case .player: "Плеер"
+            case .home: "Главная и уведомления"
+            case .storage: "Хранилище"
+            case .about: "О приложении"
             }
-            .padding(.horizontal, GSpace.gutter)
-            .padding(.bottom, GSpace.xxxl)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: GPlatform.isMac ? .leading : .center)
         }
-        .scrollIndicators(.hidden)
-        .debugScrollable()
+
+        var symbol: String {
+            switch self {
+            case .releases: "film.stack"
+            case .indexer: "antenna.radiowaves.left.and.right"
+            case .appearance: "paintbrush"
+            case .network: "arrow.up.arrow.down"
+            case .player: "play.rectangle"
+            case .home: "bell"
+            case .storage: "internaldrive"
+            case .about: "info.circle"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .releases: "Какие раздачи предлагать первыми"
+            case .indexer: "Откуда приложение берёт раздачи"
+            case .appearance: "Тема, акцент и навигация"
+            case .network: "Как Grain обменивается данными"
+            case .player: "Поведение плеера"
+            case .home: "Афиша и напоминания о сериях"
+            case .storage: "Место, которое занимает движок"
+            case .about: "Версия и движок"
+            }
+        }
+    }
+
+    @State private var pane: Pane = .releases
+    @State private var paneForward = true
+    @Namespace private var paneHighlight
+
+    var body: some View {
+        Group {
+            if GPlatform.isMac {
+                macLayout
+            } else {
+                phoneLayout
+            }
+        }
         .background(GColor.ground)
         .navigationTitle("")
         .inlineNavigationTitle()
@@ -108,17 +108,180 @@ struct SettingsScreen: View {
         }
     }
 
+    // MARK: - iPhone: одна лента
+
+    private var phoneLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.xl) {
+                header
+                ForEach(Pane.allCases) { pane in
+                    paneContent(pane)
+                }
+            }
+            .padding(.horizontal, GSpace.gutter)
+            .padding(.bottom, GSpace.xxxl)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .debugScrollable()
+    }
+
+    // MARK: - Mac: список разделов и раздел
+
+    /// Как в системных настройках: слева разделы, справа выбранный. Всё
+    /// по центру окна, а не прилипшим к левому краю.
+    private var macLayout: some View {
+        HStack(alignment: .top, spacing: GSpace.xxl) {
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                header
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Pane.allCases) { item in
+                        paneButton(item)
+                    }
+                }
+            }
+            .frame(width: 236, alignment: .leading)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: GSpace.l) {
+                    VStack(alignment: .leading, spacing: GSpace.xs) {
+                        Text(pane.title)
+                            .font(.system(size: 22, weight: .bold))
+                            .tracking(-0.4)
+                            .foregroundStyle(GColor.textPrimary)
+                        Text(pane.subtitle)
+                            .font(.gCallout)
+                            .foregroundStyle(GColor.textSecondary)
+                    }
+                    paneContent(pane)
+                }
+                .padding(.top, GSpace.xxl + 2)
+                .padding(.bottom, GSpace.xxxl)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .id(pane)
+                .transition(.asymmetric(
+                    insertion: .offset(y: paneForward ? 18 : -18).combined(with: .opacity),
+                    removal: .opacity
+                ))
+            }
+            .scrollIndicators(.hidden)
+            .debugScrollable()
+            .frame(maxWidth: 620)
+        }
+        .padding(.horizontal, GSpace.xxl)
+        .frame(maxWidth: 940)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.smooth(duration: 0.35), value: pane)
+    }
+
+    private func paneButton(_ item: Pane) -> some View {
+        let selected = item == pane
+        return Button {
+            paneForward = (Pane.allCases.firstIndex(of: item) ?? 0) > (Pane.allCases.firstIndex(of: pane) ?? 0)
+            pane = item
+        } label: {
+            HStack(spacing: GSpace.m) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(selected ? GColor.textPrimary : GColor.textSecondary)
+                    .frame(width: 26, height: 26)
+                    .background(selected ? GColor.elevated : GColor.raised, in: .rect(cornerRadius: 7, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(GColor.hairline) }
+                Text(item.title)
+                    .font(.system(size: 13.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? GColor.textPrimary : GColor.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, GSpace.s)
+            .padding(.vertical, 6)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
+                        .fill(GColor.surface)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
+                        }
+                        .matchedGeometryEffect(id: "pane", in: paneHighlight)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Содержимое раздела. На iPhone у групп свои подписи прописными, на
+    /// Mac название раздела уже стоит крупно сверху.
+    @ViewBuilder
+    private func paneContent(_ pane: Pane) -> some View {
+        @Bindable var model = model
+        let label: (String) -> String? = { GPlatform.isMac ? nil : $0 }
+        switch pane {
+        case .releases: releases
+        case .indexer: indexer
+        case .appearance: appearanceGroup
+        case .network:
+            GListGroup(label("Загрузка"), footer: "На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.") {
+                GListRow("Делиться на Wi‑Fi", symbol: "arrow.up.arrow.down") {
+                    Toggle("", isOn: $shareOnWiFi).toggleStyle(.grain).labelsHidden()
+                        .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
+                }
+            }
+        case .player:
+            GListGroup(label("Плеер"), footer: "Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Чуть больше расход батареи. Применяется со следующего видео.") {
+                GListRow("Окошко при выходе из приложения", symbol: "pip") {
+                    Toggle("", isOn: $autoPiP).toggleStyle(.grain).labelsHidden()
+                }
+            }
+        case .home:
+            GListGroup(label("Главная и уведомления"), footer: "Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».") {
+                GListRow("Трейлеры в афише", symbol: "play.rectangle") {
+                    Toggle("", isOn: $heroTrailers).toggleStyle(.grain).labelsHidden()
+                }
+                GListRow("Уведомлять о новых сериях", symbol: "bell") {
+                    Toggle("", isOn: $episodeAlerts).toggleStyle(.grain).labelsHidden()
+                        .onChange(of: episodeAlerts) { _, enabled in
+                            if enabled { Task { await EpisodeAlerts.enable(model: model) } }
+                        }
+                }
+            }
+        case .storage:
+            GListGroup(label("Хранилище"), footer: "Куски раздач, которые движок держит для быстрого старта и перемотки.") {
+                GListRow("Кэш движка", symbol: "internaldrive") {
+                    HStack(spacing: GSpace.m) {
+                        if let cacheBytes {
+                            Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
+                                .font(.gCallout.monospacedDigit())
+                                .foregroundStyle(GColor.textSecondary)
+                        } else {
+                            GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
+                        }
+                        GButton("Очистить", variant: .destructive, size: .small) { confirmClear = true }
+                            .disabled(cacheBytes == 0)
+                    }
+                }
+            }
+        case .about:
+            GListGroup(label("О приложении")) {
+                GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
+                GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
+            }
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: GSpace.xs) {
             Text("Настройки")
                 .font(.gTitle)
                 .tracking(-0.6)
                 .foregroundStyle(GColor.textPrimary)
-            Text("То, что задаётся один раз, а не на каждый фильм")
+            Text(GPlatform.isMac ? "Задаётся один раз" : "То, что задаётся один раз, а не на каждый фильм")
                 .font(.gCallout)
                 .foregroundStyle(GColor.textSecondary)
         }
         .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.s)
+        .padding(.leading, GPlatform.isMac ? GSpace.s : 0)
     }
 
     private func value(_ text: String) -> some View {
@@ -131,7 +294,7 @@ struct SettingsScreen: View {
 
     private var releases: some View {
         @Bindable var model = model
-        return GListGroup("Раздачи", footer: "Раздачи крупнее потолка уходят вниз списка: на телефоне сорокагигабайтный ремукс не прокачается. Экранки сняты камерой в кинотеатре.") {
+        return GListGroup(GPlatform.isMac ? nil : "Раздачи", footer: "Раздачи крупнее потолка уходят вниз списка: на телефоне сорокагигабайтный ремукс не прокачается. Экранки сняты камерой в кинотеатре.") {
             GListRow("Потолок размера", symbol: "externaldrive") {
                 Menu {
                     Picker("Потолок размера", selection: $model.preferences.maxSizeBytes) {
@@ -155,7 +318,9 @@ struct SettingsScreen: View {
     private var indexer: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: GSpace.s) {
-            Text("Индексатор").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            if !GPlatform.isMac {
+                Text("Индексатор").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            }
             VStack(alignment: .leading, spacing: GSpace.m) {
                 GTextField("Адрес", text: $model.indexerAddress, symbol: "link")
                     .urlEntry()
@@ -189,7 +354,9 @@ struct SettingsScreen: View {
     private var appearanceGroup: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: GSpace.s) {
-            Text("Оформление").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            if !GPlatform.isMac {
+                Text("Оформление").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            }
             VStack(alignment: .leading, spacing: GSpace.l) {
                 HStack {
                     Text("Тема").font(.gBody).foregroundStyle(GColor.textPrimary)

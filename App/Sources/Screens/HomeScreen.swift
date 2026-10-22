@@ -360,7 +360,10 @@ struct HomeScreen: View {
             ].filter { !$0.items.isEmpty }
             let todayItems = (try? await today) ?? []
             let cinemaItems = ((try? await cinema) ?? []).filter { $0.backdropPath != nil }
-            withAnimation(Motion.spring) {
+            // Первая загрузка — без анимации: скелет просто сменяется
+            // лентой, и блоки не съезжают на свои места у всех на глазах.
+            let animation: Animation? = rows.isEmpty ? nil : Motion.spring
+            withAnimation(animation) {
                 // Про запас: при «Только фильмы» афише тоже нужно шесть кадров.
                 featured = hot.filter { $0.backdropPath != nil && !$0.overview.isEmpty }
                 topToday = todayItems
@@ -370,7 +373,9 @@ struct HomeScreen: View {
             }
             let showsTop = (try? await bestShows) ?? []
             let airingNow = (try? await onAir) ?? []
-            withAnimation(Motion.spring) {
+            // Догружаются внизу ленты — без анимации тоже: блоки под
+            // экраном не должны сдвигать то, что выше.
+            withAnimation(nil) {
                 topShows = showsTop
                 airing = airingNow
             }

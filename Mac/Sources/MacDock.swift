@@ -3,9 +3,10 @@ import GrainPlayer
 
 /// Навигация внизу окна — плавающая стеклянная панель вместо боковой.
 ///
-/// Выбранный раздел — светлая «пилюля» со значком и подписью, она
-/// переезжает к новому разделу пружиной; остальные — только значки, с
-/// подсказкой под курсором. Справа — то, что сейчас играет: щелчок
+/// У каждого раздела — значок и подпись, ширина панели не меняется, и при
+/// переключении едет только светлая «пилюля» под выбранным разделом:
+/// раньше вместе с ней появлялась подпись и менялась ширина всей панели, и
+/// движение выходило дёрганым. Справа — то, что сейчас играет: щелчок
 /// разворачивает плеер. Окно целиком отдано кадрам, а панель не мешает
 /// ни ленте, ни карточке.
 struct MacDock: View {
@@ -46,7 +47,7 @@ struct MacDock: View {
                 .frame(width: 1, height: 22)
                 .padding(.horizontal, GSpace.xs)
             DockButton(item: Item(id: "settings", title: "Настройки", symbol: "gearshape"),
-                       selected: model.selectedTab == "settings", pill: pill) {
+                       selected: model.selectedTab == "settings", pill: pill, iconOnly: true) {
                 select("settings")
             }
             if model.player.isActive, model.player.mode != .full {
@@ -65,7 +66,7 @@ struct MacDock: View {
         }
         .overlay { Capsule().strokeBorder(GColor.hairlineStrong) }
         .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
-        .animation(GMotion.spring, value: model.selectedTab)
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: model.selectedTab)
         .animation(GMotion.spring, value: model.player.isActive)
         .animation(GMotion.spring, value: items)
     }
@@ -113,42 +114,42 @@ struct MacDock: View {
     }
 }
 
-/// Кнопка панели: значок, у выбранной — ещё и подпись на светлой пилюле.
+/// Кнопка панели: значок и подпись. Под выбранной — светлая пилюля,
+/// общая для всех кнопок: она переезжает, а не появляется заново.
 private struct DockButton: View {
     let item: MacDock.Item
     let selected: Bool
     let pill: Namespace.ID
     var badge = 0
+    var iconOnly = false
     let action: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .symbolEffect(.bounce, value: selected)
-                if selected {
+                    .font(.system(size: 13, weight: .semibold))
+                if !iconOnly {
                     Text(item.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .fixedSize()
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .offset(x: -6)),
-                            removal: .opacity
-                        ))
                 }
             }
             .foregroundStyle(selected ? GColor.onPrimary : hovering ? GColor.textPrimary : GColor.textSecondary)
-            .padding(.horizontal, selected ? 14 : 11)
-            .frame(height: 34)
+            .padding(.horizontal, iconOnly ? 10 : 13)
+            .frame(height: 32)
             .background {
                 if selected {
                     Capsule()
                         .fill(GColor.primaryFill)
                         .matchedGeometryEffect(id: "pill", in: pill)
+                        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
                 } else if hovering {
-                    Capsule().fill(GColor.textPrimary.opacity(0.08))
+                    Capsule()
+                        .fill(GColor.textPrimary.opacity(0.08))
+                        .transition(.opacity)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -164,9 +165,11 @@ private struct DockButton: View {
             }
             .contentShape(.capsule)
         }
-        .buttonStyle(.pressable(scale: 0.94))
+        .buttonStyle(.pressable(scale: 0.95))
         .onHover { hovering = $0 }
         .animation(GMotion.fade, value: hovering)
+        // Цвет подписи меняется вместе с пилюлей, а не раньше неё.
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: selected)
         .help(item.title)
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selected ? .isSelected : [])

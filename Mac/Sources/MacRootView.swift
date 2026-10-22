@@ -11,6 +11,17 @@ struct MacRootView: View {
     /// Навигация: «dock» — плавающая панель внизу окна, «sidebar» —
     /// боковая панель.
     @AppStorage("macNavigation") private var navigation = "dock"
+    /// Разделы, которые уже открывали: они живут дальше, а не создаются
+    /// заново при каждом переключении — лента не грузится с нуля и не
+    /// теряет место прокрутки.
+    @State private var visited: [String] = []
+    /// Раздел на экране. Отстаёт от выбранного на кадр: новый раздел
+    /// успевает встать за краем и въехать, а не возникнуть на месте.
+    @State private var current = ""
+
+    /// Порядок разделов — как в нижней панели: от него зависит, в какую
+    /// сторону уезжает экран.
+    private static let order = ["home", "search", "profile", "downloads", "settings", "catalog"]
 
     private var center: PlayerCenter { model.player }
     private var playerCoversWindow: Bool { center.isActive && center.mode == .full }
@@ -78,17 +89,56 @@ struct MacRootView: View {
         }
     }
 
-    /// Раздел с мягкой сменой: старый растворяется с размытием, новый
-    /// проявляется — без резкого щелчка.
+    /// Разделы стопкой: на экране один, остальные ждут за краем. При
+    /// смене текущий уезжает в сторону следующего с размытием, новый
+    /// въезжает с другой стороны. Анимируются только сдвиг, прозрачность и
+    /// размытие — раскладка внутри раздела не трогается, поэтому экран не
+    /// «раздувается» и ничего не прилетает сверху.
     private var content: some View {
-        ZStack {
-            section(model.selectedTab)
-                .id("\(model.selectedTab)-\(model.themeRevision)")
-                .transition(.blurReplace)
+        GeometryReader { proxy in
+            let shift = min(proxy.size.width * 0.16, 240)
+            ZStack {
+                ForEach(visited, id: \.self) { tab in
+                    let distance = Self.position(tab) - Self.position(current)
+                    let shown = tab == current
+                    section(tab)
+                        .id("\(tab)-\(model.themeRevision)")
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .environment(\.tabIsActive, shown)
+                        .allowsHitTesting(shown)
+                        .accessibilityHidden(!shown)
+                        .animation(.smooth(duration: 0.46)) { view in
+                            view
+                                .offset(x: shown ? 0 : (distance > 0 ? shift : -shift))
+                                .opacity(shown ? 1 : 0)
+                                .blur(radius: shown ? 0 : 16)
+                                .scaleEffect(shown ? 1 : 0.985)
+                        }
+                        .zIndex(shown ? 1 : 0)
+                }
+            }
         }
-        .animation(.smooth(duration: 0.35), value: model.selectedTab)
+        // Под разделами — фон кинозала, а не серый фон окна: при сдвиге
+        // край экрана не светится.
+        .background(GColor.ground)
+        .onChange(of: model.selectedTab, initial: true) { _, tab in
+            if !visited.contains(tab) { visited.append(tab) }
+            guard !current.isEmpty else {
+                current = tab
+                return
+            }
+            // Кадр на то, чтобы новый раздел отрисовался за краем.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(16))
+                current = tab
+            }
+        }
         // Название окна — в панели навигации.
         .toolbar(removing: .title)
+    }
+
+    private static func position(_ tab: String) -> Int {
+        order.firstIndex(of: tab) ?? 0
     }
 
     @ViewBuilder
