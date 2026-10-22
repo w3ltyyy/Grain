@@ -7,9 +7,9 @@ import GrainLibrary
 
 /// Карточка фильма или сериала.
 ///
-/// Сверху — кадр во всю ширину, в нём постер и название. Под ним главное
-/// действие «Смотреть» и три второстепенных: «Буду смотреть», трейлер,
-/// поделиться. Дальше — описание, серии, актёры и похожее. «Смотреть»
+/// Сверху — кадр во всю ширину, медленно наплывает; в нём логотип фильма
+/// (или название) и строка фактов. Под ним главное действие «Смотреть» и
+/// три второстепенных: «Буду смотреть», трейлер, поделиться. Дальше — описание, серии, актёры и похожее. «Смотреть»
 /// запускает сразу, если для тайтла уже выбран перевод; в первый раз
 /// выезжает лист «Как смотреть».
 struct TitleScreen: View {
@@ -37,7 +37,8 @@ struct TitleScreen: View {
     @State private var sheet: SheetContent?
     @State private var destination: Route?
     @State private var autoplayed = false
-    @Namespace private var seasonPill
+    @State private var logo: URL?
+    @State private var drift = false
 
     private enum WatchState: Equatable {
         case idle
@@ -62,12 +63,10 @@ struct TitleScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: GSpace.section) {
                     // На широком окне кнопки и описание — колонкой
                     // читаемой ширины, а не во всю ширину экрана.
-                    VStack(alignment: .leading, spacing: 22) {
-                        chips
-                            .appear()
+                    VStack(alignment: .leading, spacing: GSpace.xl) {
                         watchButton
                             .appear(delay: 0.05)
                         secondaryActions
@@ -80,13 +79,14 @@ struct TitleScreen: View {
                     if !cast.isEmpty { castRow.appear(delay: 0.17) }
                     if !similar.isEmpty { similarRow.appear(delay: 0.2) }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 18)
-                .padding(.bottom, 40)
+                .padding(.horizontal, GSpace.gutter)
+                .padding(.top, GSpace.l)
+                .padding(.bottom, GSpace.xxxl)
             }
         }
         .scrollIndicators(.hidden)
-        .background(Palette.ground)
+        .debugScrollable()
+        .background(GColor.ground)
         .ignoresSafeArea(edges: .top)
         .sensoryFeedback(.selection, trigger: selectedSeason)
         .sensoryFeedback(.error, trigger: watch) { _, new in
@@ -97,6 +97,7 @@ struct TitleScreen: View {
         .clearNavigationBar()
         .task { await loadDetails() }
         .task { await loadExtras() }
+        .task { await loadLogo() }
         .onAppear { model.warmUpEngine() }
         .task(id: selectedSeason) {
             await loadSeason()
@@ -153,69 +154,112 @@ struct TitleScreen: View {
 
     // MARK: - Шапка
 
-    /// Кадр во всю ширину, в нём постер и название. При оттягивании вниз
-    /// кадр растёт от нижнего края, при прокрутке вверх отстаёт.
+    /// Кадр во всю ширину: медленно наплывает, в нём логотип и факты. При
+    /// оттягивании вниз кадр растёт от нижнего края, при прокрутке вверх
+    /// отстаёт.
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
             // Затемнение — часть кадра, а не слой поверх: при параллаксе
-            // они двигаются вместе. Раньше кадр уезжал из-под затемнения,
-            // и низ картинки оказывался голым.
+            // они двигаются вместе.
             CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
-                .frame(height: 440)
+                .scaleEffect(drift ? 1.08 : 1.0, anchor: .topTrailing)
+                .frame(height: Self.heroHeight)
                 .frame(maxWidth: .infinity)
                 .overlay {
                     LinearGradient(
                         stops: [
-                            .init(color: .black.opacity(0.45), location: 0),
-                            .init(color: .clear, location: 0.25),
-                            .init(color: Palette.ground.opacity(0.55), location: 0.6),
-                            .init(color: Palette.ground, location: 1),
+                            .init(color: .black.opacity(0.5), location: 0),
+                            .init(color: .clear, location: 0.22),
+                            .init(color: .clear, location: 0.4),
+                            .init(color: GColor.ground.opacity(0.6), location: 0.68),
+                            .init(color: GColor.ground, location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
+                }
+                .overlay {
+                    if GPlatform.isMac {
+                        LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .center)
+                    }
                 }
                 .clipped()
                 .visualEffect { content, proxy in
                     let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
                     return content
-                        .scaleEffect(y > 0 ? 1 + y / 440 : 1, anchor: .bottom)
+                        .scaleEffect(y > 0 ? 1 + y / Self.heroHeight : 1, anchor: .bottom)
                         .offset(y: y < 0 ? -y * 0.4 : 0)
                 }
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 24).repeatForever(autoreverses: true)) { drift = true }
+                }
 
-            HStack(alignment: .bottom, spacing: 14) {
-                CatalogImage(url: model.images.url(item.posterPath, .poster))
-                    .frame(width: 104, height: 156)
-                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(.white.opacity(0.15))
-                    }
-                    .shadow(color: .black.opacity(0.55), radius: 18, y: 10)
-                VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: GSpace.m) {
+                Text(eyebrow).gEyebrowStyle(.white.opacity(0.7))
+                if let logo {
+                    LogoImage(url: logo, fallback: item.title,
+                              size: GPlatform.isMac ? CGSize(width: 440, height: 150) : CGSize(width: 280, height: 104),
+                              titleSize: GPlatform.isMac ? 52 : 34)
+                        .transition(.opacity)
+                } else {
                     Text(item.title)
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(.system(size: GPlatform.isMac ? 52 : 34, weight: .bold))
+                        .tracking(-0.8)
+                        .foregroundStyle(.white)
                         .lineLimit(3)
                         .minimumScaleFactor(0.65)
                         .fixedSize(horizontal: false, vertical: true)
-                    if item.originalTitle != item.title {
-                        Text(item.originalTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.secondary)
-                            .lineLimit(1)
-                    }
-                    if !facts.isEmpty {
-                        Text(facts)
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Palette.secondary)
-                            .contentTransition(.opacity)
-                            .animation(Motion.spring, value: facts)
-                    }
+                        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
                 }
-                .padding(.bottom, 4)
+                if item.originalTitle != item.title {
+                    Text(item.originalTitle)
+                        .font(.gCallout)
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                factsRow
             }
-            .padding(.horizontal, 16)
+            .frame(maxWidth: GPlatform.isMac ? 640 : .infinity, alignment: .leading)
+            .padding(.horizontal, GPlatform.isMac ? 48 : GSpace.gutter + 4)
+            .padding(.bottom, GSpace.xs)
+            .environment(\.colorScheme, .dark)
+            .animation(GMotion.gentle, value: logo)
             .appear()
         }
+    }
+
+    private static var heroHeight: CGFloat { GPlatform.isMac ? 560 : 500 }
+
+    private var eyebrow: String {
+        item.kind == .movie ? "Фильм" : "Сериал"
+    }
+
+    /// Оценка, год, длительность или сезоны и жанры — одной строкой.
+    private var factsRow: some View {
+        let genres = (movie?.genres ?? show?.genres ?? []).prefix(3)
+            .map { $0.name.capitalized(with: Locale(identifier: "ru")) }
+        return HStack(spacing: 7) {
+            if item.voteAverage > 0 {
+                GRatingLabel(item.voteAverage)
+                    .foregroundStyle(item.voteAverage >= 7.5 ? GColor.positive : .white)
+            }
+            if !facts.isEmpty {
+                if item.voteAverage > 0 { factDot }
+                Text(facts)
+            }
+            if !genres.isEmpty {
+                factDot
+                Text(genres.joined(separator: ", "))
+                    .lineLimit(1)
+            }
+        }
+        .font(.system(size: 13.5, weight: .medium).monospacedDigit())
+        .foregroundStyle(.white.opacity(0.88))
+        .contentTransition(.opacity)
+        .animation(Motion.spring, value: facts)
+    }
+
+    private var factDot: some View {
+        Circle().fill(.white.opacity(0.45)).frame(width: 3, height: 3)
     }
 
     /// Год, длительность, сезоны.
@@ -228,37 +272,6 @@ struct TitleScreen: View {
             parts.append("\(count) " + Plural.form(count, "сезон", "сезона", "сезонов"))
         }
         return parts.joined(separator: " · ")
-    }
-
-    /// Оценка и жанры — капсулами.
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if item.voteAverage > 0 {
-                    Label(String(format: "%.1f", item.voteAverage), systemImage: "star.fill")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(item.voteAverage >= 7.5 ? Palette.onAccent : .primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background {
-                            if item.voteAverage >= 7.5 {
-                                Capsule().fill(Palette.accentGradient)
-                            } else {
-                                Capsule().fill(Palette.surface)
-                            }
-                        }
-                }
-                ForEach((movie?.genres ?? show?.genres ?? []).prefix(4)) { genre in
-                    Text(genre.name.capitalized(with: Locale(identifier: "ru")))
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Palette.surface, in: .capsule)
-                        .overlay { Capsule().strokeBorder(Palette.line) }
-                }
-            }
-        }
-        .scrollClipDisabled()
     }
 
     private var overview: String { movie?.summary.overview ?? show?.summary.overview ?? item.overview }
@@ -285,30 +298,27 @@ struct TitleScreen: View {
             .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
 
             if let resume = resumable, resume.duration > 0 {
-                ProgressBar(fraction: resume.fraction)
-                    .padding(.horizontal, 4)
+                GProgressBar(resume.fraction)
+                    .padding(.horizontal, GSpace.xs)
             }
 
             if let remembered, let label = rememberedLabel(remembered) {
-                HStack(spacing: 6) {
+                HStack(spacing: GSpace.s) {
                     Image(systemName: "waveform")
-                        .foregroundStyle(Palette.accent)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(GColor.textSecondary)
                     Text(label)
-                        .foregroundStyle(Palette.secondary)
+                        .font(.gCallout)
+                        .foregroundStyle(GColor.textSecondary)
                     Spacer()
-                    Button("Изменить") {
+                    GButton("Изменить", variant: .ghost, size: .small) {
                         Task { await startWatching(target: defaultTarget, forceSheet: true) }
                     }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.accent)
                 }
-                .font(.footnote)
             }
 
             if case .failed(let message) = watch {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.warn)
+                GBanner(message, symbol: "exclamationmark.triangle.fill", tone: .warning)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -318,7 +328,7 @@ struct TitleScreen: View {
     /// «Буду смотреть», трейлер, поделиться — ровным рядом под «Смотреть».
     private var secondaryActions: some View {
         let saved = model.isInWatchlist(item)
-        return HStack(spacing: 10) {
+        return HStack(spacing: GSpace.s) {
             ActionTile(
                 title: saved ? "В списке" : "Буду смотреть",
                 systemImage: saved ? "heart.fill" : "heart",
@@ -350,22 +360,21 @@ struct TitleScreen: View {
                 if let tagline = movie?.tagline, !tagline.isEmpty {
                     // В каталоге слоган бывает уже в кавычках — не удваиваем.
                     Text("«\(tagline.trimmingCharacters(in: CharacterSet(charactersIn: "«»\"“” ")))»")
-                        .font(.subheadline.italic().weight(.medium))
-                        .foregroundStyle(Palette.accentSoft)
+                        .font(.gHeadline.italic())
+                        .foregroundStyle(GColor.textPrimary)
                 }
                 if !overview.isEmpty {
                     Text(overview)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.secondary)
+                        .font(.gBody)
+                        .foregroundStyle(GColor.textSecondary)
                         .lineSpacing(3)
                         .lineLimit(overviewExpanded ? nil : 4)
                         .fixedSize(horizontal: false, vertical: true)
                     if overview.count > 220 {
-                        Button(overviewExpanded ? "Свернуть" : "Ещё") {
+                        GButton(overviewExpanded ? "Свернуть" : "Ещё", variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { overviewExpanded.toggle() }
                         }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
+                        .padding(.leading, -GSpace.s)
                     }
                 }
             }
@@ -578,33 +587,26 @@ struct TitleScreen: View {
 
     // MARK: - Серии
 
+    /// «8 серий · вышел в 2019».
+    private var seasonSubtitle: String? {
+        guard let season else { return nil }
+        let count = season.episodes.count
+        var parts = ["\(count) " + Plural.form(count, "серия", "серии", "серий")]
+        if let year = season.episodes.first?.airDate?.prefix(4) { parts.append("с \(year) года") }
+        return parts.joined(separator: " · ")
+    }
+
     @ViewBuilder
     private var episodes: some View {
         if let show {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionTitle(text: "Серии")
+            VStack(alignment: .leading, spacing: GSpace.m) {
+                GSectionHeader("Серии", subtitle: seasonSubtitle)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: GSpace.s) {
                         ForEach(show.regularSeasons) { item in
-                            let isSelected = item.seasonNumber == selectedSeason
-                            Button {
+                            GChip("Сезон \(item.seasonNumber)", isSelected: item.seasonNumber == selectedSeason) {
                                 withAnimation(Motion.spring) { selectedSeason = item.seasonNumber }
-                            } label: {
-                                Text("Сезон \(item.seasonNumber)")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 9)
-                                    .foregroundStyle(isSelected ? Palette.onAccent : .primary)
-                                    .background {
-                                        if isSelected {
-                                            Capsule().fill(Palette.accentGradient)
-                                                .matchedGeometryEffect(id: "pill", in: seasonPill)
-                                        } else {
-                                            Capsule().fill(Palette.surface)
-                                        }
-                                    }
                             }
-                            .buttonStyle(.pressable)
                         }
                     }
                 }
@@ -612,25 +614,30 @@ struct TitleScreen: View {
 
                 if season == nil {
                     ForEach(0..<3, id: \.self) { _ in
-                        SkeletonBlock(cornerRadius: 16).frame(height: 96)
+                        SkeletonBlock(cornerRadius: GRadius.l).frame(height: 96)
                     }
                 }
-                ForEach(season?.episodes ?? []) { episode in
-                    let progress = model.history.progress(
-                        titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
-                    )
-                    Button {
-                        // Серия не запускается вслепую: лист покажет, откуда
-                        // она пойдёт, и даст всё поменять.
-                        episodeSheet = episode
-                    } label: {
-                        EpisodeCard(episode: episode, images: model.images, progress: progress)
+                // На Mac серии — в две колонки: во всю ширину окна строка
+                // серии пустая на две трети.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 460 : 300), spacing: GSpace.m, alignment: .top)],
+                          spacing: GSpace.m) {
+                    ForEach(season?.episodes ?? []) { episode in
+                        let progress = model.history.progress(
+                            titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
+                        )
+                        Button {
+                            // Серия не запускается вслепую: лист покажет, откуда
+                            // она пойдёт, и даст всё поменять.
+                            episodeSheet = episode
+                        } label: {
+                            EpisodeCard(episode: episode, images: model.images, progress: progress)
+                        }
+                        .buttonStyle(.pressable(scale: 0.98))
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: 12)),
+                            removal: .opacity
+                        ))
                     }
-                    .buttonStyle(.pressable(scale: 0.98))
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: 12)),
-                        removal: .opacity
-                    ))
                 }
             }
         }
@@ -663,30 +670,34 @@ struct TitleScreen: View {
     // MARK: - Люди и похожее
 
     private var castRow: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "В ролях")
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            GSectionHeader("В ролях")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: GSpace.l) {
                     ForEach(cast.prefix(15)) { person in
                         NavigationLink(value: Route.person(person.id)) {
-                            VStack(spacing: 6) {
-                                CatalogImage(url: model.images.url(person.profilePath, .profile))
-                                    .frame(width: 72, height: 72)
+                            VStack(spacing: GSpace.s) {
+                                RemoteImage(url: model.images.url(person.profilePath, .profile))
+                                    .frame(width: GPlatform.isMac ? 84 : 72, height: GPlatform.isMac ? 84 : 72)
                                     .clipShape(.circle)
-                                    .overlay { Circle().strokeBorder(.white.opacity(0.1)) }
-                                Text(person.name)
-                                    .font(.caption.weight(.semibold))
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                if let character = person.character, !character.isEmpty {
-                                    Text(character)
-                                        .font(.caption2)
-                                        .foregroundStyle(Palette.tertiary)
+                                    .overlay { Circle().strokeBorder(GColor.hairline) }
+                                    .hoverLift()
+                                VStack(spacing: 2) {
+                                    Text(person.name)
+                                        .font(.gCardTitle)
+                                        .foregroundStyle(GColor.textPrimary)
                                         .multilineTextAlignment(.center)
-                                        .lineLimit(1)
+                                        .lineLimit(2)
+                                    if let character = person.character, !character.isEmpty {
+                                        Text(character)
+                                            .font(.gCaption)
+                                            .foregroundStyle(GColor.textTertiary)
+                                            .multilineTextAlignment(.center)
+                                            .lineLimit(1)
+                                    }
                                 }
                             }
-                            .frame(width: 80)
+                            .frame(width: GPlatform.isMac ? 100 : 84)
                         }
                         .buttonStyle(.pressable)
                     }
@@ -697,13 +708,13 @@ struct TitleScreen: View {
     }
 
     private var similarRow: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Похожее")
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            GSectionHeader("Похожее", subtitle: "Если понравилось это")
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: GSpace.l) {
                     ForEach(similar.prefix(15)) { other in
                         NavigationLink(value: Route.title(other)) {
-                            PosterCard(item: other, images: model.images, width: 108)
+                            PosterCard(item: other, images: model.images, width: GSize.posterSmall + 8)
                         }
                         .buttonStyle(.pressable)
                     }
@@ -714,6 +725,12 @@ struct TitleScreen: View {
     }
 
     // MARK: - Загрузка
+
+    private func loadLogo() async {
+        let path = await LogoCache.shared.path(for: item, catalog: model.catalog)
+        guard let url = model.images.url(path, .posterLarge), await RemoteImage.image(for: url) != nil else { return }
+        withAnimation(GMotion.gentle) { logo = url }
+    }
 
     private func loadDetails() async {
         do {

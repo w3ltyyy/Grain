@@ -9,7 +9,9 @@ struct SectionTitle: View {
 
     var body: some View {
         Text(text)
-            .font(.title3.weight(.bold))
+            .font(.gSection)
+            .tracking(-0.3)
+            .foregroundStyle(GColor.textPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -39,24 +41,25 @@ struct ActionTileLabel: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: systemImage)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(highlighted ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(.primary))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce, value: highlighted)
             Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(highlighted ? Palette.accent : Palette.secondary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(highlighted ? GColor.textPrimary : GColor.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
         // Высота закреплена: у ShareLink своя разметка подписи, и без
         // этого его плитка выходила выше соседних.
-        .frame(maxWidth: .infinity, minHeight: 66, maxHeight: 66)
-        .background(Palette.surface, in: .rect(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
+        .background(highlighted ? GColor.raised : GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(highlighted ? Palette.accent.opacity(0.5) : Palette.line)
+            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
+                .strokeBorder(highlighted ? GColor.hairlineStrong : GColor.hairline)
         }
+        .hoverLift(1.02)
     }
 }
 
@@ -71,8 +74,11 @@ struct EpisodeCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             CatalogImage(url: images.url(episode.stillPath, .still))
-                .frame(width: 132, height: 76)
-                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .frame(width: GPlatform.isMac ? 168 : 132, height: GPlatform.isMac ? 95 : 76)
+                .clipShape(.rect(cornerRadius: GRadius.m, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
+                }
                 .overlay {
                     Image(systemName: isFinished ? "checkmark" : "play.fill")
                         .font(.system(size: 13, weight: .bold))
@@ -83,7 +89,7 @@ struct EpisodeCard: View {
                 }
                 .overlay(alignment: .bottom) {
                     if let progress, !progress.isFinished, progress.fraction > 0.01 {
-                        ProgressBar(fraction: progress.fraction)
+                        GProgressBar(progress.fraction, tint: .white, track: .white.opacity(0.25))
                             .padding(.horizontal, 7)
                             .padding(.bottom, 5)
                     }
@@ -91,33 +97,35 @@ struct EpisodeCard: View {
                 .opacity(isFinished ? 0.55 : 1)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                HStack(spacing: GSpace.s) {
                     Text("\(episode.episodeNumber)")
-                        .font(.caption.weight(.heavy).monospacedDigit())
-                        .foregroundStyle(Palette.onAccent)
-                        .frame(minWidth: 20)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Palette.accentGradient, in: .capsule)
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
+                        .frame(minWidth: 18, alignment: .leading)
                     Text(episode.name)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.gCardTitle)
+                        .foregroundStyle(GColor.textPrimary)
                         .lineLimit(1)
                 }
                 Text(meta)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Palette.tertiary)
+                    .font(.gCaption.monospacedDigit())
+                    .foregroundStyle(GColor.textTertiary)
                 if !episode.overview.isEmpty {
                     Text(episode.overview)
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondary)
+                        .font(.gCaption)
+                        .foregroundStyle(GColor.textSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .background(Palette.surface, in: .rect(cornerRadius: 18, style: .continuous))
+        .padding(GSpace.s + 2)
+        .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
+        }
+        .hoverLift(1.01)
         .contentShape(.rect)
     }
 

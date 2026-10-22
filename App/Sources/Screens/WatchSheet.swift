@@ -67,18 +67,21 @@ struct WatchSheet: View {
                 header
                 if let notice {
                     Label(notice, systemImage: "exclamationmark.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.warn)
-                        .padding(12)
+                        .font(.gCallout)
+                        .foregroundStyle(GColor.warning)
+                        .padding(GSpace.m)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.warn.opacity(0.1), in: .rect(cornerRadius: 14, style: .continuous))
+                        .background(GColor.warning.opacity(0.1), in: .rect(cornerRadius: GRadius.l, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.warning.opacity(0.25))
+                        }
                 }
                 voices
                 releases
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 26)
-            .padding(.bottom, 24)
+            .padding(.horizontal, GSpace.l + 4)
+            .padding(.top, GSpace.xl + 2)
+            .padding(.bottom, GSpace.xl)
         }
         .scrollIndicators(.hidden)
         // Качество и кнопка закреплены внизу: в половинной высоте листа
@@ -101,23 +104,20 @@ struct WatchSheet: View {
     private var header: some View {
         HStack(spacing: 14) {
             if let item {
-                CatalogImage(url: model.images.url(item.posterPath, .posterSmall))
+                GPosterArt(image: model.images.url(item.posterPath, .posterSmall))
                     .frame(width: 46, height: 69)
-                    .clipShape(.rect(cornerRadius: 9, style: .continuous))
-                    .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text("КАК СМОТРЕТЬ")
-                    .font(.caption2.weight(.heavy))
-                    .tracking(1.2)
-                    .foregroundStyle(Palette.accent)
+                Text("Как смотреть").gEyebrowStyle()
                 Text(title)
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 20, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(GColor.textPrimary)
                     .lineLimit(2)
                 if let target {
                     Text("Сезон \(target.season) · Серия \(target.episode)")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.secondary)
+                        .font(.gCallout)
+                        .foregroundStyle(GColor.textSecondary)
                 }
             }
             Spacer(minLength: 0)
@@ -131,11 +131,9 @@ struct WatchSheet: View {
             HStack {
                 SectionLabel(text: "Озвучка")
                 if options.voices.count > 6 {
-                    Button(showsAllVoices ? "Свернуть" : "Все \(options.voices.count)") {
+                    GButton(showsAllVoices ? "Свернуть" : "Все \(options.voices.count)", variant: .ghost, size: .small) {
                         withAnimation(Motion.spring) { showsAllVoices.toggle() }
                     }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.accent)
                     .fixedSize()
                 }
             }
@@ -157,53 +155,36 @@ struct WatchSheet: View {
                 HStack(spacing: 6) {
                     Image(systemName: Self.icon(item.identity.group))
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(selected ? Palette.onAccent : Palette.secondary)
+                        .foregroundStyle(selected ? GColor.onPrimary : GColor.textSecondary)
                         .frame(width: 26, height: 26)
-                        .background {
-                            if selected {
-                                Circle().fill(Palette.accentGradient)
-                            } else {
-                                Circle().fill(Palette.raised)
-                            }
-                        }
+                        .background(selected ? GColor.primaryFill : GColor.raised, in: .circle)
                     if isBest {
-                        Image(systemName: "sparkles")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Palette.accent)
+                        GBadge("Лучший")
                             .accessibilityLabel("Лучший выбор")
                     }
                     Spacer(minLength: 0)
                     SignalBars(level: peak.map { SourceHealth.level(seeders: $0.peakSeeders, health: $0.health) } ?? 0)
                 }
                 Text(item.identity.label)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(.gCardTitle)
+                    .foregroundStyle(GColor.textPrimary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
                     .minimumScaleFactor(0.85)
                 Text(voiceSubtitle(item))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(Palette.tertiary)
+                    .font(.gMicro.monospacedDigit())
+                    .foregroundStyle(GColor.textTertiary)
                     .lineLimit(1)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Palette.surface)
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Palette.accent.opacity(0.1))
-                        }
-                    }
-            }
+            .background(selected ? GColor.raised : GColor.surface,
+                        in: .rect(cornerRadius: GRadius.l, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(selected ? AnyShapeStyle(Palette.accentGradient) : AnyShapeStyle(Palette.line.opacity(0.5)),
+                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
+                    .strokeBorder(selected ? GColor.textPrimary.opacity(0.85) : GColor.hairline,
                                   lineWidth: selected ? 1.5 : 1)
             }
-            .shadow(color: Palette.accent.opacity(selected ? 0.22 : 0), radius: 12)
             .contentShape(.rect)
         }
         .buttonStyle(.pressable(scale: 0.97))
@@ -242,11 +223,9 @@ struct WatchSheet: View {
                 HStack {
                     SectionLabel(text: "Раздачи · \(chosen.tier.label)")
                     if all.count > 3 {
-                        Button(showsAllReleases ? "Свернуть" : "Все \(all.count)") {
+                        GButton(showsAllReleases ? "Свернуть" : "Все \(all.count)", variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { showsAllReleases.toggle() }
                         }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
                         .fixedSize()
                     }
                 }
@@ -259,18 +238,18 @@ struct WatchSheet: View {
                         }
                         .buttonStyle(.pressable(scale: 0.98))
                         if index < shown.count - 1 {
-                            Divider().overlay(Palette.line.opacity(0.5)).padding(.leading, 50)
+                            GDivider(inset: 50)
                         }
                     }
                 }
-                .background(Palette.surface, in: .rect(cornerRadius: 18, style: .continuous))
+                .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Palette.line.opacity(0.5))
+                    RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
+                        .strokeBorder(GColor.hairline)
                 }
                 Text("Нажмите на раздачу, чтобы запустить именно её. Остальные откроются вместе с ней как запасные — если она застрянет, Grain перейдёт на живую.")
-                    .font(.caption)
-                    .foregroundStyle(Palette.tertiary)
+                    .font(.gCaption)
+                    .foregroundStyle(GColor.textTertiary)
             }
         }
     }
@@ -281,27 +260,21 @@ struct WatchSheet: View {
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 Text(releaseTitle(candidate))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(.gCardTitle)
+                    .foregroundStyle(GColor.textPrimary)
                     .lineLimit(1)
                 Text(releaseDetails(candidate))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Palette.tertiary)
+                    .font(.gCaption.monospacedDigit())
+                    .foregroundStyle(GColor.textTertiary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
             if isDefault {
-                Text("ОСНОВНАЯ")
-                    .font(.system(size: 9, weight: .heavy))
-                    .tracking(0.5)
-                    .foregroundStyle(Palette.accent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(Palette.accent.opacity(0.14), in: .capsule)
+                GBadge("Основная")
             } else {
                 Image(systemName: "play.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(Palette.secondary.opacity(0.6))
+                    .foregroundStyle(GColor.textTertiary)
             }
         }
         .padding(.horizontal, 14)
@@ -347,13 +320,14 @@ struct WatchSheet: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         Spacer(minLength: 4)
-                        Text("Выбрать").fontWeight(.semibold).foregroundStyle(Palette.accent)
+                        Text("Выбрать").fontWeight(.semibold).foregroundStyle(GColor.textPrimary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(Palette.warn)
-                    .padding(.horizontal, 12)
+                    .font(.gCaption)
+                    .foregroundStyle(GColor.warning)
+                    .padding(.horizontal, GSpace.m)
                     .padding(.vertical, 9)
-                    .background(Palette.warn.opacity(0.1), in: .capsule)
+                    .background(GColor.warning.opacity(0.1), in: .capsule)
+                    .overlay { Capsule().strokeBorder(GColor.warning.opacity(0.2)) }
                 }
                 .buttonStyle(.pressable(scale: 0.98))
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -362,14 +336,14 @@ struct WatchSheet: View {
         }
         .animation(Motion.spring, value: tier)
         .animation(Motion.spring, value: voiceKey)
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.horizontal, GSpace.l + 4)
+        .padding(.top, GSpace.m + 2)
+        .padding(.bottom, GSpace.s + 2)
         .background {
             Rectangle()
                 .fill(.ultraThinMaterial)
                 .overlay(alignment: .top) {
-                    Rectangle().fill(Palette.line.opacity(0.6)).frame(height: 0.5)
+                    Rectangle().fill(GColor.hairline).frame(height: 1)
                 }
                 .ignoresSafeArea()
         }
@@ -394,7 +368,7 @@ struct WatchSheet: View {
                             HStack(spacing: 4) {
                                 SignalBars(
                                     level: SourceHealth.level(seeders: item.peakSeeders, health: item.health),
-                                    size: 9, tint: selected ? Palette.onAccent : nil
+                                    size: 9, tint: selected ? GColor.onPrimary : nil
                                 )
                                 Text(episodeSize(item.best))
                                     .font(.caption2.monospacedDigit())
@@ -402,17 +376,20 @@ struct WatchSheet: View {
                             }
                             .opacity(0.85)
                         }
-                        .foregroundStyle(selected ? Palette.onAccent : .primary)
+                        .foregroundStyle(selected ? GColor.onPrimary : GColor.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(Palette.accentGradient)
+                                RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
+                                    .fill(GColor.primaryFill)
                                     .matchedGeometryEffect(id: "tier", in: tierPill)
                             } else {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(Palette.surface)
+                                RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
+                                    .fill(GColor.surface)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
+                                    }
                             }
                         }
                     }
@@ -457,19 +434,18 @@ struct WatchSheet: View {
                 }
                 Spacer(minLength: 0)
                 if let chosen = selectedTier {
-                    SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: Palette.onAccent)
+                    SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: GColor.onPrimary)
                 }
             }
-            .foregroundStyle(Palette.onAccent)
+            .foregroundStyle(GColor.onPrimary)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
             .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Palette.accentGradient)
+                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
+                    .fill(GColor.primaryFill)
                     .opacity(selectedTier == nil ? 0.35 : 1)
             }
-            .shadow(color: Palette.accent.opacity(selectedTier == nil ? 0 : 0.35), radius: 14, y: 6)
         }
         .buttonStyle(.pressable(scale: 0.97))
         .disabled(selectedTier == nil)
