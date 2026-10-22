@@ -33,3 +33,10 @@ Design/Motion/.venv/
 Design/Motion/draft*.mp4
 Design/Motion/grain-demo*.mp4
 Design/Motion/*.png
+
+# Фильм HyperFrames: рендер, служебные снимки, трек пользователя и системный шрифт SF
+# (лицензии не позволяют класть их в репозиторий)
+Design/Film/film/*.mp4
+Design/Film/film/.hyperframes/
+Design/Film/film/assets/audio/
+Design/Film/film/assets/fonts/
