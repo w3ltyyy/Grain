@@ -70,6 +70,8 @@ struct CategoryTile: View {
     /// Ключ кадра в кэше — один и тот же жанр не грузится дважды.
     let artKey: String
     var isSelected = false
+    /// Во всю ширину колонки сетки, а не фиксированного размера ленты.
+    var fill = false
     let load: @MainActor () async throws -> [MediaSummary]
 
     @Environment(AppModel.self) private var model
@@ -77,13 +79,14 @@ struct CategoryTile: View {
 
     private var width: CGFloat { GPlatform.isMac ? 236 : 172 }
 
-    init(title: String, symbol: String, tint: Color, artKey: String, isSelected: Bool = false,
+    init(title: String, symbol: String, tint: Color, artKey: String, isSelected: Bool = false, fill: Bool = false,
          load: @escaping @MainActor () async throws -> [MediaSummary]) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
         self.artKey = artKey
         self.isSelected = isSelected
+        self.fill = fill
         self.load = load
         _art = State(initialValue: CategoryArt.shared.cached(artKey))
     }
@@ -111,7 +114,9 @@ struct CategoryTile: View {
             }
             .padding(GSpace.m)
         }
-        .frame(width: width, height: width * 0.56)
+        .frame(width: fill ? nil : width, height: fill ? nil : width * 0.56)
+        .frame(maxWidth: fill ? .infinity : nil)
+        .aspectRatio(fill ? 1 / 0.56 : nil, contentMode: .fit)
         .clipShape(.rect(cornerRadius: GRadius.card, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: GRadius.card, style: .continuous)

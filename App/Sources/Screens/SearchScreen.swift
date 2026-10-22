@@ -3,6 +3,10 @@ import GrainCore
 import GrainMetadata
 
 /// Поиск по каталогу: фильмы, сериалы и люди.
+///
+/// Пока запроса нет, экран — обзор: недавние и популярные запросы, жанры
+/// плитками. С запросом — лучшее совпадение крупно, люди лентой и сетка
+/// остального.
 struct SearchScreen: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
@@ -10,114 +14,333 @@ struct SearchScreen: View {
     @State private var isSearching = false
     @State private var error: String?
     @State private var path: [Route] = []
+    @State private var trending: [MediaSummary] = []
+    @State private var scope: Scope = .all
+    /// Недавние запросы — строками через перевод строки, свежие первыми.
+    @AppStorage("recentSearches") private var recentRaw = ""
     @Namespace private var zoom
 
-    private let columns = PosterGrid.columns
+    enum Scope: String, CaseIterable, Hashable {
+        case all, movies, shows
+
+        var title: String {
+            switch self {
+            case .all: "Всё"
+            case .movies: "Фильмы"
+            case .shows: "Сериалы"
+            }
+        }
+    }
+
+    private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
+
+    private var media: [MediaSummary] {
+        switch scope {
+        case .all: results.media
+        case .movies: results.media.filter { $0.kind == .movie }
+        case .shows: results.media.filter { $0.kind == .tv }
+        }
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
-                if query.isEmpty {
-                    ContentUnavailableView(
-                        "Что посмотрим?",
-                        systemImage: "film.stack",
-                        description: Text("Фильм, сериал, актёр или режиссёр")
-                    )
-                } else if let error {
-                    ContentUnavailableView("Поиск не удался", systemImage: "wifi.exclamationmark",
-                                           description: Text(error))
-                } else if results.isEmpty && !isSearching {
-                    ContentUnavailableView.search(text: query)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
-                            if !results.people.isEmpty { people }
-                            if !results.media.isEmpty { titles }
-                        }
-                        .padding(.vertical, 12)
-                        .animation(Motion.spring, value: results)
-                    }
-                    .scrollDismissesKeyboard(.immediately)
+            ScrollView {
+                VStack(alignment: .leading, spacing: GSpace.xl) {
+                    header
+                    content
                 }
+                .padding(.bottom, GSpace.xxxl)
+                .frame(maxWidth: GPlatform.isMac ? 1280 : .infinity, alignment: .leading)
+                .animation(GMotion.spring, value: results)
+                .animation(GMotion.spring, value: query.isEmpty)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.ground)
-            .navigationTitle("Поиск")
-            .searchable(text: $query, prompt: "Фильм, сериал или актёр")
+            .scrollDismissesKeyboard(.immediately)
+            .scrollIndicators(.hidden)
+            .debugScrollable()
+            .background(GColor.ground)
+            .hiddenNavigationBar()
             .task(id: query) { await search() }
+            .task { await loadTrending() }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: .debugSearch)) { note in
+                query = note.object as? String ?? ""
+            }
+            #endif
             .navigationDestination(for: Route.self) { route in
                 RouteView(route: route, zoom: zoom)
             }
         }
     }
 
-    private var people: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Люди")
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(results.people) { person in
-                        NavigationLink(value: Route.person(person.id)) {
-                            VStack(spacing: 6) {
-                                CatalogImage(url: model.images.url(person.profilePath, .profile))
-                                    .frame(width: 76, height: 76)
-                                    .clipShape(.circle)
-                                Text(person.name)
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
-                                if let known = person.knownFor.first {
-                                    Text(known)
-                                        .font(.caption2)
-                                        .foregroundStyle(Palette.tertiary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .frame(width: 88)
+    // MARK: - Шапка
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            Text("Поиск")
+                .font(.gTitle)
+                .tracking(-0.6)
+                .foregroundStyle(GColor.textPrimary)
+            GSearchField("Фильм, сериал, актёр или режиссёр", text: $query, autofocus: GPlatform.isMac) {
+                remember(query)
+            }
+            if !query.isEmpty, !results.media.isEmpty {
+                GSegmented(Scope.allCases, selection: $scope) { $0.title }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, GSpace.gutter)
+        .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        if text.count < 2 {
+            browse.transition(.opacity)
+        } else if let error {
+            GEmptyState("Поиск не удался", symbol: "wifi.exclamationmark", message: error, actionTitle: "Повторить") {
+                Task { await search() }
+            }
+            .padding(.top, GSpace.xxl)
+        } else if results.isEmpty && isSearching {
+            skeleton
+        } else if results.isEmpty {
+            GEmptyState("Ничего не нашлось", symbol: "sparkle.magnifyingglass",
+                        message: "Попробуйте другое название, оригинальное название или год: «Дюна 2021».")
+                .padding(.top, GSpace.xxl)
+        } else {
+            found.transition(.opacity)
+        }
+    }
+
+    // MARK: - Обзор без запроса
+
+    private var browse: some View {
+        VStack(alignment: .leading, spacing: GSpace.section) {
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: GSpace.m) {
+                    GSectionHeader("Недавние", actionTitle: "Очистить") {
+                        withAnimation(GMotion.spring) { recentRaw = "" }
+                    }
+                    FlowLayout(spacing: GSpace.s) {
+                        ForEach(recent, id: \.self) { text in
+                            GChip(text, symbol: "clock.arrow.circlepath") { query = text }
                         }
-                        .buttonStyle(.pressable)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, GSpace.gutter)
+            }
+            if !trending.isEmpty {
+                VStack(alignment: .leading, spacing: GSpace.m) {
+                    GSectionHeader("Часто ищут", subtitle: "Тренды этой недели")
+                    FlowLayout(spacing: GSpace.s) {
+                        ForEach(trending.prefix(10)) { item in
+                            GChip(item.title, symbol: "arrow.up.right") { query = item.title }
+                        }
+                    }
+                }
+                .padding(.horizontal, GSpace.gutter)
+            }
+            VStack(alignment: .leading, spacing: GSpace.m) {
+                GSectionHeader("Жанры", subtitle: "Популярное в каждом жанре")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 220 : 160), spacing: GSpace.m)],
+                          spacing: GSpace.m) {
+                    ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
+                        NavigationLink(value: Route.genre(index)) {
+                            CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint,
+                                         artKey: "genre-\(genre.name)-all", fill: true) {
+                                guard let (media, id) = genre.id(for: .all) else { return [] }
+                                return try await model.catalog.discover(kind: media, genre: id)
+                            }
+                        }
+                        .buttonStyle(.pressable(scale: 0.97))
+                    }
+                }
+            }
+            .padding(.horizontal, GSpace.gutter)
+        }
+    }
+
+    // MARK: - Результаты
+
+    private var found: some View {
+        VStack(alignment: .leading, spacing: GSpace.section) {
+            if scope == .all, let best = results.media.first(where: { $0.backdropPath != nil }) {
+                bestMatch(best)
+            }
+            if scope == .all, !results.people.isEmpty { people }
+            if !media.isEmpty { titles }
+        }
+    }
+
+    /// Лучшее совпадение — крупно, с кадром и кнопкой.
+    private func bestMatch(_ item: MediaSummary) -> some View {
+        let source = "search-best-\(item.kind.rawValue)-\(item.id)"
+        return VStack(alignment: .leading, spacing: GSpace.m) {
+            GSectionHeader("Лучшее совпадение")
+            NavigationLink(value: Route.title(item, zoom: source)) {
+                ZStack(alignment: .bottomLeading) {
+                    RemoteImage(url: model.images.url(item.backdropPath, .backdropLarge))
+                        .overlay {
+                            LinearGradient(colors: [.clear, .black.opacity(0.2), .black.opacity(0.85)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                    HStack(alignment: .bottom, spacing: GSpace.l) {
+                        GPosterArt(image: model.images.url(item.posterPath, .poster))
+                            .frame(width: GPlatform.isMac ? 120 : 84, height: GPlatform.isMac ? 180 : 126)
+                            .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
+                        VStack(alignment: .leading, spacing: GSpace.xs + 2) {
+                            Text(item.kind == .movie ? "Фильм" : "Сериал").gEyebrowStyle(.white.opacity(0.7))
+                            Text(item.title)
+                                .font(.system(size: GPlatform.isMac ? 28 : 21, weight: .bold))
+                                .tracking(-0.4)
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                            HStack(spacing: 7) {
+                                if item.voteAverage > 0 {
+                                    GRatingLabel(item.voteAverage)
+                                        .foregroundStyle(item.voteAverage >= 7.5 ? GColor.positive : .white)
+                                }
+                                Text(MediaLabel.meta(item, genres: 2))
+                                    .foregroundStyle(.white.opacity(0.8))
+                            }
+                            .font(.system(size: 13, weight: .medium).monospacedDigit())
+                            .lineLimit(1)
+                            if GPlatform.isMac, !item.overview.isEmpty {
+                                Text(item.overview)
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(2)
+                                    .frame(maxWidth: 560, alignment: .leading)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(GPlatform.isMac ? GSpace.xl : GSpace.l)
+                }
+                .frame(height: GPlatform.isMac ? 300 : 230)
+                .frame(maxWidth: .infinity)
+                .clipShape(.rect(cornerRadius: GRadius.xl, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous).strokeBorder(.white.opacity(0.08))
+                }
+                .environment(\.colorScheme, .dark)
+                .matchedTransitionSource(id: source, in: zoom)
+                .hoverLift(1.01)
+            }
+            .buttonStyle(.pressable(scale: 0.98))
+            .simultaneousGesture(TapGesture().onEnded { remember(query) })
+        }
+        .padding(.horizontal, GSpace.gutter)
+    }
+
+    private var people: some View {
+        GShelf("Люди", subtitle: "Актёры и режиссёры", spacing: GSpace.l) {
+            ForEach(results.people) { person in
+                NavigationLink(value: Route.person(person.id)) {
+                    VStack(spacing: GSpace.s) {
+                        RemoteImage(url: model.images.url(person.profilePath, .profile))
+                            .overlay {
+                                if person.profilePath == nil {
+                                    Text(initials(person.name))
+                                        .font(.system(size: 22, weight: .semibold))
+                                        .foregroundStyle(GColor.textSecondary)
+                                }
+                            }
+                            .frame(width: GPlatform.isMac ? 96 : 76, height: GPlatform.isMac ? 96 : 76)
+                            .clipShape(.circle)
+                            .overlay { Circle().strokeBorder(GColor.hairline) }
+                            .hoverLift()
+                        VStack(spacing: 2) {
+                            Text(person.name)
+                                .font(.gCardTitle)
+                                .foregroundStyle(GColor.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                            if let known = person.knownFor.first {
+                                Text(known)
+                                    .font(.gCaption)
+                                    .foregroundStyle(GColor.textTertiary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(width: GPlatform.isMac ? 112 : 92)
+                }
+                .buttonStyle(.pressable)
+                .simultaneousGesture(TapGesture().onEnded { remember(query) })
             }
         }
     }
 
     private var titles: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !results.people.isEmpty {
-                Text("Фильмы и сериалы")
-                    .font(.title3.weight(.bold))
-                    .padding(.horizontal, 16)
-            }
-            LazyVGrid(columns: columns, spacing: 18) {
-                ForEach(results.media) { item in
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            GSectionHeader(scope == .all ? "Фильмы и сериалы" : scope.title, subtitle: countLabel(media.count))
+            LazyVGrid(columns: PosterGrid.columns, spacing: GSpace.xl) {
+                ForEach(Array(media.enumerated()), id: \.element.id) { index, item in
                     let source = "search-\(item.kind.rawValue)-\(item.id)"
                     NavigationLink(value: Route.title(item, zoom: source)) {
-                        PosterCard(item: item, images: model.images, width: 104)
+                        GridPoster(item: item, images: model.images)
                             .matchedTransitionSource(id: source, in: zoom)
                     }
                     .buttonStyle(.pressable)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                    .simultaneousGesture(TapGesture().onEnded { remember(query) })
+                    .appear(delay: Double(index % 12) * 0.025)
                 }
             }
-            .padding(.horizontal, 16)
         }
+        .padding(.horizontal, GSpace.gutter)
+    }
+
+    private var skeleton: some View {
+        LazyVGrid(columns: PosterGrid.columns, spacing: GSpace.xl) {
+            ForEach(0..<9, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: GSpace.s) {
+                    SkeletonBlock(cornerRadius: GRadius.card).aspectRatio(2 / 3, contentMode: .fit)
+                    SkeletonBlock(cornerRadius: 4).frame(height: 10).padding(.trailing, 24)
+                }
+            }
+        }
+        .padding(.horizontal, GSpace.gutter)
+    }
+
+    // MARK: - Помощники
+
+    private func countLabel(_ count: Int) -> String {
+        let tail = count % 100, last = count % 10
+        let word = (11...14).contains(tail) ? "результатов" : last == 1 ? "результат" : (2...4).contains(last) ? "результата" : "результатов"
+        return "\(count) \(word)"
+    }
+
+    private func initials(_ name: String) -> String {
+        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
+    }
+
+    /// Запрос попадает в недавние, когда по нему что-то открыли.
+    private func remember(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard trimmed.count >= 2 else { return }
+        let list = [trimmed] + recent.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
+        recentRaw = list.prefix(8).joined(separator: "\n")
+    }
+
+    private func loadTrending() async {
+        guard trending.isEmpty else { return }
+        trending = (try? await model.catalog.trendingToday()) ?? []
     }
 
     /// Ищет с небольшой задержкой, чтобы не дёргать каталог на каждую букву.
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard text.count >= 2 else { results = SearchResults(); error = nil; return }
+        guard text.count >= 2 else { results = SearchResults(); error = nil; scope = .all; return }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
 
         isSearching = true
         defer { isSearching = false }
         do {
-            results = try await model.catalog.searchAll(text)
+            let found = try await model.catalog.searchAll(text)
+            withAnimation(GMotion.spring) { results = found }
             error = nil
         } catch is CancellationError {
             return

@@ -175,7 +175,9 @@ public struct GListRow<Trailing: View>: View {
                 }
             }
             Spacer(minLength: GSpace.s)
-            trailing()
+            // Своего размера: переключатель со скрытой подписью иначе
+            // тянется на всю строку и переносит название.
+            trailing().fixedSize()
         }
         .padding(.horizontal, GSpace.m)
         .padding(.vertical, GPlatform.isMac ? 10 : 12)

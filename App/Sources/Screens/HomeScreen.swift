@@ -171,7 +171,6 @@ struct HomeScreen: View {
     private var shelves: some View {
         VStack(alignment: .leading, spacing: GSpace.section) {
             continueShelf
-                .appear(delay: 0.05)
             if kind == .all { ForYouShelf(zoom: zoom) }
             watchlistShelf
             MoodRow(selected: moodName) { mood in
@@ -260,6 +259,7 @@ struct HomeScreen: View {
                     }
                 }
             }
+            .appear(delay: 0.05)
         }
     }
 

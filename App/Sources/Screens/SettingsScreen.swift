@@ -27,146 +27,210 @@ struct SettingsScreen: View {
     var body: some View {
         @Bindable var model = model
 
-        // Без своего стека: настройки открываются из профиля.
-        Form {
-                Section {
+        // Без своего стека: на iPhone настройки открываются из профиля.
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.xl) {
+                header
+                releases
+                indexer
+                appearanceGroup
+                GListGroup("Загрузка", footer: "На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.") {
+                    GListRow("Делиться на Wi‑Fi", symbol: "arrow.up.arrow.down") {
+                        Toggle("", isOn: $shareOnWiFi).toggleStyle(.grain).labelsHidden()
+                            .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
+                    }
+                }
+                GListGroup("Плеер", footer: "Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Чуть больше расход батареи. Применяется со следующего видео.") {
+                    GListRow("Окошко при выходе из приложения", symbol: "pip") {
+                        Toggle("", isOn: $autoPiP).toggleStyle(.grain).labelsHidden()
+                    }
+                }
+                GListGroup("Главная и уведомления", footer: "Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».") {
+                    GListRow("Трейлеры в афише", symbol: "play.rectangle") {
+                        Toggle("", isOn: $heroTrailers).toggleStyle(.grain).labelsHidden()
+                    }
+                    GListRow("Уведомлять о новых сериях", symbol: "bell") {
+                        Toggle("", isOn: $episodeAlerts).toggleStyle(.grain).labelsHidden()
+                            .onChange(of: episodeAlerts) { _, enabled in
+                                if enabled { Task { await EpisodeAlerts.enable(model: model) } }
+                            }
+                    }
+                }
+                GListGroup("Хранилище", footer: "Куски раздач, которые движок держит для быстрого старта и перемотки.") {
+                    GListRow("Кэш движка", symbol: "internaldrive") {
+                        HStack(spacing: GSpace.m) {
+                            if let cacheBytes {
+                                Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
+                                    .font(.gCallout.monospacedDigit())
+                                    .foregroundStyle(GColor.textSecondary)
+                            } else {
+                                GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
+                            }
+                            GButton("Очистить", variant: .destructive, size: .small) { confirmClear = true }
+                                .disabled(cacheBytes == 0)
+                        }
+                    }
+                }
+                GListGroup("О приложении") {
+                    GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
+                    GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
+                }
+            }
+            .padding(.horizontal, GSpace.gutter)
+            .padding(.bottom, GSpace.xxxl)
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: GPlatform.isMac ? .leading : .center)
+        }
+        .scrollIndicators(.hidden)
+        .debugScrollable()
+        .background(GColor.ground)
+        .navigationTitle("")
+        .inlineNavigationTitle()
+        .task { cacheBytes = await model.cacheSize() }
+        .onChange(of: model.indexerAddress) { health = .unknown }
+        .onChange(of: model.indexerKey) { health = .unknown }
+        .sensoryFeedback(.selection, trigger: model.themeRevision)
+        .confirmationDialog(
+            "Очистить кэш?",
+            isPresented: $confirmClear,
+            titleVisibility: .visible
+        ) {
+            Button("Очистить", role: .destructive) {
+                Task {
+                    cacheBytes = nil
+                    await model.clearCache()
+                    cacheBytes = await model.cacheSize()
+                }
+            }
+        } message: {
+            Text("Раздачи, которые сейчас в работе, придётся набирать заново.")
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: GSpace.xs) {
+            Text("Настройки")
+                .font(.gTitle)
+                .tracking(-0.6)
+                .foregroundStyle(GColor.textPrimary)
+            Text("То, что задаётся один раз, а не на каждый фильм")
+                .font(.gCallout)
+                .foregroundStyle(GColor.textSecondary)
+        }
+        .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.s)
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text)
+            .font(.gCallout)
+            .foregroundStyle(GColor.textSecondary)
+    }
+
+    // MARK: - Группы
+
+    private var releases: some View {
+        @Bindable var model = model
+        return GListGroup("Раздачи", footer: "Раздачи крупнее потолка уходят вниз списка: на телефоне сорокагигабайтный ремукс не прокачается. Экранки сняты камерой в кинотеатре.") {
+            GListRow("Потолок размера", symbol: "externaldrive") {
+                Menu {
                     Picker("Потолок размера", selection: $model.preferences.maxSizeBytes) {
                         ForEach(SizeBudget.allCases) { budget in
                             Text(budget.label).tag(budget.bytes)
                         }
                     }
-                    Toggle("Показывать экранки", isOn: $model.preferences.allowScreeners)
-                } header: {
-                    Text("Раздачи")
-                } footer: {
-                    Text("Раздачи крупнее потолка уходят вниз списка: на телефоне сорокагигабайтный ремукс не прокачается. Экранки сняты камерой в кинотеатре.")
+                } label: {
+                    GChevron(SizeBudget.label(for: model.preferences.maxSizeBytes))
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+            GListRow("Показывать экранки", symbol: "video") {
+                Toggle("", isOn: $model.preferences.allowScreeners).toggleStyle(.grain).labelsHidden()
+            }
+        }
+    }
 
-                Section {
-                    TextField("Адрес", text: $model.indexerAddress)
-                        .urlEntry()
-                    SecureField("Ключ доступа, если нужен", text: $model.indexerKey)
-                    Button {
+    private var indexer: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: GSpace.s) {
+            Text("Индексатор").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            VStack(alignment: .leading, spacing: GSpace.m) {
+                GTextField("Адрес", text: $model.indexerAddress, symbol: "link")
+                    .urlEntry()
+                SecureField("Ключ доступа, если нужен", text: $model.indexerKey)
+                    .textFieldStyle(.plain)
+                    .font(.gBody)
+                    .padding(.horizontal, GSpace.m)
+                    .frame(height: GPlatform.isMac ? 38 : 44)
+                    .background(GColor.raised, in: .rect(cornerRadius: GRadius.m, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
+                    }
+                HStack(spacing: GSpace.m) {
+                    GButton("Проверить соединение", symbol: "antenna.radiowaves.left.and.right", variant: .secondary,
+                            size: .small, isLoading: health == .checking) {
                         Task { await check() }
-                    } label: {
-                        HStack {
-                            Text("Проверить соединение")
-                            Spacer()
-                            healthLabel
-                        }
                     }
-                    .disabled(health == .checking)
-                } header: {
-                    Text("Индексатор")
-                } footer: {
-                    Text("JacRed-совместимый сервер. Адрес хранится в настройках, чтобы при переезде сервиса не пришлось обновлять приложение. Ключ хранится в связке ключей.")
+                    healthLabel
+                    Spacer(minLength: 0)
                 }
+            }
+            .gCard(padding: GSpace.m)
+            Text("JacRed-совместимый сервер. Адрес хранится в настройках, чтобы при переезде сервиса не пришлось обновлять приложение. Ключ хранится в связке ключей.")
+                .font(.gCaption)
+                .foregroundStyle(GColor.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, GSpace.xs)
+        }
+    }
 
-                Section {
-                    Picker("Тема", selection: $appearance) {
-                        Text("Тёмная").tag(Appearance.dark)
-                        Text("Светлая").tag(Appearance.light)
-                        Text("Как в системе").tag(Appearance.system)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Акцентный цвет")
-                        HStack(spacing: 0) {
-                            ForEach(AccentTheme.allCases) { theme in
-                                Button {
-                                    withAnimation(Motion.spring) { model.selectTheme(theme) }
-                                } label: {
-                                    AccentSwatch(theme: theme, selected: theme == AccentTheme.current)
-                                }
-                                .buttonStyle(.pressable(scale: 0.88))
-                                .frame(maxWidth: .infinity)
-                                .accessibilityLabel(theme.name)
-                            }
+    private var appearanceGroup: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: GSpace.s) {
+            Text("Оформление").gEyebrowStyle().padding(.horizontal, GSpace.xs)
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                HStack {
+                    Text("Тема").font(.gBody).foregroundStyle(GColor.textPrimary)
+                    Spacer()
+                    GSegmented([Appearance.dark, .light, .system], selection: $appearance) { option in
+                        switch option {
+                        case .dark: "Тёмная"
+                        case .light: "Светлая"
+                        case .system: "Как в системе"
                         }
+                    }
+                }
+                GDivider()
+                VStack(alignment: .leading, spacing: GSpace.m) {
+                    HStack {
+                        Text("Акцент").font(.gBody).foregroundStyle(GColor.textPrimary)
+                        Spacer()
                         Text(AccentTheme.current.name)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.secondary)
+                            .font(.gCallout)
+                            .foregroundStyle(GColor.textSecondary)
+                            .contentTransition(.opacity)
                     }
-                    .padding(.vertical, 4)
-                    .sensoryFeedback(.selection, trigger: model.themeRevision)
-                } header: {
-                    Text("Оформление")
-                }
-
-                Section {
-                    Toggle("Делиться на Wi‑Fi", isOn: $shareOnWiFi)
-                        .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
-                } header: {
-                    Text("Загрузка")
-                } footer: {
-                    Text("На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.")
-                }
-                .tint(Palette.accent)
-
-                Section {
-                    Toggle("Окошко при выходе из приложения", isOn: $autoPiP)
-                } header: {
-                    Text("Плеер")
-                } footer: {
-                    Text("Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Чуть больше расход батареи: каждый кадр проходит через системный слой. Применяется со следующего видео.")
-                }
-                .tint(Palette.accent)
-
-                Section {
-                    Toggle("Трейлеры в афише", isOn: $heroTrailers)
-                    Toggle("Уведомлять о новых сериях", isOn: $episodeAlerts)
-                        .onChange(of: episodeAlerts) { _, enabled in
-                            if enabled { Task { await EpisodeAlerts.enable(model: model) } }
-                        }
-                } header: {
-                    Text("Главная и уведомления")
-                } footer: {
-                    Text("Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».")
-                }
-                .tint(Palette.accent)
-
-                Section {
-                    LabeledContent("Кэш движка") {
-                        if let cacheBytes {
-                            Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
-                        } else {
-                            ProgressView()
+                    HStack(spacing: 0) {
+                        ForEach(AccentTheme.allCases) { theme in
+                            Button {
+                                withAnimation(Motion.spring) { model.selectTheme(theme) }
+                            } label: {
+                                AccentSwatch(theme: theme, selected: theme == AccentTheme.current)
+                            }
+                            .buttonStyle(.pressable(scale: 0.88))
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel(theme.name)
+                            .help(theme.name)
                         }
                     }
-                    Button("Очистить кэш", role: .destructive) { confirmClear = true }
-                        .disabled(cacheBytes == 0)
-                } header: {
-                    Text("Хранилище")
-                } footer: {
-                    Text("Куски раздач, которые движок держит для быстрого старта и перемотки.")
-                }
-
-                Section("О приложении") {
-                    LabeledContent("Версия", value: Bundle.main.shortVersion)
-                    LabeledContent("Движок", value: "TorrServer MatriX.145")
+                    Text("Акцент — только прогресс и выбранное. Графит оставляет цвет кадрам.")
+                        .font(.gCaption)
+                        .foregroundStyle(GColor.textTertiary)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Palette.ground)
-            .navigationTitle("Настройки")
-            .inlineNavigationTitle()
-            .task { cacheBytes = await model.cacheSize() }
-            .onChange(of: model.indexerAddress) { health = .unknown }
-            .onChange(of: model.indexerKey) { health = .unknown }
-            .confirmationDialog(
-                "Очистить кэш?",
-                isPresented: $confirmClear,
-                titleVisibility: .visible
-            ) {
-                Button("Очистить", role: .destructive) {
-                    Task {
-                        cacheBytes = nil
-                        await model.clearCache()
-                        cacheBytes = await model.cacheSize()
-                    }
-                }
-            } message: {
-                Text("Раздачи, которые сейчас в работе, придётся набирать заново.")
-            }
+            .gCard()
+        }
     }
 
     @ViewBuilder
@@ -175,16 +239,11 @@ struct SettingsScreen: View {
         case .unknown:
             EmptyView()
         case .checking:
-            ProgressView()
+            EmptyView()
         case .reachable(let detail):
-            Label(detail, systemImage: "checkmark.circle.fill")
-                .labelStyle(.titleAndIcon)
-                .font(.footnote)
-                .foregroundStyle(Palette.seed)
+            GBadge(detail, symbol: "checkmark", tone: .positive)
         case .unreachable:
-            Label("Недоступен", systemImage: "xmark.circle.fill")
-                .font(.footnote)
-                .foregroundStyle(Palette.warn)
+            GBadge("Недоступен", symbol: "xmark", tone: .warning)
         }
     }
 
@@ -224,6 +283,10 @@ private enum SizeBudget: CaseIterable, Identifiable {
     var label: String {
         guard let bytes else { return "Без ограничения" }
         return "\(bytes / 1_000_000_000) ГБ"
+    }
+
+    static func label(for bytes: Int64?) -> String {
+        allCases.first { $0.bytes == bytes }?.label ?? bytes.map { "\($0 / 1_000_000_000) ГБ" } ?? "Без ограничения"
     }
 }
 

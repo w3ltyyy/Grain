@@ -231,14 +231,17 @@ public struct GTextField: View {
     let placeholder: String
     @Binding var text: String
     var symbol: String? = nil
+    var autofocus = false
     var onSubmit: () -> Void = {}
 
     @FocusState private var focused: Bool
 
-    public init(_ placeholder: String, text: Binding<String>, symbol: String? = nil, onSubmit: @escaping () -> Void = {}) {
+    public init(_ placeholder: String, text: Binding<String>, symbol: String? = nil, autofocus: Bool = false,
+                onSubmit: @escaping () -> Void = {}) {
         self.placeholder = placeholder
         self._text = text
         self.symbol = symbol
+        self.autofocus = autofocus
         self.onSubmit = onSubmit
     }
 
@@ -252,6 +255,9 @@ public struct GTextField: View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(.gBody)
+                #if os(iOS)
+                .submitLabel(.search)
+                #endif
                 .focused($focused)
                 .onSubmit(onSubmit)
                 .autocorrectionDisabled()
@@ -274,6 +280,14 @@ public struct GTextField: View {
         }
         .animation(GMotion.fade, value: focused)
         .animation(GMotion.snappy, value: text.isEmpty)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .task {
+            guard autofocus else { return }
+            // Сразу после появления фокус не встаёт — экран ещё въезжает.
+            try? await Task.sleep(for: .milliseconds(350))
+            focused = true
+        }
     }
 }
 
@@ -281,16 +295,18 @@ public struct GTextField: View {
 public struct GSearchField: View {
     let placeholder: String
     @Binding var text: String
+    var autofocus = false
     var onSubmit: () -> Void = {}
 
-    public init(_ placeholder: String, text: Binding<String>, onSubmit: @escaping () -> Void = {}) {
+    public init(_ placeholder: String, text: Binding<String>, autofocus: Bool = false, onSubmit: @escaping () -> Void = {}) {
         self.placeholder = placeholder
         self._text = text
+        self.autofocus = autofocus
         self.onSubmit = onSubmit
     }
 
     public var body: some View {
-        GTextField(placeholder, text: $text, symbol: "magnifyingglass", onSubmit: onSubmit)
+        GTextField(placeholder, text: $text, symbol: "magnifyingglass", autofocus: autofocus, onSubmit: onSubmit)
             .overlay(alignment: .trailing) {
                 if GPlatform.isMac, text.isEmpty {
                     Text("⌘F")
