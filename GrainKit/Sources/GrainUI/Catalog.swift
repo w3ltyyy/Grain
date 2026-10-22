@@ -327,9 +327,9 @@ public struct GrainUICatalog: View {
     private var states: some View {
         section("Состояния", "Пусто, ошибка, загрузка") {
             HStack(alignment: .top, spacing: GSpace.l) {
-                GEmptyState("Ничего не нашлось", symbol: "sparkle.magnifyingglass", message: "Попробуйте другое название или год.")
+                GEmptyState("Ничего не нашлось", symbol: "sparkle.magnifyingglass", message: "Попробуйте другое название или год.", art: .search)
                     .gCard(padding: 0)
-                GEmptyState("Каталог не ответил", symbol: "wifi.exclamationmark", message: "Проверьте интернет или VPN.", actionTitle: "Повторить") {}
+                GEmptyState("Каталог не ответил", symbol: "wifi.exclamationmark", message: "Проверьте интернет или VPN.", art: .offline, actionTitle: "Повторить") {}
                     .gCard(padding: 0)
                 VStack(alignment: .leading, spacing: GSpace.s) {
                     SkeletonBlock(cornerRadius: GRadius.card).frame(width: 110, height: 165)

@@ -297,7 +297,7 @@ struct ProfileScreen: View {
                            actionTitle: "Очистить", action: groups.isEmpty ? nil : { confirmClear = true })
             if groups.isEmpty {
                 GEmptyState("Пока пусто", symbol: "clock",
-                            message: "Здесь будет всё, что вы посмотрите.")
+                            message: "Здесь будет всё, что вы посмотрите.", art: .history)
                     .gCard(padding: 0)
             }
             ForEach(groups, id: \.title) { group in

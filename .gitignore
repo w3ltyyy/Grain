@@ -19,3 +19,9 @@ App/Config/Secrets.xcconfig
 
 # Собранные IPA
 build/
+
+# Черновые рендеры 3D: итоговые лежат в Design/3D/renders
+Design/3D/renders/raw/
+Design/3D/renders/preview-*
+Design/3D/renders/rc-*
+Design/3D/*.blend1

@@ -201,36 +201,83 @@ public struct SkeletonBlock: View {
 
 // MARK: - Пустое состояние
 
-/// Пусто или ошибка: значок, заголовок, пояснение и, если есть выход,
-/// кнопка.
+/// 3D-иллюстрации пустых состояний: графит, дымчатое стекло, серебро.
+/// У каждой — версия для тёмной и светлой темы в одном ассете.
+public enum GIllustration: String, Sendable, CaseIterable {
+    case downloads = "EmptyDownloads"
+    case search = "EmptySearch"
+    case history = "EmptyHistory"
+    case offline = "EmptyOffline"
+
+    public var image: Image { Image(rawValue, bundle: .module) }
+}
+
+/// Иллюстрация, которая едва заметно «дышит»: медленно поднимается и
+/// опускается, как предмет на витрине.
+public struct GIllustrationView: View {
+    let art: GIllustration
+    var size: CGFloat
+    @State private var up = false
+
+    public init(_ art: GIllustration, size: CGFloat) {
+        self.art = art
+        self.size = size
+    }
+
+    public var body: some View {
+        art.image
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            // Картинки обрезаны по силуэту: размер — по большей стороне.
+            .frame(maxWidth: size, maxHeight: size)
+            .offset(y: up ? -4 : 3)
+            .rotationEffect(.degrees(up ? -0.6 : 0.6))
+            .onAppear {
+                withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { up = true }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Пусто или ошибка: иллюстрация или значок, заголовок, пояснение и,
+/// если есть выход, кнопка.
 public struct GEmptyState: View {
     let symbol: String
     let title: String
     var message: String? = nil
+    var art: GIllustration? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
-    public init(_ title: String, symbol: String, message: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    public init(_ title: String, symbol: String, message: String? = nil, art: GIllustration? = nil,
+                actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.symbol = symbol
         self.title = title
         self.message = message
+        self.art = art
         self.actionTitle = actionTitle
         self.action = action
     }
 
     public var body: some View {
         VStack(spacing: GSpace.m) {
-            Image(systemName: symbol)
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(GColor.textTertiary)
-                .frame(width: 56, height: 56)
-                .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
-                }
+            if let art {
+                GIllustrationView(art, size: GPlatform.isMac ? 240 : 200)
+                    .padding(.bottom, GSpace.s)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(GColor.textTertiary)
+                    .frame(width: 56, height: 56)
+                    .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
+                    }
+            }
             VStack(spacing: GSpace.xs) {
                 Text(title)
-                    .font(.gHeadline)
+                    .font(art == nil ? .gHeadline : .system(size: 19, weight: .semibold))
                     .foregroundStyle(GColor.textPrimary)
                 if let message {
                     Text(message)

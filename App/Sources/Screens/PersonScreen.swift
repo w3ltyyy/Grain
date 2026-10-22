@@ -29,7 +29,7 @@ struct PersonScreen: View {
             if let person {
                 content(person)
             } else if let error {
-                GEmptyState("Не загрузилось", symbol: "person.crop.circle.badge.exclamationmark", message: error,
+                GEmptyState("Не загрузилось", symbol: "person.crop.circle.badge.exclamationmark", message: error, art: .offline,
                             actionTitle: "Повторить") { Task { await load() } }
                     .padding(.top, 120)
             } else {

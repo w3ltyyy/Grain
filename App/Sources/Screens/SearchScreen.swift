@@ -98,7 +98,7 @@ struct SearchScreen: View {
         if text.count < 2 {
             browse.transition(.opacity)
         } else if let error {
-            GEmptyState("Поиск не удался", symbol: "wifi.exclamationmark", message: error, actionTitle: "Повторить") {
+            GEmptyState("Поиск не удался", symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: "Повторить") {
                 Task { await search() }
             }
             .padding(.top, GSpace.xxl)
@@ -106,7 +106,7 @@ struct SearchScreen: View {
             skeleton
         } else if results.isEmpty {
             GEmptyState("Ничего не нашлось", symbol: "sparkle.magnifyingglass",
-                        message: "Попробуйте другое название, оригинальное название или год: «Дюна 2021».")
+                        message: "Попробуйте другое название, оригинальное название или год: «Дюна 2021».", art: .search)
                 .padding(.top, GSpace.xxl)
         } else {
             found.transition(.opacity)

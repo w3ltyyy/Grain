@@ -52,26 +52,10 @@ struct DownloadsScreen: View {
         .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
     }
 
-    /// Пусто: стопка из трёх кадров, верхний — со стрелкой загрузки.
+    /// Пусто: банка для плёнки из серии 3D-иллюстраций Grain.
     private var empty: some View {
         VStack(spacing: GSpace.l) {
-            ZStack {
-                ForEach(0..<3, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                        .fill(index == 2 ? GColor.raised : GColor.surface)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
-                        }
-                        .frame(width: 150, height: 86)
-                        .rotationEffect(.degrees(Double(index - 1) * 7))
-                        .offset(x: CGFloat(index - 1) * 14, y: CGFloat(1 - index) * 6)
-                }
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(GColor.textPrimary)
-                    .symbolEffect(.bounce, options: .repeat(.periodic(delay: 2.4)))
-            }
-            .frame(height: 140)
+            GIllustrationView(.downloads, size: GPlatform.isMac ? 230 : 190)
             VStack(spacing: GSpace.s) {
                 Text("Кино в дорогу")
                     .font(.system(size: 22, weight: .bold))

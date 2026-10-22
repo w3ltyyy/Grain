@@ -126,7 +126,7 @@ struct CollectionScreen: View {
     @ViewBuilder
     private var grid: some View {
         if let error, items.isEmpty {
-            GEmptyState("Каталог не ответил", symbol: "wifi.exclamationmark", message: error, actionTitle: "Повторить") {
+            GEmptyState("Каталог не ответил", symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: "Повторить") {
                 Task { await reload() }
             }
         } else if items.isEmpty {

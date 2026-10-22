@@ -44,7 +44,7 @@ struct HomeScreen: View {
         NavigationStack(path: $path) {
             Group {
                 if let error, rows.isEmpty {
-                    GEmptyState("Каталог недоступен", symbol: "wifi.exclamationmark", message: error,
+                    GEmptyState("Каталог недоступен", symbol: "wifi.exclamationmark", message: error, art: .offline,
                                 actionTitle: "Повторить") { Task { await load() } }
                         .frame(maxHeight: .infinity)
                 } else {
