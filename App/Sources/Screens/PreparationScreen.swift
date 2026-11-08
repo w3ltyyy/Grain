@@ -776,7 +776,9 @@ struct PreparationScreen: View {
             // Раздача медленнее фильма — раз в три секунды смотрим, нет
             // ли живее среди открытых, а если нет — открываем следующие
             // непроверенные того же перевода.
-            if switches < 3, !manualPick, Date() >= nextCheck,
+            // Не `Date() >= nextCheck`: новый SDK собирает этот оператор в вызов
+            // Foundation, которого нет в бете iOS 27.2, — приложение падало.
+            if switches < 3, !manualPick, nextCheck.timeIntervalSinceNow <= 0,
                BufferPolicy.isTooSlow(speed: current.downloadSpeed, bitrate: bitrate, waited: waited) {
                 nextCheck = Date().addingTimeInterval(3)
                 // Докладывали раньше — их список файлов мог уже прийти.
