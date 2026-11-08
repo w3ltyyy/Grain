@@ -7,12 +7,16 @@ import GrainCore
 /// возвращает первое совпадение, поэтому «hdr10+» обязан стоять раньше «hdr».
 enum Dictionaries {
 
+    /// Число строк важнее слов: «UHD BDRip-HEVC 1080p» — рип с UHD-диска,
+    /// уменьшенный до 1080p, а не 4K.
     static let resolutions: [(String, Resolution)] = [
-        ("2160p", .uhd2160), ("2160", .uhd2160), ("4k", .uhd2160), ("uhd", .uhd2160),
+        ("2160p", .uhd2160), ("2160", .uhd2160),
         ("1080p", .fhd1080), ("1080i", .fhd1080), ("1080", .fhd1080),
-        ("fullhd", .fhd1080), ("full hd", .fhd1080), ("fhd", .fhd1080),
         ("720p", .hd720), ("720", .hd720),
-        ("480p", .sd480), ("480", .sd480), ("sd", .sd480),
+        ("480p", .sd480), ("480", .sd480),
+        ("4k", .uhd2160), ("uhd", .uhd2160),
+        ("fullhd", .fhd1080), ("full hd", .fhd1080), ("fhd", .fhd1080),
+        ("sd", .sd480),
     ]
 
     static let sources: [(String, Source)] = [

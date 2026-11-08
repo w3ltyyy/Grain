@@ -62,6 +62,15 @@ public final class PictureInPicture: NSObject {
     @ObservationIgnored public var onRestore: (() -> Void)?
     /// Передача закончилась: где остановились и играть ли дальше.
     @ObservationIgnored public var onFinish: ((_ position: TimeInterval, _ playing: Bool) -> Void)?
+    /// Окошко открывается само при выходе из приложения. Видео рисуется
+    /// через слой всегда, настройка решает только это.
+    @ObservationIgnored public var startsAutomatically = true {
+        didSet {
+            #if os(iOS)
+            if isInline { controller?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically }
+            #endif
+        }
+    }
 
     @ObservationIgnored private var controller: AVPictureInPictureController?
     @ObservationIgnored private var player: VLCMediaPlayer?
@@ -100,10 +109,10 @@ public final class PictureInPicture: NSObject {
         isInline = true
         self.player = player
         inlineDuration = duration
-        install(on: native, format: .nv12)
+        install(on: native, format: .native)
         let controller = self.controller ?? makeController()
         #if os(iOS)
-        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically
         #endif
         startSync()
     }
@@ -497,8 +506,11 @@ extension PictureInPictureLayer: NSViewRepresentable {
 /// его адрес и есть «номер» кадра в колбэках.
 final class FrameSink: @unchecked Sendable {
     enum Format {
-        /// Как отдаёт декодер — без пересчёта цвета, только копия.
-        case nv12
+        /// Как отдаёт декодер — без пересчёта цвета, только копия: кадр
+        /// аппаратного декодера в BGRA так и берётся, остальное — в NV12.
+        /// Свой вывод VLC на iOS 10-битный кадр (HEVC Main10, HDR) рисует
+        /// зелёно-фиолетовым, а здесь VLC сам сводит его к 8 битам.
+        case native
         /// Для окошка передачи: меньше и проще.
         case bgra(maxWidth: UInt32)
     }
@@ -526,8 +538,12 @@ final class FrameSink: @unchecked Sendable {
         guard width > 0, height > 0 else { return 0 }
         let pixelFormat: OSType
         let code: String
+        let offered = String(decoding: (0..<4).map { UInt8(bitPattern: chroma[$0]) }, as: UTF8.self)
         switch format {
-        case .nv12:
+        case .native where ["CVPB", "BGRA", "RV32"].contains(offered):
+            pixelFormat = kCVPixelFormatType_32BGRA
+            code = "BGRA"
+        case .native:
             pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
             code = "NV12"
             width &= ~1

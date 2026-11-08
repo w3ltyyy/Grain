@@ -145,11 +145,7 @@ final class PlayerCenter {
         seekBurst = nil
         timings = request.titleKey.flatMap { model?.timings(for: $0) } ?? ShowTimings()
         self.request = request
-        video.rendersToLayer = Self.autoPictureInPicture && PictureInPicture.isSupported
-        #if DEBUG
-        // В симуляторе PiP нет — вывод через слой проверяется флагом.
-        if ProcessInfo.processInfo.environment["GRAIN_FORCE_LAYER"] != nil { video.rendersToLayer = true }
-        #endif
+        video.pictureInPicture.startsAutomatically = Self.autoPictureInPicture
         video.load(
             request.url,
             externalAudio: request.externalAudio,

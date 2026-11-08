@@ -183,6 +183,17 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(dvd.resolution, .sd480)
     }
 
+    func testExplicitLinesBeatUHDWord() {
+        let r = parser.parse(title: "Дюна / Dune: Part One (2021) UHD BDRip-HEVC 1080p от RIPS CLUB | HDR | D", tracker: .rutor)
+        XCTAssertEqual(r.resolution, .fhd1080)
+        XCTAssertEqual(r.dynamicRange, .hdr10)
+
+        let uhd = parser.parse(title: "Дюна: Часть вторая / Dune: Part Two (2024) UHD WEB-DL-HEVC 2160p | 4K | HDR", tracker: .rutor)
+        XCTAssertEqual(uhd.resolution, .uhd2160)
+        let wordOnly = parser.parse(title: "Дюна / Dune (2021) UHD BDRemux | HDR", tracker: .rutor)
+        XCTAssertEqual(wordOnly.resolution, .uhd2160)
+    }
+
     func testMultiplierStripped() {
         let r = parser.parse(
             title: "Начало / Inception (Кристофер Нолан) [2010, фантастика, BDRip 1080p] 2x MVO + Dub",

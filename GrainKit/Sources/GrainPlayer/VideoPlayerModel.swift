@@ -64,9 +64,10 @@ public final class VideoPlayerModel: NSObject {
         #endif
         return VLCMediaPlayer()
     }
-    /// Рисовать через слой PiP, чтобы окошко открывалось само при выходе
-    /// из приложения. Применяется со следующего видео.
-    @ObservationIgnored public var rendersToLayer = false
+    /// Рисовать через слой PiP. Так окошко может открыться само, а кадр
+    /// приходит в 8 битах: свой вывод VLC 10-битный HEVC (HDR) на iOS
+    /// красит в зелёный и фиолетовый. Применяется со следующего видео.
+    @ObservationIgnored public var rendersToLayer = true
     /// Как настроен текущий плеер: колбэки libvlc не снимаются, поэтому
     /// смена режима — это новый плеер.
     @ObservationIgnored private var layerMode = false
@@ -156,12 +157,11 @@ public final class VideoPlayerModel: NSObject {
         // картинка будет замирать на каждом провале скорости.
         media.addOptions(["network-caching": 5000])
         media.addOptions(style.vlcOptions)
-        #if os(macOS)
-        // Аппаратный декодер Mac отдаёт кадр с высотой, выровненной до 16
-        // строк, а вывод VLC в формате 420v показывает лишние строки
-        // зелёной полосой внизу кадра. В BGRA их нет.
+        // Аппаратный декодер отдаёт кадр в BGRA и сам переводит цвет.
+        // Иначе 10-битный HEVC с HDR (P010) вывод VLC читает неверно:
+        // на iPhone вся картинка зелёно-фиолетовая. На Mac кадр в 420v
+        // ещё и показывает строки выравнивания зелёной полосой внизу.
         media.addOptions(["videotoolbox-cvpx-chroma": "BGRA"])
-        #endif
         // Идёт трансляция напрямую на Chromecast — и следующая серия туда же.
         if let castOptions { media.addOptions(castOptions) }
         player.media = media
