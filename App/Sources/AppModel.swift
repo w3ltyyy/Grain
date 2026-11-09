@@ -266,7 +266,15 @@ final class AppModel {
         indexerKey = Keychain.string(for: Keys.indexerKey) ?? ""
 
         if let data = defaults.data(forKey: Keys.preferences),
-           let stored = try? JSONDecoder().decode(RankingPreferences.self, from: data) {
+           var stored = try? JSONDecoder().decode(RankingPreferences.self, from: data) {
+            // Прежнее умолчание Mac — 80 ГБ — ставило первыми ремуксы,
+            // которые на лету не прокачать. Свой выбор зрителя не трогаем:
+            // меняем только то, что стояло по умолчанию, и один раз.
+            if !defaults.bool(forKey: "sizeBudget40"), stored.maxSizeBytes == 80_000_000_000 {
+                stored.maxSizeBytes = 40_000_000_000
+                defaults.set(true, forKey: "sizeBudget40")
+                if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Keys.preferences) }
+            }
             preferences = stored
         } else {
             var initial = RankingPreferences.default

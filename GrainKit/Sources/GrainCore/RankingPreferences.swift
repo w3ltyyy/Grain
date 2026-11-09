@@ -57,7 +57,9 @@ public struct RankingPreferences: Sendable, Codable, Hashable {
         case (true, true): 3_000_000_000
         case (true, false): 20_000_000_000
         case (false, true): 5_000_000_000
-        case (false, false): 80_000_000_000
+        // Больше сорока — ремуксы по 60–80 ГБ: на лету через торрент их не
+        // прокачать, фильм стоял бы на буфере.
+        case (false, false): 40_000_000_000
         }
     }
 }

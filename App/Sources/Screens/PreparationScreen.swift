@@ -49,7 +49,6 @@ struct PreparationScreen: View {
     @State private var escalations = 0
     /// Что приложение решило за зрителя: другое качество, другая раздача.
     @State private var sourceNote: String?
-    @State private var speedSamples: [Double] = []
 
     private enum Stage: Equatable {
         case connecting
@@ -65,26 +64,21 @@ struct PreparationScreen: View {
                 session.item?.backdropPath ?? session.item?.posterPath, .backdropLarge
             ))
 
-            VStack(alignment: .leading, spacing: 16) {
+            // Тихая композиция: название, одна строка о переводе и
+            // качестве, статус и тонкая линия. Всё остальное — мелко.
+            VStack(alignment: .leading, spacing: 0) {
                 Spacer()
                 titleBlock
-                StageSteps(current: stageIndex, failed: isFailed)
                 statusBlock
-                // Цифры — когда раздача уже выбрана: во время гонки они
-                // скачут между разными раздачами и только путают.
-                if let torrent, stage == .buffering || stage == .ready {
-                    LiveStatsCard(
-                        speed: torrent.downloadSpeed, samples: speedSamples,
-                        peers: torrent.activePeers, seeders: torrent.connectedSeeders,
-                        source: sourceLine
-                    )
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
+                    .padding(.top, GPlatform.isMac ? 34 : 26)
                 actions
+                    .padding(.top, 22)
             }
-            .animation(Motion.spring, value: stage)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 30)
+            .frame(maxWidth: GPlatform.isMac ? 620 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(.smooth(duration: 0.45), value: stage)
+            .padding(.horizontal, GPlatform.isMac ? 56 : 24)
+            .padding(.bottom, GPlatform.isMac ? 64 : 34)
         }
         // Плашка — снизу, над кнопкой: наверху она пряталась под островком.
         .overlay(alignment: .bottom) {
@@ -126,54 +120,47 @@ struct PreparationScreen: View {
     // MARK: - Текст
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Серия, перевод и качество — отдельными метками: одной строкой
-            // заглавными они не помещались и обрезались.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    if let target {
-                        MetaChip(icon: "tv", text: "S\(target.season) · E\(target.episode)", accent: true)
-                    }
-                    if let voice, !voice.isEmpty {
-                        MetaChip(icon: "waveform", text: voice)
-                    }
-                    if !qualityLabel.isEmpty {
-                        MetaChip(icon: "sparkles.tv", text: qualityLabel)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            if !metaLine.isEmpty {
+                Text(metaLine)
+                    .font(.system(size: 12, weight: .medium))
+                    .tracking(0.6)
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
             }
-            .scrollClipDisabled()
             Text(session.item?.title ?? candidate.title)
-                .font(.system(size: 40, weight: .heavy))
+                .font(.system(size: GPlatform.isMac ? 54 : 38, weight: .semibold))
+                .tracking(GPlatform.isMac ? -1.2 : -0.8)
                 .foregroundStyle(.white)
-                .lineLimit(3)
+                .lineLimit(2)
                 .minimumScaleFactor(0.6)
-                .shadow(color: .black.opacity(0.5), radius: 16, y: 4)
+                .shadow(color: .black.opacity(0.45), radius: 24, y: 6)
         }
         .appear()
     }
 
-    private var stageIndex: Int {
-        switch stage {
-        case .connecting: 0
-        case .fetchingInfo: 1
-        case .buffering: 2
-        case .ready: 3
-        case .failed: file == nil ? (client == nil ? 0 : 1) : 2
-        }
+    /// «Сезон 1 · Серия 2 — Официальный дубляж · Full HD» одной тихой строкой.
+    private var metaLine: String {
+        var parts: [String] = []
+        if let target { parts.append("Сезон \(target.season) · Серия \(target.episode)") }
+        if let voice, !voice.isEmpty { parts.append(voice) }
+        if !qualityLabel.isEmpty { parts.append(qualityLabel) }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    /// Скорость и пиры — когда раздача уже выбрана: во время гонки цифры
+    /// скачут между разными раздачами и только путают.
+    private var statsLine: String? {
+        guard let torrent, stage == .buffering || stage == .ready else { return nil }
+        var parts = [SpeedLabel.text(torrent.downloadSpeed), Plural.peers(torrent.activePeers)]
+        parts.append(contentsOf: [candidate.tracker.label, candidate.sizeLabel].compactMap { $0 })
+        return parts.joined(separator: "  ·  ")
     }
 
     /// «Full HD · BDRip» — без названия раздачи, оно длинное.
     private var qualityLabel: String {
         let tier = QualityTier(candidate.parsed.resolution)
         return tier == .unknown ? (candidate.parsed.source?.label ?? "") : tier.label
-    }
-
-    /// Откуда идёт фильм: трекер, размер, файл.
-    private var sourceLine: String {
-        var parts = [candidate.tracker.label, candidate.parsed.source?.label, candidate.sizeLabel].compactMap { $0 }
-        if let file { parts.append((file.name as NSString).lastPathComponent) }
-        return parts.joined(separator: " · ")
     }
 
     /// Путь до старта: набранное к тому, сколько нужно по битрейту.
@@ -197,40 +184,48 @@ struct PreparationScreen: View {
     }
 
     private var statusBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(statusTitle)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(isFailed ? Palette.warn : .white)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isFailed ? Palette.warn : .white.opacity(0.92))
                     .id(statusTitle)
-                    .transition(.opacity.combined(with: .offset(y: 6)))
+                    .transition(.opacity.combined(with: .offset(y: 4)))
                 Spacer()
                 if stage == .buffering, startProgress > 0 {
                     Text("\(Int((startProgress * 100).rounded()))%")
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(Palette.accent)
+                        .font(.system(size: 15, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.6))
                         .contentTransition(.numericText())
                 }
             }
             .animation(.easeOut(duration: 0.3), value: statusTitle)
             ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
-                .frame(height: 3)
+                .frame(height: 2)
 
-            Text(statusDetail)
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(isStuck ? Palette.warn.opacity(0.9) : .white.opacity(0.55))
-                .lineLimit(3, reservesSpace: false)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let sourceNote {
-                Label(sourceNote, systemImage: "arrow.triangle.swap")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.accent)
-                    .lineLimit(2)
-                    .transition(.opacity.combined(with: .offset(y: 4)))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(statusDetail)
+                    .foregroundStyle(isStuck ? Palette.warn.opacity(0.9) : .white.opacity(0.5))
+                    .lineLimit(3, reservesSpace: false)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let statsLine {
+                    Text(statsLine)
+                        .foregroundStyle(.white.opacity(0.32))
+                        .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .transition(.opacity)
+                }
+                if let sourceNote {
+                    Text(sourceNote)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(2)
+                        .transition(.opacity.combined(with: .offset(y: 4)))
+                }
             }
+            .font(.system(size: 12.5).monospacedDigit())
         }
-        .animation(Motion.spring, value: sourceNote)
+        .animation(.smooth, value: sourceNote)
+        .animation(.smooth, value: statsLine == nil)
     }
 
     @ViewBuilder
@@ -240,11 +235,7 @@ struct PreparationScreen: View {
                 attempt += 1
             } label: {
                 Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(.white.opacity(0.12), in: .capsule)
+                    .modifier(QuietCapsule(prominent: true))
             }
             .buttonStyle(.pressable)
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -258,12 +249,7 @@ struct PreparationScreen: View {
                         Task { await switchToRunnerUp(manual: true) }
                     } label: {
                         Label("Другая раздача", systemImage: "arrow.triangle.swap")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 11)
-                            .background(.white.opacity(0.1), in: .capsule)
-                            .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+                            .modifier(QuietCapsule())
                     }
                     .buttonStyle(.pressable(scale: 0.97))
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -281,12 +267,7 @@ struct PreparationScreen: View {
                 startPlayback()
             } label: {
                 Label("Смотреть сейчас", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(.white.opacity(0.1), in: .capsule)
-                    .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+                    .modifier(QuietCapsule())
             }
             .buttonStyle(.pressable(scale: 0.97))
             .transition(.opacity)
@@ -658,7 +639,6 @@ struct PreparationScreen: View {
         torrent = runner.state
         activeHash = runner.hash
         stuckSince = nil
-        speedSamples = []
         // С анимацией: вместе с файлом в панели появляется кнопка
         // загрузки, и она должна выплыть, а не выскочить.
         withAnimation(Motion.spring) { file = runner.file }
@@ -718,8 +698,6 @@ struct PreparationScreen: View {
     private func track(_ current: EngineTorrent) {
         now = Date()
         // График скорости: последние полминуты.
-        if stage == .buffering { speedSamples.append(current.downloadSpeed) }
-        if speedSamples.count > 50 { speedSamples.removeFirst(speedSamples.count - 50) }
         let idle = current.files.isEmpty || current.downloadSpeed < 1024
         if !idle {
             stuckSince = nil
