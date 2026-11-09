@@ -49,7 +49,10 @@ struct HomeScreen: View {
                         .frame(maxHeight: .infinity)
                 } else {
                     GeometryReader { proxy in
-                    let topInset = proxy.safeAreaInsets.top
+                    // На Mac окно без заголовка отдаёт нулевой отступ, а
+                    // сверху слева — кнопки окна: прилипшие фильтры уезжали
+                    // под них. Отступ не меньше высоты заголовка.
+                    let topInset = max(proxy.safeAreaInsets.top, GPlatform.isMac ? 40 : 0)
                     ScrollViewReader { reader in
                     ScrollView {
                         VStack(alignment: .leading, spacing: GSpace.section) {
@@ -94,11 +97,14 @@ struct HomeScreen: View {
                         if pinned {
                             switcher
                                 .padding(.top, topInset + 4)
-                                .padding(.bottom, 10)
+                                .padding(.bottom, 22)
                                 .background {
+                                    // Плотная подложка: заголовки ленты под панелью не
+                                    // просвечивают, а книзу она мягко растворяется.
                                     Rectangle()
                                         .fill(.ultraThinMaterial)
-                                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.75), .init(color: .clear, location: 1)],
+                                        .overlay { Rectangle().fill(GColor.ground.opacity(0.72)) }
+                                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
                                                              startPoint: .top, endPoint: .bottom))
                                         .ignoresSafeArea()
                                 }
