@@ -27,6 +27,12 @@ public enum RaceLineup {
     ///   - primary: раздача, которую выбрал зритель или ранжирование.
     ///   - alternates: остальные раздачи того же перевода и качества.
     ///   - reserves: лучшие раздачи того же перевода в других качествах.
+    public static func fits(_ candidate: TorrentCandidate, like primary: TorrentCandidate) -> Bool {
+        if candidate.parsed.dynamicRange == .dolbyVision, primary.parsed.dynamicRange != .dolbyVision { return false }
+        let base = Double(primary.watchedBytes)
+        return base <= 0 || Double(candidate.watchedBytes) <= max(base * 1.5, base + 2_000_000_000)
+    }
+
     public static func make(
         primary: TorrentCandidate,
         alternates: [TorrentCandidate],
@@ -39,7 +45,11 @@ public enum RaceLineup {
         // Из запасных того же качества — самые живые по индексатору, а не
         // первые по рейтингу: рейтинг внутри одного качества и так почти
         // весь про сиды, но у ровни решает именно живость.
-        let fresh = alternates.filter { seen.insert($0.infoHash).inserted }
+        // Запасная не тяжелее основной в полтора раза и не Dolby Vision
+        // без HDR-основы: основную выбирали с учётом бюджета и экрана, а
+        // «самая живая» из ровни иначе оказывалась ремуксом на 90 ГБ —
+        // на телефоне, где выбран был файл на десять.
+        let fresh = alternates.filter { seen.insert($0.infoHash).inserted && fits($0, like: primary) }
         let sameTier = fresh
             .prefix(6)
             .sorted { liveliness($0) > liveliness($1) }
@@ -50,7 +60,7 @@ public enum RaceLineup {
         // самую живую другого качества как страховку.
         if !entries.contains(where: { isHealthy($0.candidate) }),
            let reserve = reserves
-            .filter({ seen.insert($0.infoHash).inserted && isHealthy($0) })
+            .filter({ seen.insert($0.infoHash).inserted && isHealthy($0) && fits($0, like: primary) })
             .max(by: { liveliness($0) < liveliness($1) }) {
             entries.append(Entry(candidate: reserve, isFallback: true))
         }

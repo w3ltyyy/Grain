@@ -32,7 +32,20 @@ struct SearchScreen: View {
         }
     }
 
-    private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
+    /// Недавние без «лесенки» одного запроса: «полицейский с»,
+    /// «полицейский с р» и «полицейский с руб» — это один поиск, остаётся
+    /// самый свежий вариант.
+    private var recent: [String] { Self.distinct(recentRaw.split(separator: "\n").map(String.init)) }
+
+    static func distinct(_ list: [String]) -> [String] {
+        var kept: [String] = []
+        for text in list {
+            let lower = text.lowercased()
+            if kept.contains(where: { lower.hasPrefix($0.lowercased()) || $0.lowercased().hasPrefix(lower) }) { continue }
+            kept.append(text)
+        }
+        return kept
+    }
 
     private var media: [MediaSummary] {
         switch scope {
@@ -321,8 +334,7 @@ struct SearchScreen: View {
     private func remember(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard trimmed.count >= 2 else { return }
-        let list = [trimmed] + recent.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
-        recentRaw = list.prefix(8).joined(separator: "\n")
+        recentRaw = Self.distinct([trimmed] + recent).prefix(8).joined(separator: "\n")
     }
 
     private func loadTrending() async {

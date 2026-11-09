@@ -682,7 +682,7 @@ struct PreparationScreen: View {
     private func reinforce() async {
         guard let race, escalations < 2 else { return }
         let wanted = QualityTier(session.candidate.parsed.resolution)
-        let fresh = session.spares.filter { !tried.contains($0.infoHash) }
+        let fresh = session.spares.filter { !tried.contains($0.infoHash) && RaceLineup.fits($0, like: session.candidate) }
         guard !fresh.isEmpty else { return }
         let next = fresh.prefix(3).map {
             RaceLineup.Entry(candidate: $0, isFallback: QualityTier($0.parsed.resolution) != wanted)

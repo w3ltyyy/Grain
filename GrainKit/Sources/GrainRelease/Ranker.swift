@@ -240,20 +240,7 @@ public struct Ranker: Sendable {
     /// делится на число серий. Раньше пак третьего сезона на 24 ГБ
     /// (по 1,8 ГБ на серию) получал штраф «не помещается», и наверх
     /// выходили мёртвые раздачи худшего качества.
-    static func watchedBytes(_ c: TorrentCandidate) -> Int64 {
-        let r = c.parsed
-        guard r.isSeries else { return c.sizeBytes }
-        let episodes: Int
-        if let range = r.episodes, range.count > 1 {
-            episodes = range.count
-        } else if r.episodes == nil {
-            // Серии не подписаны — считаем по сезонам, в среднем по десять.
-            episodes = max(1, r.seasons.count) * 10
-        } else {
-            episodes = 1
-        }
-        return c.sizeBytes / Int64(episodes)
-    }
+    static func watchedBytes(_ c: TorrentCandidate) -> Int64 { c.watchedBytes }
 
     /// В рамках бюджета размер не важен.
     private func sizeScore(_ c: TorrentCandidate, _ p: RankingPreferences) -> Double {

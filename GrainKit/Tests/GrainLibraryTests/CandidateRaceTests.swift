@@ -36,6 +36,18 @@ final class CandidateRaceTests: XCTestCase {
         XCTAssertEqual(lineup.last?.isFallback, true)
     }
 
+    func testLineupSkipsMuchHeavierAlternates() {
+        let primary = candidate(1, seeders: 3)
+        let heavy = TorrentCandidate(
+            infoHash: InfoHash(String(format: "%040X", 9))!, title: "Ремукс", tracker: .rutracker,
+            magnet: "magnet:?xt=urn:btih:\(String(format: "%040X", 9))", sizeBytes: 90_000_000_000,
+            seeders: 400, leechers: 0, parsed: ParsedRelease()
+        )
+        let lineup = RaceLineup.make(primary: primary, alternates: [heavy, candidate(2, seeders: 50)], reserves: [heavy])
+        XCTAssertFalse(lineup.contains { $0.candidate.infoHash == heavy.infoHash }, "90 ГБ вместо 2 ГБ — не запасная")
+        XCTAssertEqual(lineup.count, 2)
+    }
+
     func testLineupNeverRepeatsTheSameTorrent() {
         let same = candidate(1, seeders: 2)
         let lineup = RaceLineup.make(primary: same, alternates: [same], reserves: [same, candidate(2, seeders: 90)])

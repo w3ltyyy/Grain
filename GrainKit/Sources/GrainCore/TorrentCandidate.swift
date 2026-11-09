@@ -92,3 +92,26 @@ public struct TorrentCandidate: Sendable, Hashable, Identifiable, Codable {
         case unknown, weak, ok, strong
     }
 }
+
+extension TorrentCandidate {
+    /// Сколько придётся качать, чтобы посмотреть одну серию или фильм.
+    ///
+    /// Из сезонного пака качается только нужная серия, поэтому его размер
+    /// делится на число серий. Раньше пак третьего сезона на 24 ГБ
+    /// (по 1,8 ГБ на серию) получал штраф «не помещается», и наверх
+    /// выходили мёртвые раздачи худшего качества.
+    public var watchedBytes: Int64 {
+        let r = parsed
+        guard r.isSeries else { return sizeBytes }
+        let episodes: Int
+        if let range = r.episodes, range.count > 1 {
+            episodes = range.count
+        } else if r.episodes == nil {
+            // Серии не подписаны — считаем по сезонам, в среднем по десять.
+            episodes = max(1, r.seasons.count) * 10
+        } else {
+            episodes = 1
+        }
+        return sizeBytes / Int64(episodes)
+    }
+}
