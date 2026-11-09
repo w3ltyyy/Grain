@@ -60,9 +60,12 @@ struct MacDock: View {
         }
         .padding(GSpace.xs + 1)
         .background {
+            // Тёмная плотная панель: кадр под ней лишь угадывается, а
+            // подписи читаются на любом постере.
             Capsule()
                 .fill(.ultraThinMaterial)
-                .overlay { Capsule().fill(GColor.ground.opacity(0.35)) }
+                .overlay { Capsule().fill(Color.black.opacity(0.62)) }
+                .environment(\.colorScheme, .dark)
         }
         .overlay { Capsule().strokeBorder(GColor.hairlineStrong) }
         .shadow(color: .black.opacity(0.35), radius: 24, y: 10)

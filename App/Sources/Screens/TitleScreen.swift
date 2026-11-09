@@ -190,9 +190,7 @@ struct TitleScreen: View {
                         .scaleEffect(y > 0 ? 1 + y / Self.heroHeight : 1, anchor: .bottom)
                         .offset(y: y < 0 ? -y * 0.4 : 0)
                 }
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 24).repeatForever(autoreverses: true)) { drift = true }
-                }
+                .looping($drift, .easeInOut(duration: 24).repeatForever(autoreverses: true))
 
             VStack(alignment: .leading, spacing: GSpace.m) {
                 Text(eyebrow).gEyebrowStyle(.white.opacity(0.7))

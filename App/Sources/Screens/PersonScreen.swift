@@ -81,9 +81,7 @@ struct PersonScreen: View {
                     )
                 }
                 .clipped()
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 22).repeatForever(autoreverses: true)) { drift = true }
-                }
+                .looping($drift, .easeInOut(duration: 22).repeatForever(autoreverses: true))
             HStack(alignment: .bottom, spacing: GSpace.l + 2) {
                 RemoteImage(url: model.images.url(person.profilePath, .profile))
                     .overlay {

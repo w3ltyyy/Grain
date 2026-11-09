@@ -98,24 +98,30 @@ struct MacRootView: View {
 
     /// Разделы стопкой: на экране один, остальные невидимы.
     ///
-    /// Смена — одним движением, как перелистывание: новый раздел въезжает
-    /// со стороны следующей вкладки и чуть разворачивается к зрителю, как
-    /// страница, старый в это время отходит назад и гаснет. Все разделы
-    /// заранее разложены невидимо, поэтому движение начинается сразу, без
-    /// паузы на первую раскладку. Размытия нет: размывать всё окно на
-    /// каждом кадре дорого, от этого и подтормаживало.
+    /// Смена — мягкая: новый раздел проявляется, чуть съезжая со стороны
+    /// своей вкладки, старый гаснет и отходит в другую сторону. Сдвиг
+    /// маленький, поэтому края страницы не видно — она возникает из
+    /// темноты, а не въезжает плоским листом. Ни размытия, ни поворота: они
+    /// рисуют страницу отдельным слоем по её рамке, и на время движения
+    /// обрезали всё, что заходит под заголовок окна и под панель, — раздел
+    /// показывался урезанным и «дорастал» после анимации. И стоили кадров.
+    ///
+    /// Рамка каждого раздела — всё окно, а отступы под заголовок и панель
+    /// возвращаются ему как безопасная зона: кадры и ленты уходят под них.
     private var content: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
+            let insets = proxy.safeAreaInsets
             ZStack {
                 ForEach(visited, id: \.self) { tab in
                     let place = placement(of: tab, width: width)
                     section(tab)
                         .id("\(tab)-\(model.themeRevision)")
+                        .safeAreaPadding(.top, insets.top)
+                        .safeAreaPadding(.bottom, insets.bottom)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .environment(\.tabIsActive, tab == active)
-                        .rotation3DEffect(.degrees(place.turn), axis: (x: 0, y: 1, z: 0),
-                                          anchor: place.turn > 0 ? .leading : .trailing, perspective: 0.35)
+                        .scaleEffect(place.scale)
                         .offset(x: place.x)
                         .opacity(place.opacity)
                         .allowsHitTesting(tab == shown)
@@ -124,8 +130,8 @@ struct MacRootView: View {
                 }
             }
         }
-        // Под разделами — фон кинозала, а не серый фон окна: при сдвиге
-        // край экрана не светится.
+        .ignoresSafeArea(.container)
+        // Под разделами — фон кинозала, а не серый фон окна.
         .background(GColor.ground)
         .onChange(of: model.selectedTab, initial: true) { _, tab in switchTo(tab) }
         // Остальные разделы раскладываются заранее, пока смотрят главную.
@@ -140,17 +146,21 @@ struct MacRootView: View {
         .toolbar(removing: .title)
     }
 
-    /// Где стоит раздел: сдвиг, поворот и прозрачность.
-    private func placement(of tab: String, width: CGFloat) -> (x: CGFloat, turn: Double, opacity: Double) {
-        let shift = min(width * 0.32, 420)
+    private struct Placement {
+        var x: CGFloat = 0
+        var opacity: Double = 1
+        var scale: CGFloat = 1
+    }
+
+    /// Где стоит раздел: небольшой сдвиг, масштаб и прозрачность.
+    private func placement(of tab: String, width: CGFloat) -> Placement {
+        let shift = min(width * 0.05, 56)
         // Сторона — по месту вкладки в панели относительно открытой: те,
-        // что правее, ждут справа, левее — слева. Так новый раздел уже
-        // стоит где надо, и листание начинается в тот же кадр, что и
-        // движение пилюли.
+        // что правее, ждут справа, левее — слева.
         let side: CGFloat = Self.position(tab) > Self.position(shown) ? 1 : -1
-        if tab == shown { return (0, 0, 1) }
-        if tab == previous { return (side * shift * 0.4, 0, 0) }
-        return (side * shift, -side * 9, 0)
+        if tab == shown { return Placement() }
+        if tab == previous { return Placement(x: side * shift * 0.6, opacity: 0, scale: 0.985) }
+        return Placement(x: side * shift, opacity: 0)
     }
 
     private func switchTo(_ tab: String) {
@@ -163,12 +173,12 @@ struct MacRootView: View {
         guard tab != shown else { return }
         switchTask?.cancel()
         let outgoing = shown
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+        withAnimation(.smooth(duration: 0.38)) {
             previous = outgoing
             shown = tab
         }
         switchTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(520))
+            try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             active = tab
             var instant = Transaction()

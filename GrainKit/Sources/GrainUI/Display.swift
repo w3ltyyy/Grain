@@ -155,9 +155,7 @@ public struct GSpinner: View {
             .padding(width / 2)
             .rotationEffect(.degrees(turning ? 360 : 0))
             .frame(width: size, height: size)
-            .onAppear {
-                withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { turning = true }
-            }
+            .looping($turning, .linear(duration: 0.8).repeatForever(autoreverses: false))
             .accessibilityLabel("Загрузка")
     }
 }
@@ -166,7 +164,8 @@ public struct GSpinner: View {
 
 /// Пробегающий блик — заглушка, пока грузится содержимое.
 public struct Shimmer: View {
-    @State private var phase: CGFloat = -1
+    @State private var running = false
+    private var phase: CGFloat { running ? 1 : -1 }
 
     public init() {}
 
@@ -177,9 +176,7 @@ public struct Shimmer: View {
                 .offset(x: phase * proxy.size.width * 1.4)
         }
         .allowsHitTesting(false)
-        .onAppear {
-            withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
-        }
+        .looping($running, .linear(duration: 1.4).repeatForever(autoreverses: false))
     }
 }
 
@@ -233,9 +230,7 @@ public struct GIllustrationView: View {
             .frame(maxWidth: size, maxHeight: size)
             .offset(y: up ? -4 : 3)
             .rotationEffect(.degrees(up ? -0.6 : 0.6))
-            .onAppear {
-                withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { up = true }
-            }
+            .looping($up, .easeInOut(duration: 3.2).repeatForever(autoreverses: true))
             .accessibilityHidden(true)
     }
 }

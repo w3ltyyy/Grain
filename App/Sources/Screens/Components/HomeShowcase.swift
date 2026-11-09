@@ -93,8 +93,8 @@ struct HomeShowcase: View {
             shownAt = Date()
         }
         .onDisappear { appeared = false }
-        .onChange(of: tabIsActive) { _, active in
-            if active { shownAt = Date() }
+        .onChange(of: visible) { _, now in
+            if now { shownAt = Date() }
         }
         .task { await prefetch() }
         .task { await autoAdvance() }
@@ -293,9 +293,20 @@ struct HomeShowcase: View {
 
     /// Полоски кадров: прошлые залиты, текущая наполняется, будущие пусты.
     /// Нажатие — к этому кадру.
+    @ViewBuilder
     private var segments: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !visible)) { context in
-            let fraction = min(1, max(0, context.date.timeIntervalSince(shownAt) / dwell))
+        // Скрытая витрина — без часов вовсе: часы на паузе всё равно
+        // пересобирали полоски, и невидимая главная грела процессор.
+        if visible {
+            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                segmentBar(fraction: min(1, max(0, context.date.timeIntervalSince(shownAt) / dwell)))
+            }
+        } else {
+            segmentBar(fraction: 0)
+        }
+    }
+
+    private func segmentBar(fraction: Double) -> some View {
             HStack(spacing: 5) {
                 ForEach(items.indices, id: \.self) { position in
                     Button { go(to: position) } label: {
@@ -315,7 +326,6 @@ struct HomeShowcase: View {
                 }
             }
             .animation(GMotion.spring, value: index)
-        }
     }
 
     // MARK: - Mac
@@ -406,10 +416,10 @@ struct HomeShowcase: View {
     private func autoAdvance() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
-            guard visible, items.count > 1 else {
-                shownAt = Date()
-                continue
-            }
+            // Скрытая витрина ничего не трогает: раньше она четыре раза в
+            // секунду сбрасывала отсчёт, и вся невидимая главная
+            // перерисовывалась. Отсчёт заново — когда вкладка вернётся.
+            guard visible, items.count > 1 else { continue }
             // Под курсором на Mac витрина ждёт: человек читает.
             if hovering {
                 shownAt = Date().addingTimeInterval(-min(Date().timeIntervalSince(shownAt), dwell * 0.6))

@@ -302,9 +302,7 @@ struct SpotlightCard: View {
                 logo = url
             }
         }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
-        }
+        .looping($drift, .easeInOut(duration: 18).repeatForever(autoreverses: true))
     }
 }
 

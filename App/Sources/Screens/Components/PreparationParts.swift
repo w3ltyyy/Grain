@@ -17,7 +17,6 @@ struct CinematicBackdrop: View {
                 CatalogImage(url: url)
                     .scaleEffect(drift ? 1.14 : 1.02)
                     .offset(x: drift ? -14 : 10, y: drift ? -8 : 6)
-                    .animation(.easeInOut(duration: 22).repeatForever(autoreverses: true), value: drift)
             } else {
                 Aurora()
             }
@@ -43,14 +42,16 @@ struct CinematicBackdrop: View {
         }
         .clipped()
         .ignoresSafeArea()
-        .onAppear { drift = true }
+        .looping($drift, .easeInOut(duration: 22).repeatForever(autoreverses: true))
     }
 }
 
 /// Переливающийся градиент в тонах акцента.
 private struct Aurora: View {
+    @Environment(\.tabIsActive) private var active
+
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let x = Float(0.5 + 0.25 * sin(t * 0.35))
             let y = Float(0.5 + 0.2 * cos(t * 0.28))
@@ -74,8 +75,10 @@ private struct Aurora: View {
 /// Зерно плёнки: одна текстура шума, которая двадцать четыре раза в
 /// секунду сдвигается случайно — как зерно, которое не стоит на месте.
 struct FilmGrain: View {
+    @Environment(\.tabIsActive) private var active
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 24)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !active)) { context in
             let seed = context.date.timeIntervalSinceReferenceDate
             let dx = CGFloat((seed * 7919).truncatingRemainder(dividingBy: 1)) * 160
             let dy = CGFloat((seed * 104_729).truncatingRemainder(dividingBy: 1)) * 160
