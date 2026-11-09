@@ -22,6 +22,16 @@ public struct RankingPreferences: Sendable, Codable, Hashable {
     /// Язык интерфейса. Украинские раздачи toloka при русском интерфейсе
     /// уходят вниз, но остаются доступными.
     public var language: Language
+    /// Экран телефона: 4K на нём не видно, а качать его вдвое дольше.
+    /// Не сохраняется — это свойство устройства, а не выбор зрителя.
+    public var compactScreen = false
+    /// HDR на этом устройстве показывается хуже обычной картинки — VLC
+    /// на iPhone не переводит его в яркость экрана. Не сохраняется.
+    public var avoidsHDR = false
+
+    private enum CodingKeys: String, CodingKey {
+        case voiceOrder, favoriteStudios, preferredResolution, maxSizeBytes, allowScreeners, language
+    }
 
     public init(
         voiceOrder: [VoiceGroup] = [.dubbing, .multi, .two, .single, .author, .original, .subtitles],

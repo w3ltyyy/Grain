@@ -39,6 +39,10 @@ public struct Ranker: Sendable {
         /// от 150, а для больших файлов это разница между «посмотрю
         /// сегодня» и «не дождусь».
         public var scarcePeersPenalty = 1.5
+        /// Картинка, которую плеер покажет неправильно. Dolby Vision без
+        /// HDR-основы VLC красит в зелёный и фиолетовый на любом
+        /// устройстве; обычный HDR на телефоне выходит тусклым.
+        public var dynamicRangePenalty = 3.0
 
         public init() {}
     }
@@ -111,6 +115,9 @@ public struct Ranker: Sendable {
         if candidate.health == .unknown {
             add("нет данных о сидах", -0.3, weights.scarcePeersPenalty)
         }
+        if let risk = displayRisk(r, preferences) {
+            add("картинка", -risk, weights.dynamicRangePenalty)
+        }
         if r.isScreener { add("экранка", -1, weights.screenerPenalty) }
         if r.language != preferences.language && r.language != .ru {
             add("язык", -1, weights.languagePenalty)
@@ -148,6 +155,15 @@ public struct Ranker: Sendable {
         return 0
     }
 
+    /// Насколько плеер исказит картинку, 0...1.
+    private func displayRisk(_ r: ParsedRelease, _ p: RankingPreferences) -> Double? {
+        switch r.dynamicRange {
+        case .dolbyVision: 1
+        case .hdr10, .hdr10plus, .hlg: p.avoidsHDR ? 0.35 : nil
+        default: nil
+        }
+    }
+
     /// Выведенное разрешение подтягивается к середине: у него заведомо
     /// выше разброс, и доверять ему как явному нельзя.
     private func resolutionScore(_ r: ParsedRelease, _ p: RankingPreferences) -> Double {
@@ -155,7 +171,8 @@ public struct Ranker: Sendable {
         let steps = Resolution.allCases
         var value: Double
 
-        if let wanted = p.preferredResolution {
+        // На телефоне «лучшее» — Full HD: 4K там неотличим, а весит втрое.
+        if let wanted = p.preferredResolution ?? (p.compactScreen ? .fhd1080 : nil) {
             guard let a = steps.firstIndex(of: resolution),
                   let b = steps.firstIndex(of: wanted) else { return 0.4 }
             // Выше нужного — не польза, а лишние гигабайты, но и не провал.

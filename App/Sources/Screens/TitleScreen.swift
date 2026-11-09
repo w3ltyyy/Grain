@@ -109,7 +109,8 @@ struct TitleScreen: View {
             WatchSheet(title: item.title, item: item, options: content.options, target: content.target,
                        notice: content.notice, initial: remembered) { voice, tier in
                 sheet = nil
-                start(voice, tier, target: content.target)
+                let suggested = content.options.voices.first?.identity.key
+                start(voice, tier, target: content.target, deliberate: voice.identity.key != suggested)
             }
             .presentationDetents([.fraction(0.78), .large])
             .presentationDragIndicator(.visible)
@@ -128,7 +129,7 @@ struct TitleScreen: View {
                 load: { try await options(for: target) },
                 onStart: { voice, tier in
                     episodeSheet = nil
-                    start(voice, tier, target: target)
+                    start(voice, tier, target: target, deliberate: true)
                 },
                 onResume: { progress in
                     episodeSheet = nil
@@ -490,8 +491,8 @@ struct TitleScreen: View {
     }
 
     /// Запуск выбранного: запоминаем выбор и открываем подготовку.
-    private func start(_ voice: WatchOptions.Voice, _ tier: WatchOptions.Tier, target: EpisodeTarget?) {
-        model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey)
+    private func start(_ voice: WatchOptions.Voice, _ tier: WatchOptions.Tier, target: EpisodeTarget?, deliberate: Bool = false) {
+        model.memory.record(.init(voiceKey: voice.identity.key, tier: tier.tier), for: titleKey, deliberate: deliberate)
         destination = .preparation(WatchSession(
             item: item, candidate: tier.best, target: target, voice: voice.identity.label,
             alternates: tier.alternatives,
@@ -533,7 +534,10 @@ struct TitleScreen: View {
 
             // Выбор уже сделан раньше и такой перевод есть — запускаем сразу.
             // Нет его в этом сезоне — не подменяем другим молча, а спрашиваем.
-            if !forceSheet, let remembered,
+            // «Озвучка не указана» — не выбор, а отсутствие сведений: с ней
+            // молча не запускаем, а показываем лист, где первым будет
+            // понятный перевод.
+            if !forceSheet, let remembered, remembered.voiceKey != VoiceIdentity.unknown.key,
                let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) {
                 start(voice, tier, target: target)

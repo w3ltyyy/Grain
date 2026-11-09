@@ -42,7 +42,10 @@ struct WatchSheet: View {
         self.target = target
         self.notice = notice
         self.onStart = onStart
-        let voice = initial.flatMap { options.voice($0.voiceKey) } ?? options.voices.first
+        // Запомненная «Озвучка не указана» — не выбор зрителя, первой
+        // предлагаем понятную.
+        let voice = initial.flatMap { $0.voiceKey == VoiceIdentity.unknown.key ? nil : options.voice($0.voiceKey) }
+            ?? options.voices.first
         _voiceKey = State(initialValue: voice?.identity.key ?? "")
         let preferred = initial?.tier
         _tier = State(initialValue: preferred.flatMap { voice?.tier($0)?.tier }

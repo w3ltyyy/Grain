@@ -133,7 +133,8 @@ final class ParserTests: XCTestCase {
         )
         XCTAssertEqual(r.language, .uk)
         XCTAssertEqual(r.resolution, .uhd2160)
-        XCTAssertEqual(r.dynamicRange, .dolbyVision)
+        // Двухслойный диск: играет как HDR10.
+        XCTAssertEqual(r.dynamicRange, .hdr10)
         XCTAssertTrue(r.contains(group: .subtitles))
     }
 

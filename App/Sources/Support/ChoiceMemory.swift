@@ -30,11 +30,16 @@ struct ChoiceMemory: Codable {
         pinned = (pinned ?? [:]).merging([title: candidate]) { $1 }
     }
 
-    mutating func record(_ choice: Choice, for title: String) {
+    /// - Parameter deliberate: зритель сам выбрал перевод, а не принял
+    ///   предложенный. Только такой выбор говорит о вкусе: иначе первый
+    ///   же случайно предложенный перевод закреплял бы сам себя.
+    mutating func record(_ choice: Choice, for title: String, deliberate: Bool) {
         // Общий вкус растёт только когда выбор новый для тайтла:
         // двадцать серий подряд с LostFilm — это один выбор, а не двадцать.
         if perTitle[title]?.voiceKey != choice.voiceKey {
-            learned[choice.voiceKey, default: 0] += 1
+            if deliberate, WatchOptionsBuilder.isTaste(choice.voiceKey) {
+                learned[choice.voiceKey, default: 0] += 1
+            }
             // Сменили перевод — прежняя раздача уже не та.
             pinned?[title] = nil
         }
@@ -52,8 +57,10 @@ struct ChoiceMemory: Codable {
 
     static func load() -> ChoiceMemory {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let memory = try? JSONDecoder().decode(ChoiceMemory.self, from: data)
+              var memory = try? JSONDecoder().decode(ChoiceMemory.self, from: data)
         else { return ChoiceMemory() }
+        // Старые версии копили и «Озвучка не указана» — это не вкус.
+        memory.learned = memory.learned.filter { WatchOptionsBuilder.isTaste($0.key) }
         return memory
     }
 

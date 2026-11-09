@@ -46,10 +46,15 @@ enum Dictionaries {
         ("xvid", .xvid), ("divx", .divx),
     ]
 
+    /// Dolby Vision — только если HDR в названии нет: «HDR10, Dolby
+    /// Vision» — двухслойный диск с обычной HDR10-основой, и играет он
+    /// как HDR10. Одно «DV» — чаще всего WEB-DL с профилем 5 без такой
+    /// основы, который VLC показывает зелёно-фиолетовым.
     static let dynamicRanges: [(String, DynamicRange)] = [
         ("hdr10+", .hdr10plus), ("hdr10plus", .hdr10plus),
-        ("dolby vision", .dolbyVision), ("dovi", .dolbyVision),
-        ("hdr10", .hdr10), ("hlg", .hlg), ("hdr", .hdr10), ("sdr", .sdr),
+        ("hdr10", .hdr10), ("hlg", .hlg), ("hdr", .hdr10),
+        ("dolby vision", .dolbyVision), ("dovi", .dolbyVision), ("dv", .dolbyVision),
+        ("sdr", .sdr),
     ]
 
     static let flags: [(String, ParsedRelease.Flag)] = [

@@ -276,6 +276,10 @@ final class AppModel {
             )
             preferences = initial
         }
+        // На телефоне 4K не видно, а HDR VLC показывает тусклым: по
+        // умолчанию — Full HD без HDR. Явный выбор в настройках важнее.
+        preferences.compactScreen = Self.isPhone
+        preferences.avoidsHDR = Self.isPhone
         showsDownloadsTab = !downloads.records.isEmpty
         player.model = self
         watchNetwork()

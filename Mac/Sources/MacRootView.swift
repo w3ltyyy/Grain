@@ -123,7 +123,6 @@ struct MacRootView: View {
                         .zIndex(tab == shown ? 2 : tab == previous ? 1 : 0)
                 }
             }
-            .clipped()
         }
         // Под разделами — фон кинозала, а не серый фон окна: при сдвиге
         // край экрана не светится.

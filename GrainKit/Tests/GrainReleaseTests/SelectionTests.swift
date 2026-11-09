@@ -323,4 +323,63 @@ final class SelectionTests: XCTestCase {
         else { return XCTFail("ожидалось сообщение про скрытые экранки") }
         XCTAssertEqual(count, 1)
     }
+
+    // MARK: - Порядок переводов в листе
+
+    /// Принятые по умолчанию «неуказанные» не становятся вкусом и не
+    /// обходят живой дубляж.
+    func testUnknownVoiceNeverLearnedAboveDubbing() {
+        let pool = [
+            make("Обитель зла / Resident Evil (2026) WEB-DL 2160p | HDR", gigabytes: 14, seeders: 129),
+            make("Обитель зла / Resident Evil (2026) WEB-DL 1080p | D", gigabytes: 6.6, seeders: 4595),
+            make("Обитель зла / Resident Evil (2026) WEB-DLRip 1080p | P", gigabytes: 3, seeders: 340),
+        ]
+        let options = WatchOptionsBuilder().build(from: pool, remembered: "type:unknown", learned: ["type:unknown": 3])
+        XCTAssertEqual(options.voices.first?.identity.label, "Официальный дубляж")
+        XCTAssertEqual(options.voices.last?.identity, .unknown)
+    }
+
+    /// Дубляж без живых раздач уступает живому многоголосому.
+    func testDeadDubbingYieldsToLiveVoiceOver() {
+        let pool = [
+            make("Фильм / Film (2025) BDRip 1080p | D", gigabytes: 12, seeders: 1, leechers: 0),
+            make("Фильм / Film (2025) BDRip 1080p | P", gigabytes: 8, seeders: 400),
+        ]
+        let options = WatchOptionsBuilder().build(from: pool)
+        XCTAssertEqual(options.voices.first?.identity.group, .multi)
+    }
+
+    /// Студия, которую зритель сам выбирал для двух тайтлов, встаёт первой.
+    func testLearnedStudioRisesAfterTwoTitles() {
+        let pool = [
+            make("Сериал / Show (2025) WEB-DL 1080p | D", gigabytes: 2, seeders: 300),
+            make("Сериал / Show (2025) WEB-DL 1080p | LostFilm", gigabytes: 2, seeders: 200),
+        ]
+        let once = WatchOptionsBuilder().build(from: pool, learned: ["studio:lostfilm": 1])
+        XCTAssertEqual(once.voices.first?.identity.group, .dubbing)
+        let twice = WatchOptionsBuilder().build(from: pool, learned: ["studio:lostfilm": 2])
+        XCTAssertEqual(twice.voices.first?.identity.label, "LostFilm")
+    }
+
+    /// На телефоне по умолчанию — Full HD без HDR, а не 4K HDR.
+    func testPhonePrefersFullHDOverHDR4K() {
+        let pool = [
+            make("Дюна / Dune (2021) WEB-DL-HEVC 2160p | HDR | D", gigabytes: 22, seeders: 300),
+            make("Дюна / Dune (2021) BDRip 1080p | D", gigabytes: 10, seeders: 250),
+        ]
+        var phone = RankingPreferences.default
+        phone.compactScreen = true
+        phone.avoidsHDR = true
+        phone.maxSizeBytes = RankingPreferences.sizeBudget(compactDevice: true, cellular: false)
+        let voice = WatchOptionsBuilder().build(from: pool, preferences: phone).voices.first
+        XCTAssertEqual(voice?.recommendedTier, .fullHD)
+    }
+
+    /// Dolby Vision без HDR-основы уходит вниз и на Mac.
+    func testDolbyVisionOnlyIsDemoted() {
+        let dv = make("Дюна / Dune (2021) WEB-DL 2160p | DV | D", gigabytes: 18, seeders: 300)
+        let hdr = make("Дюна / Dune (2021) WEB-DL 2160p | HDR | D", gigabytes: 18, seeders: 250)
+        XCTAssertEqual(dv.parsed.dynamicRange, .dolbyVision)
+        XCTAssertEqual(ranker.rank([dv, hdr]).first?.infoHash, hdr.infoHash)
+    }
 }

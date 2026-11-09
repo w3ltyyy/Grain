@@ -276,11 +276,17 @@ public struct WatchOptionsBuilder: Sendable {
             }
         }
 
-        let voices = byVoice.map { identity, items in
+        let built = byVoice.map { identity, items in
             makeVoice(identity, items, preferences, pinned: pinned?.infoHash)
         }
-        .sorted {
-            order($0, remembered, learned, preferences, nativeRussian) < order($1, remembered, learned, preferences, nativeRussian)
+        let taste = learned.filter { Self.isTaste($0.key) }
+        let context = OrderContext(
+            remembered: remembered, learned: taste, preferences: preferences, nativeRussian: nativeRussian,
+            anyHealthy: built.contains { Self.isProfessional($0.identity) && Self.isAlive($0) }
+        )
+        let voices = built.sorted {
+            let a = order($0, context), b = order($1, context)
+            return a != b ? a < b : $0.identity.label < $1.identity.label
         }
 
         return WatchOptions(voices: voices)
@@ -357,32 +363,65 @@ public struct WatchOptionsBuilder: Sendable {
 
     // MARK: - Порядок
 
+    private struct OrderContext {
+        let remembered: String?
+        let learned: [String: Int]
+        let preferences: RankingPreferences
+        let nativeRussian: Bool
+        /// Есть ли хоть один профессиональный перевод с живой раздачей.
+        let anyHealthy: Bool
+    }
+
+    /// Что из выбора зрителя считается вкусом. «Озвучка не указана» и
+    /// родная дорожка — не предпочтение, а отсутствие сведений: раньше
+    /// три принятых по умолчанию «неуказанных» поднимали их над дубляжом
+    /// у всех новых фильмов.
+    public static func isTaste(_ key: String) -> Bool {
+        !["type:unknown", "type:native:", "type:original:", "type:subtitles:"].contains { key.hasPrefix($0) }
+    }
+
+    /// Профессиональный перевод — тот, что можно предложить первым.
+    static func isProfessional(_ identity: VoiceIdentity) -> Bool {
+        switch identity.group {
+        case .unknown, .original, .subtitles: false
+        default: !identity.key.hasPrefix("type:amateur")
+        }
+    }
+
+    /// Есть ли у перевода раздача, которая реально пойдёт.
+    static func isAlive(_ voice: WatchOptions.Voice) -> Bool {
+        voice.tiers.contains { $0.health == .ok || $0.health == .strong }
+    }
+
     /// Меньше — выше в списке.
-    private func order(
-        _ voice: WatchOptions.Voice,
-        _ remembered: String?,
-        _ learned: [String: Int],
-        _ preferences: RankingPreferences,
-        _ nativeRussian: Bool
-    ) -> (Int, Int, Int, Int, String) {
+    ///
+    /// По очереди: выбор для этого тайтла; живость (перевод, который не
+    /// прокачается, уступает живым); класс перевода по настройкам —
+    /// дубляж, многоголосый, двухголосый…; вкус зрителя (студия, которую
+    /// он выбирал сам хотя бы для двух тайтлов, встаёт вровень с
+    /// дубляжом); распространённость и число сидов.
+    private func order(_ voice: WatchOptions.Voice, _ c: OrderContext) -> (Int, Int, Int, Int, Int, Int) {
         let identity = voice.identity
-        let isRemembered = identity.key == remembered ? 0 : 1
-        // Чем чаще выбирали, тем выше; знак минус — чтобы больше шло раньше.
-        let learnedCount = -(learned[identity.key] ?? 0)
-        // Родной язык выше, оригинал и неизвестное — в конец. У русского
-        // тайтла родная дорожка — первая.
-        let tail: Int = if nativeRussian, identity == .russianOriginal {
-            -1
+        // Запомненная «Озвучка не указана» — не выбор, а отсутствие сведений.
+        let isRemembered = identity.key == c.remembered && identity != .unknown ? 0 : 1
+        let taste = c.learned[identity.key] ?? 0
+
+        var rank: Int
+        if c.nativeRussian, identity == .russianOriginal {
+            rank = -1
         } else {
             switch identity.group {
-            case .unknown: 3
-            case .original, .subtitles: 2
-            default: identity.language == preferences.language ? 0 : 1
+            case .unknown: rank = 40
+            default:
+                let index = c.preferences.voiceOrder.firstIndex(of: identity.group) ?? c.preferences.voiceOrder.count
+                rank = index * 2
+                if identity.key.hasPrefix("type:amateur") { rank += 1 }
+                if identity.language != c.preferences.language, identity.group != .original { rank += 20 }
             }
+            if taste >= 2, Self.isProfessional(identity) { rank = min(rank, 0) }
         }
-        // Распространённость — лучший доступный признак популярности:
-        // чем больше раздач с переводом, тем охотнее его смотрят.
-        let popularity = -voice.releaseCount
-        return (isRemembered, learnedCount, tail, popularity, identity.label)
+        let dead = c.anyHealthy && !Self.isAlive(voice) ? 1 : 0
+        let peak = voice.tiers.map(\.peakSeeders).max() ?? 0
+        return (isRemembered, dead, rank, -taste, -voice.releaseCount, -peak)
     }
 }
