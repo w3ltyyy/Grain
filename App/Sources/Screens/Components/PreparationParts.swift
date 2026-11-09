@@ -81,10 +81,12 @@ private struct Aurora: View {
 /// Зерно плёнки: одна текстура шума, которая двадцать четыре раза в
 /// секунду сдвигается случайно — как зерно, которое не стоит на месте.
 struct FilmGrain: View {
+    /// Неподвижное зерно — для шапок, где кадр стоит: живое стоит кадров.
+    var animated = true
     @Environment(\.tabIsActive) private var active
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !active)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !active || !animated)) { context in
             let seed = context.date.timeIntervalSinceReferenceDate
             let dx = CGFloat((seed * 7919).truncatingRemainder(dividingBy: 1)) * 160
             let dy = CGFloat((seed * 104_729).truncatingRemainder(dividingBy: 1)) * 160

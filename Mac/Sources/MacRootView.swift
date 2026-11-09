@@ -77,6 +77,8 @@ struct MacRootView: View {
         // Плеер во всё окно — без панели заголовка: кадр до самого верха.
         .toolbarVisibility(playerCoversWindow ? .hidden : .automatic, for: .windowToolbar)
         .background { MacPlaybackTicker() }
+        // Двумя пальцами вправо — назад, как в Safari.
+        .onAppear { SwipeRouter.shared.install() }
         // Переход из уведомления или ссылки открывается на главной.
         .onChange(of: model.pendingRoute) { _, route in
             if route != nil { model.selectedTab = "home" }

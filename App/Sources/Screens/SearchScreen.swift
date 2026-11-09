@@ -61,6 +61,7 @@ struct SearchScreen: View {
             .hiddenNavigationBar()
             .task(id: query) { await search() }
             .task { await loadTrending() }
+            .popsOnSwipeBack { if !path.isEmpty { withAnimation(Motion.spring) { path.removeLast() } } }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .debugSearch)) { note in
                 query = note.object as? String ?? ""

@@ -4,10 +4,10 @@ import GrainLibrary
 
 /// Профиль: кто смотрит, сколько и что.
 ///
-/// Спокойный, как страница в хорошей библиотеке: имя, три цифры, вкус
-/// одной строкой, неделя за неделей — сколько смотрели, дальше полки и
-/// история по датам. Настройки — шестерёнкой в углу. Всё на телефоне,
-/// аккаунтов нет.
+/// Шапка — стена из постеров того, что смотрели и отложили, наклонённая
+/// и приглушённая, под зерном плёнки: профиль киномана, а не анкета. На
+/// ней — имя крупно и цифры, набранные как типографика, без карточек.
+/// Ниже вкус и активность (на Mac — рядом), полки и история по датам.
 struct ProfileScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("profileName") private var name = "Зритель"
@@ -22,13 +22,9 @@ struct ProfileScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: GSpace.section) {
                     header
-                    VStack(alignment: .leading, spacing: GSpace.l) {
-                        stats
-                        taste
-                        activity
-                    }
-                    .padding(.horizontal, GSpace.gutter)
-                    .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+                    insights
+                        .padding(.horizontal, GSpace.gutter)
+                        .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
                     continueRow
                     watchlistRow
                     history
@@ -48,6 +44,9 @@ struct ProfileScreen: View {
                 TextField("Имя", text: $name)
                 Button("Готово") {}
             }
+            .popsOnSwipeBack {
+                if !model.profilePath.isEmpty { withAnimation(Motion.spring) { model.profilePath.removeLast() } }
+            }
             .confirmationDialog("Очистить историю?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Очистить", role: .destructive) {
                     withAnimation(Motion.spring) {
@@ -62,48 +61,72 @@ struct ProfileScreen: View {
 
     // MARK: - Шапка
 
-    /// Шапка на размытом кадре того, что смотрели последним: профиль —
-    /// тоже про кино, а не про анкету.
+    /// Постеры для стены: история, потом «Буду смотреть», потом то, что
+    /// популярно, — чтобы и у нового зрителя шапка не была пустой.
+    private var wallItems: [MediaSummary] {
+        var seen = Set<String>()
+        let pool = model.history.recentTitles.compactMap(\.item)
+            + model.watchlist.items
+            + model.recommendations.forYou.map(\.item)
+        return pool.filter { $0.posterPath != nil && seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
+            .prefix(24).map { $0 }
+    }
+
     private var header: some View {
-        let last = model.history.recentTitles.first { $0.item?.backdropPath != nil }?.item
-        return ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: model.images.url(last?.backdropPath, .backdrop))
-                .blur(radius: 40)
-                .scaleEffect(1.3)
-                .opacity(last == nil ? 0 : 0.55)
+        ZStack(alignment: .bottomLeading) {
+            PosterWall(items: wallItems, images: model.images)
                 .overlay {
-                    LinearGradient(colors: [GColor.ground.opacity(0.2), GColor.ground], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(
+                        stops: [
+                            .init(color: GColor.ground.opacity(0.35), location: 0),
+                            .init(color: GColor.ground.opacity(0.55), location: 0.45),
+                            .init(color: GColor.ground.opacity(0.92), location: 0.82),
+                            .init(color: GColor.ground, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 }
+                .overlay {
+                    LinearGradient(colors: [GColor.ground.opacity(0.7), .clear],
+                                   startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))
+                }
+                .overlay { FilmGrain(animated: false).opacity(0.55) }
                 .clipped()
-            HStack(alignment: .center, spacing: GSpace.l) {
-                avatar
-                VStack(alignment: .leading, spacing: 3) {
-                    Button { editingName = true } label: {
-                        HStack(spacing: GSpace.s) {
-                            Text(name)
-                                .font(.gTitle)
-                                .tracking(-0.6)
-                                .foregroundStyle(GColor.textPrimary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                            Image(systemName: "pencil")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(GColor.textTertiary)
+
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                HStack(alignment: .center, spacing: GSpace.l) {
+                    avatar
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button { editingName = true } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: GSpace.s) {
+                                Text(name)
+                                    .font(.system(size: GPlatform.isMac ? 48 : 34, weight: .semibold))
+                                    .tracking(GPlatform.isMac ? -1.2 : -0.8)
+                                    .foregroundStyle(GColor.textPrimary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(GColor.textTertiary)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .help("Изменить имя")
+                        Text("Смотрит с \(Self.since(firstLaunch))")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GColor.textSecondary)
                     }
-                    .buttonStyle(.plain)
-                    Text("Смотрит с \(Self.since(firstLaunch))")
-                        .font(.gCallout)
-                        .foregroundStyle(GColor.textSecondary)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                stats
             }
             .padding(.horizontal, GSpace.gutter)
-            .padding(.bottom, GSpace.xs)
+            .padding(.bottom, GSpace.s)
+            .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
         }
-        .frame(height: GPlatform.isMac ? 240 : 200)
+        .frame(height: GPlatform.isMac ? 400 : 360)
         #if os(iOS)
-        // На Mac настройки — в боковой панели и в меню.
+        // На Mac настройки — в нижней панели и в меню.
         .overlay(alignment: .topTrailing) {
             NavigationLink(value: Route.settings) {
                 Image(systemName: "gearshape")
@@ -141,7 +164,7 @@ struct ProfileScreen: View {
 
     // MARK: - Цифры
 
-    /// Три цифры в одной карточке — через тонкие линии, как в Linear.
+    /// Цифры — крупным шрифтом прямо на шапке, без карточки и рамок.
     private var stats: some View {
         let seconds = model.history.totalWatched
         let hours = Int(seconds / 3600)
@@ -149,32 +172,41 @@ struct ProfileScreen: View {
         let time: (Int, String) = hours > 0
             ? (hours, Plural.form(hours, "час", "часа", "часов"))
             : (Int(seconds / 60), Plural.form(Int(seconds / 60), "минута", "минуты", "минут"))
-        return HStack(spacing: 0) {
-            number(time.0, time.1, symbol: "clock")
-            Rectangle().fill(GColor.hairline).frame(width: 1, height: 44)
-            number(finished.movies, Plural.form(finished.movies, "фильм", "фильма", "фильмов"), symbol: "film")
-            Rectangle().fill(GColor.hairline).frame(width: 1, height: 44)
-            number(finished.episodes, Plural.form(finished.episodes, "серия", "серии", "серий"), symbol: "tv")
-            Rectangle().fill(GColor.hairline).frame(width: 1, height: 44)
-            number(model.watchlist.items.count, "в списке", symbol: "heart")
+        return HStack(alignment: .firstTextBaseline, spacing: GPlatform.isMac ? 40 : 22) {
+            number(time.0, time.1)
+            number(finished.movies, Plural.form(finished.movies, "фильм", "фильма", "фильмов"))
+            number(finished.episodes, Plural.form(finished.episodes, "серия", "серии", "серий"))
+            number(model.watchlist.items.count, "в списке")
         }
-        .gCard(padding: GSpace.m)
     }
 
-    private func number(_ value: Int, _ label: String, symbol: String) -> some View {
-        VStack(spacing: 3) {
+    private func number(_ value: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text("\(value)")
-                .font(.system(size: GPlatform.isMac ? 28 : 24, weight: .semibold).monospacedDigit())
+                .font(.system(size: GPlatform.isMac ? 34 : 26, weight: .light).monospacedDigit())
                 .foregroundStyle(GColor.textPrimary)
                 .contentTransition(.numericText())
-            HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold))
-                Text(label).lineLimit(1)
-            }
-            .font(.gCaption)
-            .foregroundStyle(GColor.textTertiary)
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(GColor.textTertiary)
+                .lineLimit(1)
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    /// Вкус и активность: на Mac — рядом, на телефоне — одно под другим.
+    @ViewBuilder
+    private var insights: some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: GSpace.l) {
+            taste.frame(maxWidth: .infinity, alignment: .leading)
+            activity.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #else
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            taste
+            activity
+        }
+        #endif
     }
 
     // MARK: - Вкус
@@ -220,12 +252,11 @@ struct ProfileScreen: View {
                 HStack(alignment: .bottom, spacing: GSpace.s) {
                     ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
                         VStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(index == weeks.count - 1 ? GColor.accent : GColor.raised)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(GColor.hairline)
-                                }
-                                .frame(height: max(4, 72 * value / peak))
+                            Capsule()
+                                .fill(index == weeks.count - 1
+                                      ? AnyShapeStyle(GColor.textPrimary)
+                                      : AnyShapeStyle(GColor.textPrimary.opacity(value > 0 ? 0.22 : 0.08)))
+                                .frame(width: 10, height: max(10, 72 * value / peak))
                             Text(index == weeks.count - 1 ? "эта" : "\(weeks.count - 1 - index)н")
                                 .font(.system(size: 9.5, weight: .medium).monospacedDigit())
                                 .foregroundStyle(GColor.textTertiary)
@@ -394,5 +425,48 @@ struct ProfileScreen: View {
         // MMMM в русской локали — родительный падеж: «с сентября».
         formatter.dateFormat = "MMMM yyyy"
         return formatter.string(from: Date(timeIntervalSince1970: timestamp))
+    }
+}
+
+/// Стена постеров: три ряда, наклонённые, ряды сдвинуты друг от друга.
+/// Неподвижная — шапка, а не витрина.
+private struct PosterWall: View {
+    let items: [MediaSummary]
+    let images: TMDBImages
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width: CGFloat = GPlatform.isMac ? 150 : 104
+            let height = width * 1.5
+            let perRow = max(1, Int(ceil(proxy.size.width * 1.4 / (width + 12))) + 1)
+            VStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: 12) {
+                        ForEach(0..<perRow, id: \.self) { column in
+                            poster(at: row * perRow + column)
+                                .frame(width: width, height: height)
+                        }
+                    }
+                    .offset(x: CGFloat(row) * -width * 0.45)
+                }
+            }
+            .rotationEffect(.degrees(-9))
+            .offset(x: -width * 0.6, y: -height * 0.55)
+            .opacity(items.isEmpty ? 0 : 0.6)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .background { if items.isEmpty { LinearGradient(colors: [GColor.accent.opacity(0.18), GColor.ground], startPoint: .topTrailing, endPoint: .bottomLeading) } }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func poster(at index: Int) -> some View {
+        if items.isEmpty {
+            Color.clear
+        } else {
+            RemoteImage(url: images.url(items[index % items.count].posterPath, .poster))
+                .clipShape(.rect(cornerRadius: GRadius.m, style: .continuous))
+        }
     }
 }

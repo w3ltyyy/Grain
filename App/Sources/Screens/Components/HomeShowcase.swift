@@ -64,10 +64,6 @@ struct HomeShowcase: View {
                 .padding(.horizontal, inset)
                 .padding(.bottom, GPlatform.isMac ? 56 : 30)
             #if os(macOS)
-            thumbnails
-                .padding(.trailing, inset)
-                .padding(.bottom, 56)
-                .frame(maxWidth: .infinity, alignment: .bottomTrailing)
             arrows
             #endif
         }
@@ -86,6 +82,8 @@ struct HomeShowcase: View {
         }
         #else
         .onHover { hovering = $0 }
+        // Двумя пальцами по трекпаду — листать кадры, как фото.
+        .trackpadSwipe(enabled: visible) { forward in step(forward ? 1 : -1) }
         #endif
         .sensoryFeedback(.selection, trigger: index)
         .onAppear {
@@ -189,9 +187,9 @@ struct HomeShowcase: View {
                 meta(current)
                 if !current.overview.isEmpty {
                     Text(current.overview)
-                        .font(GPlatform.isMac ? .system(size: 15) : .system(size: 14))
-                        .foregroundStyle(.white.opacity(0.76))
-                        .lineLimit(GPlatform.isMac ? 3 : 2)
+                        .font(GPlatform.isMac ? .system(size: 14.5) : .system(size: 14))
+                        .foregroundStyle(.white.opacity(0.66))
+                        .lineLimit(2)
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -331,29 +329,6 @@ struct HomeShowcase: View {
     // MARK: - Mac
 
     #if os(macOS)
-    /// Миниатюры следующих кадров справа внизу.
-    private var thumbnails: some View {
-        HStack(spacing: GSpace.s) {
-            ForEach(items.indices, id: \.self) { position in
-                let item = items[position]
-                Button { go(to: position) } label: {
-                    RemoteImage(url: images.url(item.backdropPath, .backdrop))
-                        .frame(width: position == index ? 112 : 84, height: position == index ? 63 : 47)
-                        .clipShape(.rect(cornerRadius: 7, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(.white.opacity(position == index ? 0.9 : 0.15), lineWidth: position == index ? 1.5 : 1)
-                        }
-                        .opacity(position == index ? 1 : 0.6)
-                }
-                .buttonStyle(.pressable(scale: 0.95))
-                .help(item.title)
-            }
-        }
-        .animation(GMotion.spring, value: index)
-        .opacity(hovering ? 1 : 0.85)
-    }
-
     /// Стрелки у краёв — появляются под курсором.
     private var arrows: some View {
         HStack {
@@ -507,10 +482,13 @@ struct LogoImage: View {
     var body: some View {
         Group {
             if let image {
+                // Рамка — ровно по логотипу: широкая низкая надпись не
+                // оставляет над собой пустую полосу до подписи.
+                let fitted = Self.fit(image.size, in: size)
                 Image(platformImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxWidth: size.width, maxHeight: size.height, alignment: .bottomLeading)
+                    .frame(width: fitted.width, height: fitted.height, alignment: .bottomLeading)
                     .shadow(color: .black.opacity(0.45), radius: 16, y: 4)
                     .accessibilityLabel(fallback)
             } else {
@@ -520,10 +498,19 @@ struct LogoImage: View {
                     .lineLimit(2)
             }
         }
-        .frame(height: size.height, alignment: .bottomLeading)
         .task(id: url) {
             if image == nil { image = await RemoteImage.image(for: url) }
         }
+    }
+}
+
+extension LogoImage {
+    /// Размер логотипа в рамке `box` с сохранением пропорций.
+    static func fit(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0 else { return box }
+        let aspect = image.width / image.height
+        let width = min(box.width, box.height * aspect)
+        return CGSize(width: width, height: width / aspect)
     }
 }
 

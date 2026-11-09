@@ -132,6 +132,7 @@ struct HomeScreen: View {
                 RouteView(route: route, zoom: zoom)
             }
         }
+        .popsOnSwipeBack { if !path.isEmpty { withAnimation(Motion.spring) { path.removeLast() } } }
         .task { if rows.isEmpty { await load() } }
         .sheet(isPresented: $showsFilters) {
             FilterSheet(filter: $filter, kind: $kind) { moodName = nil }
