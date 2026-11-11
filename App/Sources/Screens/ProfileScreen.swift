@@ -10,7 +10,9 @@ import GrainLibrary
 /// Ниже вкус и активность (на Mac — рядом), полки и история по датам.
 struct ProfileScreen: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("profileName") private var name = "Зритель"
+    private var name: String { model.currentProfile.name }
+    @State private var nameDraft = ""
+    @State private var choosingProfile = false
     @AppStorage("firstLaunch") private var firstLaunch = Date().timeIntervalSince1970
 
     @State private var editingName = false
@@ -41,8 +43,15 @@ struct ProfileScreen: View {
                 RouteView(route: route)
             }
             .alert("Как вас зовут?", isPresented: $editingName) {
-                TextField("Имя", text: $name)
-                Button("Готово") {}
+                TextField("Имя", text: $nameDraft)
+                Button("Готово") { model.renameProfile(model.activeProfile, to: nameDraft) }
+                Button("Отмена", role: .cancel) {}
+            }
+            .sheet(isPresented: $choosingProfile) {
+                ProfilePicker()
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .closableSheet(width: 520, height: 520)
             }
             .popsOnSwipeBack {
                 if !model.profilePath.isEmpty { withAnimation(Motion.spring) { model.profilePath.removeLast() } }
@@ -95,9 +104,15 @@ struct ProfileScreen: View {
 
             VStack(alignment: .leading, spacing: GSpace.l) {
                 HStack(alignment: .center, spacing: GSpace.l) {
-                    avatar
+                    Button { choosingProfile = true } label: { avatar }
+                        .buttonStyle(.pressable(scale: 0.94))
+                        .help("Кто смотрит?")
+                        .accessibilityLabel("Сменить зрителя")
                     VStack(alignment: .leading, spacing: 4) {
-                        Button { editingName = true } label: {
+                        Button {
+                            nameDraft = name == "Зритель" ? "" : name
+                            editingName = true
+                        } label: {
                             HStack(alignment: .firstTextBaseline, spacing: GSpace.s) {
                                 Text(name)
                                     .font(.system(size: GPlatform.isMac ? 48 : 34, weight: .semibold))
@@ -112,9 +127,19 @@ struct ProfileScreen: View {
                         }
                         .buttonStyle(.plain)
                         .help("Изменить имя")
-                        Text("Смотрит с \(Self.since(firstLaunch))")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(GColor.textSecondary)
+                        HStack(spacing: 8) {
+                            Text("Смотрит с \(Self.since(firstLaunch))")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(GColor.textSecondary)
+                            if model.profiles.count > 1 {
+                                Button { choosingProfile = true } label: {
+                                    Text("Сменить зрителя")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(GColor.textPrimary.opacity(0.85))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -145,21 +170,7 @@ struct ProfileScreen: View {
     }
 
     private var avatar: some View {
-        // Пока имя не задано — силуэт: «З» от «Зрителя» читается как тройка.
-        Group {
-            if name == "Зритель" || name.isEmpty {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(GColor.textSecondary)
-            } else {
-                Text(String(name.prefix(1)).uppercased())
-                    .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(GColor.textPrimary)
-            }
-        }
-        .frame(width: 72, height: 72)
-        .background(GColor.raised, in: .circle)
-        .overlay { Circle().strokeBorder(GColor.hairlineStrong) }
+        ProfileAvatar(profile: model.currentProfile, size: 72)
     }
 
     // MARK: - Цифры
@@ -467,6 +478,127 @@ private struct PosterWall: View {
         } else {
             RemoteImage(url: images.url(items[index % items.count].posterPath, .poster))
                 .clipShape(.rect(cornerRadius: GRadius.m, style: .continuous))
+        }
+    }
+}
+
+/// Кружок зрителя: первая буква имени на его цвете. Пока имя не задано —
+/// силуэт: «З» от «Зрителя» читается как тройка.
+struct ProfileAvatar: View {
+    let profile: ViewerProfile
+    var size: CGFloat = 56
+
+    var body: some View {
+        Group {
+            if profile.name == "Зритель" || profile.name.isEmpty {
+                Image(systemName: "person.fill")
+                    .font(.system(size: size * 0.38))
+                    .foregroundStyle(.white.opacity(0.85))
+            } else {
+                Text(profile.initial)
+                    .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .background {
+            Circle().fill(LinearGradient(colors: [profile.color, profile.color.opacity(0.55)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay { Circle().strokeBorder(.white.opacity(0.18)) }
+    }
+}
+
+/// «Кто смотрит?» — выбрать, добавить, переименовать или удалить зрителя.
+struct ProfilePicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+    @State private var draft = ""
+    @State private var removing: ViewerProfile?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GSpace.xl) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Кто смотрит?")
+                    .font(.system(size: 26, weight: .semibold))
+                    .tracking(-0.5)
+                    .foregroundStyle(GColor.textPrimary)
+                Text("У каждого — своя история, «Буду смотреть» и выбор озвучек.")
+                    .font(.gCallout)
+                    .foregroundStyle(GColor.textSecondary)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 120), spacing: GSpace.l)], alignment: .leading, spacing: GSpace.l) {
+                ForEach(model.profiles) { profile in
+                    Button {
+                        model.switchProfile(to: profile.id)
+                        dismiss()
+                    } label: {
+                        VStack(spacing: 8) {
+                            ProfileAvatar(profile: profile, size: 72)
+                                .overlay {
+                                    if profile.id == model.activeProfile {
+                                        Circle().strokeBorder(GColor.textPrimary, lineWidth: 2).padding(-4)
+                                    }
+                                }
+                            Text(profile.name)
+                                .font(.system(size: 13, weight: profile.id == model.activeProfile ? .semibold : .regular))
+                                .foregroundStyle(GColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.pressable(scale: 0.95))
+                    .contextMenu {
+                        if profile.id != ViewerProfile.main, profile.id != model.activeProfile {
+                            Button("Удалить", systemImage: "trash", role: .destructive) { removing = profile }
+                        }
+                    }
+                }
+                Button { draft = ""; adding = true } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 24, weight: .medium))
+                            .foregroundStyle(GColor.textSecondary)
+                            .frame(width: 72, height: 72)
+                            .overlay { Circle().strokeBorder(GColor.hairlineStrong, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+                        Text("Добавить")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GColor.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.pressable(scale: 0.95))
+            }
+            Spacer(minLength: 0)
+            Text("Удалить зрителя — долгое нажатие на кружок. Основного и того, кто смотрит сейчас, удалить нельзя.")
+                .font(.gCaption)
+                .foregroundStyle(GColor.textTertiary)
+        }
+        .padding(GSpace.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GColor.ground)
+        .alert("Новый зритель", isPresented: $adding) {
+            TextField("Имя", text: $draft)
+            Button("Добавить") {
+                let name = draft.trimmingCharacters(in: .whitespaces)
+                let profile = model.addProfile(named: name.isEmpty ? "Зритель" : name)
+                model.switchProfile(to: profile.id)
+                dismiss()
+            }
+            Button("Отмена", role: .cancel) {}
+        }
+        .confirmationDialog("Удалить «\(removing?.name ?? "")»?", isPresented: .init(
+            get: { removing != nil }, set: { if !$0 { removing = nil } }
+        ), titleVisibility: .visible) {
+            Button("Удалить вместе с историей", role: .destructive) {
+                if let removing { model.deleteProfile(removing.id) }
+                removing = nil
+            }
+        } message: {
+            Text("Пропадут его история, «Буду смотреть» и выбор озвучек.")
         }
     }
 }

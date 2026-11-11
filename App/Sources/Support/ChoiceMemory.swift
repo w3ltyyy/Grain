@@ -72,8 +72,8 @@ struct ChoiceMemory: Codable, Equatable {
 
     private static let key = "choiceMemory"
 
-    static func load() -> ChoiceMemory {
-        guard let data = UserDefaults.standard.data(forKey: key),
+    static func load(for profile: String = ViewerProfile.main) -> ChoiceMemory {
+        guard let data = UserDefaults.standard.data(forKey: ProfileStorage.key(key, for: profile)),
               var memory = try? JSONDecoder().decode(ChoiceMemory.self, from: data)
         else { return ChoiceMemory() }
         // Старые версии копили и «Озвучка не указана» — это не вкус.
@@ -81,8 +81,8 @@ struct ChoiceMemory: Codable, Equatable {
         return memory
     }
 
-    func save() {
+    func save(for profile: String = ViewerProfile.main) {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        UserDefaults.standard.set(data, forKey: Self.key)
+        UserDefaults.standard.set(data, forKey: ProfileStorage.key(Self.key, for: profile))
     }
 }

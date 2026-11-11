@@ -28,6 +28,8 @@ final class LibrarySync {
     /// Библиотека одного зрителя.
     struct Profile: Codable {
         var name: String?
+        /// Цвет кружка зрителя. В файлах первых версий его нет.
+        var tint: Int?
         var history: WatchHistory
         var watchlist: Watchlist
         var memory: ChoiceMemory
@@ -161,15 +163,13 @@ final class LibrarySync {
             lastError = error.localizedDescription
             return
         case .success(let others):
-            for snapshot in others {
-                if let profile = snapshot.profiles[AppModel.mainProfile] { model.absorb(profile) }
-            }
+            for snapshot in others { model.absorb(snapshot.profiles) }
             otherDevices = others.map(\.deviceName)
         }
 
         let snapshot = Snapshot(
             device: Self.deviceID, deviceName: Self.deviceName, savedAt: Date(),
-            profiles: [AppModel.mainProfile: model.syncProfile]
+            profiles: model.syncProfiles
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         if let error = await Task.detached(operation: { Self.write(data, to: folder.appendingPathComponent(own), folder: folder) }).value {

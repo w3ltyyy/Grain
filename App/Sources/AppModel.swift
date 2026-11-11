@@ -44,22 +44,78 @@ final class AppModel {
     /// Сколько раз иконка долетела — повод для отклика и волны в панели.
     private(set) var landings = 0
 
-    var memory = ChoiceMemory.load() {
+    // MARK: - Профили
+
+    /// Все зрители и тот, кто смотрит сейчас.
+    private(set) var profiles: [ViewerProfile] = ProfileStorage.loadList()
+    private(set) var activeProfile: String = ProfileStorage.active
+
+    var currentProfile: ViewerProfile {
+        profiles.first { $0.id == activeProfile } ?? profiles[0]
+    }
+
+    /// Переключиться на другого зрителя: его история, список и озвучки.
+    func switchProfile(to id: String) {
+        guard id != activeProfile, profiles.contains(where: { $0.id == id }) else { return }
+        sync.schedule(after: .seconds(1))
+        activeProfile = id
+        ProfileStorage.active = id
+        loadLibrary()
+        profilePath = []
+        WidgetPublisher.publish(model: self)
+    }
+
+    @discardableResult
+    func addProfile(named name: String) -> ViewerProfile {
+        let used = Set(profiles.map(\.tint))
+        let tint = (0..<ViewerProfile.palette.count).first { !used.contains($0) } ?? profiles.count
+        let profile = ViewerProfile(id: UUID().uuidString.prefix(8).lowercased(), name: name, tint: tint)
+        profiles.append(profile)
+        ProfileStorage.saveList(profiles)
+        sync.schedule()
+        return profile
+    }
+
+    func renameProfile(_ id: String, to name: String) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].name = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Зритель" : name
+        ProfileStorage.saveList(profiles)
+        sync.schedule()
+    }
+
+    /// Удаляется только не основной и не тот, кто смотрит сейчас.
+    func deleteProfile(_ id: String) {
+        guard id != ViewerProfile.main, id != activeProfile else { return }
+        profiles.removeAll { $0.id == id }
+        ProfileStorage.saveList(profiles)
+        ProfileStorage.erase(id)
+    }
+
+    /// Загружает библиотеку активного зрителя — при запуске и при смене.
+    private func loadLibrary() {
+        let id = activeProfile
+        history = Self.loadHistory(for: id)
+        watchlist = ProfileStorage.load(Watchlist.self, key: "watchlist", for: id) ?? Watchlist()
+        suppressMemorySync = true
+        memory = ChoiceMemory.load(for: id)
+        suppressMemorySync = false
+        removed = ProfileStorage.load(Removals.self, key: "syncRemovals", for: id) ?? Removals()
+    }
+
+    var memory = ChoiceMemory.load(for: ProfileStorage.active) {
         didSet {
-            memory.save()
+            memory.save(for: activeProfile)
             if !suppressMemorySync { sync.schedule() }
         }
     }
 
     /// Синхронизация с другими устройствами через папку в iCloud Drive.
     let sync = LibrarySync()
-    /// Единственный пока зритель — ключ его библиотеки в файле синхронизации.
-    static let mainProfile = "main"
 
     /// Что и когда удаляли — чтобы удаление дошло до других устройств, а
     /// не вернулось оттуда обратно.
-    private var removed = AppModel.load(Removals.self, key: "syncRemovals") ?? Removals() {
-        didSet { Self.store(removed, key: "syncRemovals") }
+    private var removed = ProfileStorage.load(Removals.self, key: "syncRemovals", for: ProfileStorage.active) ?? Removals() {
+        didSet { ProfileStorage.store(removed, key: "syncRemovals", for: activeProfile) }
     }
 
     struct Removals: Codable {
@@ -77,7 +133,7 @@ final class AppModel {
     /// История просмотра — основа «Продолжить». Лежит файлом в
     /// Application Support, а не в UserDefaults: записей сотни, и каждая
     /// несёт раздачу целиком.
-    private(set) var history: WatchHistory = AppModel.loadHistory()
+    private(set) var history: WatchHistory = AppModel.loadHistory(for: ProfileStorage.active)
 
     func record(_ progress: WatchProgress) {
         history.record(progress)
@@ -94,17 +150,49 @@ final class AppModel {
 
     // MARK: - Синхронизация
 
-    /// Своя библиотека — для файла синхронизации.
-    var syncProfile: LibrarySync.Profile {
-        LibrarySync.Profile(
-            name: UserDefaults.standard.string(forKey: "profileName"),
-            history: history, watchlist: watchlist, memory: memory,
-            removedHistory: removed.history, removedWatchlist: removed.watchlist
-        )
+    /// Библиотеки всех зрителей — для файла синхронизации. Активный — из
+    /// памяти, остальные — с диска.
+    var syncProfiles: [String: LibrarySync.Profile] {
+        var result: [String: LibrarySync.Profile] = [:]
+        for profile in profiles {
+            if profile.id == activeProfile {
+                result[profile.id] = LibrarySync.Profile(
+                    name: profile.name, tint: profile.tint,
+                    history: history, watchlist: watchlist, memory: memory,
+                    removedHistory: removed.history, removedWatchlist: removed.watchlist
+                )
+            } else {
+                let stored = ProfileStorage.load(Removals.self, key: "syncRemovals", for: profile.id) ?? Removals()
+                result[profile.id] = LibrarySync.Profile(
+                    name: profile.name, tint: profile.tint,
+                    history: Self.loadHistory(for: profile.id),
+                    watchlist: ProfileStorage.load(Watchlist.self, key: "watchlist", for: profile.id) ?? Watchlist(),
+                    memory: ChoiceMemory.load(for: profile.id),
+                    removedHistory: stored.history, removedWatchlist: stored.watchlist
+                )
+            }
+        }
+        return result
     }
 
-    /// Библиотека с другого устройства вливается в свою.
-    func absorb(_ other: LibrarySync.Profile) {
+    /// Библиотеки с другого устройства вливаются в свои. Зритель, которого
+    /// здесь ещё нет, появляется.
+    func absorb(_ others: [String: LibrarySync.Profile]) {
+        for (id, other) in others {
+            if !profiles.contains(where: { $0.id == id }) {
+                profiles.append(ViewerProfile(id: id, name: other.name ?? "Зритель", tint: other.tint ?? profiles.count))
+                ProfileStorage.saveList(profiles)
+            }
+            if id == activeProfile {
+                absorbActive(other)
+            } else {
+                absorbStored(other, into: id)
+            }
+        }
+        WidgetPublisher.publish(model: self)
+    }
+
+    private func absorbActive(_ other: LibrarySync.Profile) {
         var merged = removed
         merged.history.merge(other.removedHistory) { max($0, $1) }
         merged.watchlist.merge(other.removedWatchlist) { max($0, $1) }
@@ -125,15 +213,28 @@ final class AppModel {
 
         var memory = self.memory
         memory.merge(other.memory)
-        if memory != self.memory {
-            // Мимо `didSet`: иначе слияние само запускало бы новую синхронизацию.
-            memory.save()
-            self.memoryWithoutSync = memory
-        }
-        if let name = other.name, UserDefaults.standard.string(forKey: "profileName") == nil {
-            UserDefaults.standard.set(name, forKey: "profileName")
-        }
-        WidgetPublisher.publish(model: self)
+        // Мимо синхронизации: иначе слияние само запускало бы новую.
+        if memory != self.memory { memoryWithoutSync = memory }
+    }
+
+    private func absorbStored(_ other: LibrarySync.Profile, into id: String) {
+        var removed = ProfileStorage.load(Removals.self, key: "syncRemovals", for: id) ?? Removals()
+        removed.history.merge(other.removedHistory) { max($0, $1) }
+        removed.watchlist.merge(other.removedWatchlist) { max($0, $1) }
+        removed.prune()
+        ProfileStorage.store(removed, key: "syncRemovals", for: id)
+
+        var history = Self.loadHistory(for: id)
+        history.merge(other.history, removed: removed.history)
+        Self.saveHistory(history, for: id)
+
+        var watchlist = ProfileStorage.load(Watchlist.self, key: "watchlist", for: id) ?? Watchlist()
+        watchlist.merge(other.watchlist, removed: removed.watchlist)
+        ProfileStorage.store(watchlist, key: "watchlist", for: id)
+
+        var memory = ChoiceMemory.load(for: id)
+        memory.merge(other.memory)
+        memory.save(for: id)
     }
 
     private var memoryWithoutSync: ChoiceMemory {
@@ -255,7 +356,7 @@ final class AppModel {
 
     // MARK: - Буду смотреть
 
-    private(set) var watchlist: Watchlist = AppModel.load(Watchlist.self, key: "watchlist") ?? Watchlist()
+    private(set) var watchlist: Watchlist = ProfileStorage.load(Watchlist.self, key: "watchlist", for: ProfileStorage.active) ?? Watchlist()
 
     func isInWatchlist(_ item: MediaSummary) -> Bool { watchlist.contains(item) }
 
@@ -268,7 +369,7 @@ final class AppModel {
         return added
     }
 
-    private func saveWatchlist() { Self.store(watchlist, key: "watchlist") }
+    private func saveWatchlist() { ProfileStorage.store(watchlist, key: "watchlist", for: activeProfile) }
 
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
@@ -288,23 +389,20 @@ final class AppModel {
         WidgetPublisher.publish(model: self)
     }
 
-    private static var historyURL: URL {
-        AppFolder.root.appendingPathComponent("History.json")
-    }
-
-    private static func loadHistory() -> WatchHistory {
-        guard let data = try? Data(contentsOf: historyURL),
+    private static func loadHistory(for profile: String) -> WatchHistory {
+        guard let data = try? Data(contentsOf: ProfileStorage.historyURL(for: profile)),
               let history = try? JSONDecoder().decode(WatchHistory.self, from: data)
         else { return WatchHistory() }
         return history
     }
 
-    private func saveHistory() {
+    private func saveHistory() { Self.saveHistory(history, for: activeProfile) }
+
+    private static func saveHistory(_ history: WatchHistory, for profile: String) {
         guard let data = try? JSONEncoder().encode(history) else { return }
-        try? FileManager.default.createDirectory(
-            at: Self.historyURL.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try? data.write(to: Self.historyURL, options: .atomic)
+        let url = ProfileStorage.historyURL(for: profile)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 
     /// Поиск раздач: JacRed, а если он не ответил или ничего не нашёл —

@@ -54,19 +54,24 @@ extension AppModel {
     /// страховкой.
     static func spares(in voice: WatchOptions.Voice, around primary: TorrentCandidate) -> [RaceLineup.Entry] {
         let wanted = QualityTier(primary.parsed.resolution)
-        let others = { (list: [TorrentCandidate]) in list.filter { $0.infoHash != primary.infoHash } }
-        let same = others(voice.tier(wanted)?.all ?? [])
-            .prefix(6)
-            .sorted { $0.seeders > $1.seeders }
-            .prefix(3)
-            .map { RaceLineup.Entry(candidate: $0, isFallback: false) }
-        let fallbacks = voice.tiers
-            .filter { $0.tier != wanted }
-            .flatMap { others($0.all).prefix(2) }
-            .filter { $0.health == .ok || $0.health == .strong }
-            .sorted { $0.seeders > $1.seeders }
-            .prefix(same.isEmpty ? 2 : 1)
-            .map { RaceLineup.Entry(candidate: $0, isFallback: true) }
-        return Array(same) + Array(fallbacks)
+        // По шагам и с явными типами: длинную цепочку Xcode 26 на машинах
+        // GitHub не успевал разобрать и обрывал сборку.
+        func others(_ list: [TorrentCandidate]) -> [TorrentCandidate] {
+            list.filter { $0.infoHash != primary.infoHash }
+        }
+        let sameTier: [TorrentCandidate] = Array(others(voice.tier(wanted)?.all ?? []).prefix(6))
+        let sameSorted: [TorrentCandidate] = sameTier.sorted { $0.seeders > $1.seeders }
+        let same: [RaceLineup.Entry] = sameSorted.prefix(3).map { RaceLineup.Entry(candidate: $0, isFallback: false) }
+
+        var pool: [TorrentCandidate] = []
+        for tier in voice.tiers where tier.tier != wanted {
+            pool.append(contentsOf: others(tier.all).prefix(2))
+        }
+        let alive: [TorrentCandidate] = pool.filter { $0.health == .ok || $0.health == .strong }
+        let sorted: [TorrentCandidate] = alive.sorted { $0.seeders > $1.seeders }
+        let fallbacks: [RaceLineup.Entry] = sorted.prefix(same.isEmpty ? 2 : 1).map {
+            RaceLineup.Entry(candidate: $0, isFallback: true)
+        }
+        return same + fallbacks
     }
 }

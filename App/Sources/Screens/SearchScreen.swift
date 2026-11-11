@@ -17,7 +17,8 @@ struct SearchScreen: View {
     @State private var trending: [MediaSummary] = []
     @State private var scope: Scope = .all
     /// Недавние запросы — строками через перевод строки, свежие первыми.
-    @AppStorage("recentSearches") private var recentRaw = ""
+    /// Недавние запросы — у каждого зрителя свои.
+    @State private var recentRaw = ""
     @Namespace private var zoom
 
     enum Scope: String, CaseIterable, Hashable {
@@ -74,6 +75,14 @@ struct SearchScreen: View {
             .hiddenNavigationBar()
             .task(id: query) { await search() }
             .task { await loadTrending() }
+            // Недавние — свои у каждого зрителя: читаются при смене и
+            // записываются при каждом изменении.
+            .onChange(of: model.activeProfile, initial: true) { _, profile in
+                recentRaw = UserDefaults.standard.string(forKey: ProfileStorage.key("recentSearches", for: profile)) ?? ""
+            }
+            .onChange(of: recentRaw) { _, value in
+                UserDefaults.standard.set(value, forKey: ProfileStorage.key("recentSearches", for: model.activeProfile))
+            }
             .popsOnSwipeBack { if !path.isEmpty { withAnimation(Motion.spring) { path.removeLast() } } }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .debugSearch)) { note in
