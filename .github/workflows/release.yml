@@ -46,8 +46,8 @@ jobs:
       - name: Фреймворки
         run: GrainKit/Frameworks/fetch.sh
 
-      - name: XcodeGen
-        run: brew install xcodegen
+      - name: XcodeGen и ldid
+        run: brew install xcodegen ldid
 
       - name: Ключи
         env:

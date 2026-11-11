@@ -13,6 +13,7 @@ struct ProfileScreen: View {
     private var name: String { model.currentProfile.name }
     @State private var nameDraft = ""
     @State private var choosingProfile = false
+    @State private var showingRecap = false
     @AppStorage("firstLaunch") private var firstLaunch = Date().timeIntervalSince1970
 
     @State private var editingName = false
@@ -25,6 +26,9 @@ struct ProfileScreen: View {
                 LazyVStack(alignment: .leading, spacing: GSpace.section) {
                     header
                     insights
+                        .padding(.horizontal, GSpace.gutter)
+                        .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+                    recapEntry
                         .padding(.horizontal, GSpace.gutter)
                         .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
                     continueRow
@@ -46,6 +50,11 @@ struct ProfileScreen: View {
                 TextField("Имя", text: $nameDraft)
                 Button("Готово") { model.renameProfile(model.activeProfile, to: nameDraft) }
                 Button("Отмена", role: .cancel) {}
+            }
+            .sheet(isPresented: $showingRecap) {
+                YearRecapScreen(recap: yearRecap, images: model.images, name: name)
+                    .presentationDragIndicator(.visible)
+                    .closableSheet(width: 520, height: 820)
             }
             .sheet(isPresented: $choosingProfile) {
                 ProfilePicker()
@@ -171,6 +180,45 @@ struct ProfileScreen: View {
 
     private var avatar: some View {
         ProfileAvatar(profile: model.currentProfile, size: 72)
+    }
+
+    // MARK: - Итоги года
+
+    private var yearRecap: WatchRecap {
+        WatchRecap(history: model.history, year: Calendar.current.component(.year, from: Date()))
+    }
+
+    /// «Итоги 2026 · 142 часа» — открывает карточку, которой можно поделиться.
+    @ViewBuilder
+    private var recapEntry: some View {
+        let recap = yearRecap
+        if !recap.isEmpty {
+            Button { showingRecap = true } label: {
+                HStack(spacing: GSpace.m) {
+                    Image(systemName: "sparkles.rectangle.stack")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(.white.opacity(0.08), in: .rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Итоги \(String(recap.year))")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(GColor.textPrimary)
+                        Text("\(YearRecapCard.duration(recap.seconds)) кино · карточка, которой можно поделиться")
+                            .font(.gCaption)
+                            .foregroundStyle(GColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    GChevron()
+                }
+                .padding(GSpace.m)
+                .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline) }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.pressable(scale: 0.98))
+        }
     }
 
     // MARK: - Цифры
