@@ -66,7 +66,7 @@ enum PlaybackBuilder {
         }
 
         let title = session.item?.title ?? session.candidate.title
-        return PlaybackRequest(
+        var request = PlaybackRequest(
             url: stream(file),
             title: title,
             item: session.item,
@@ -101,6 +101,8 @@ enum PlaybackBuilder {
                 ))
             }
         )
+        request.prefersNative = [.hdr10, .hdr10plus, .hlg, .dolbyVision].contains(session.candidate.parsed.dynamicRange)
+        return request
     }
 
     /// Следующая серия. Сначала — в этой же раздаче: пак сезона качается

@@ -62,6 +62,13 @@ enum MacDebug {
             default: break
             }
         case "quit": NSApp.terminate(nil)
+        // `playurl:http://…|hdr` — сыграть адрес; с `|hdr` — как HDR-раздачу.
+        case "playurl":
+            let bits = parts[1].split(separator: "|").map(String.init)
+            guard let url = URL(string: bits[0]) else { return }
+            var request = PlaybackRequest(url: url, title: "Проверка плеера")
+            request.prefersNative = bits.contains("hdr")
+            model.player.play(request)
         case "resize":
             let size = parts[1].split(separator: "x").compactMap { Double($0) }
             if size.count == 2, let window = mainWindow {

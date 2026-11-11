@@ -21,6 +21,9 @@ struct PlaybackRequest: Identifiable {
     /// Перевод, выбранный в листе «Как смотреть», — по нему включится
     /// совпадающая дорожка.
     var voice: String?
+    /// Файл в HDR или Dolby Vision — пробовать системный плеер: он
+    /// показывает их в полном HDR, а VLC — тускло или с зеленью.
+    var prefersNative = false
     /// С какого места продолжить.
     var resumeAt: TimeInterval?
     /// Следующая серия — плеер предложит её в конце.

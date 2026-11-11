@@ -52,6 +52,11 @@ public final class VideoPlayerModel: NSObject {
     public let pictureInPicture = PictureInPicture()
 
     @ObservationIgnored private var player = VideoPlayerModel.makePlayer()
+    /// Системный плеер — когда файл в HDR или Dolby Vision и его можно
+    /// сыграть без VLC. Пока он есть, VLC стоит.
+    @ObservationIgnored private var native: NativePlayback?
+    /// Видео идёт системным плеером — в полном HDR.
+    public private(set) var isNative = false
 
     /// Звук симулятора иногда не поднимается и роняет процесс — для
     /// проверки интерфейса он выключается (`GRAIN_NO_AUDIO=1`, только
@@ -123,9 +128,16 @@ public final class VideoPlayerModel: NSObject {
         externalAudio: [LabeledTrack] = [],
         subtitles: [LabeledTrack] = [],
         voice: String? = nil,
-        style: SubtitleStyle = SubtitleStyle()
+        style: SubtitleStyle = SubtitleStyle(),
+        preferNative: Bool = false
     ) {
         activateAudioSession()
+        lastPreferNative = preferNative
+        if preferNative, castingTo == nil, NativePlayback.suits(url, externalAudio: !externalAudio.isEmpty) {
+            loadNative(url, externalAudio: externalAudio, subtitles: subtitles, voice: voice, style: style, at: nil)
+            return
+        }
+        leaveNative()
         // Другое видео — окошко прошлого закрывается. Во встроенном
         // режиме остаётся: следующая серия идёт прямо в нём.
         pictureInPicture.cancel(closing: false)
@@ -176,6 +188,67 @@ public final class VideoPlayerModel: NSObject {
         if rate != 1 { player.rate = rate }
     }
 
+    @ObservationIgnored private var lastPreferNative = false
+
+    /// HDR или Dolby Vision в MP4 — системным плеером: VLC стоит, его вид
+    /// под системным.
+    private func loadNative(
+        _ url: URL, externalAudio: [LabeledTrack], subtitles: [LabeledTrack],
+        voice: String?, style: SubtitleStyle, at position: TimeInterval?
+    ) {
+        player.stop()
+        pictureInPicture.cancel(closing: false)
+        let engine = native ?? NativePlayback()
+        if native == nil {
+            native = engine
+            engine.view.frame = surface.bounds
+            engine.view.autoresizingMask = PlatformView.fillsParent
+            surface.addSubview(engine.view)
+            engine.onState = { [weak self] next in
+                guard let self, next != self.status else { return }
+                self.status = next
+            }
+            engine.onTime = { [weak self] now, total in
+                guard let self else { return }
+                if now != self.time { self.time = now; self.lastProgressAt = Date() }
+                if total > 0, total != self.duration { self.duration = total }
+            }
+            engine.onTracks = { [weak self] audio, currentAudio, subtitles, currentSubtitle in
+                guard let self else { return }
+                self.audioTracks = audio
+                self.currentAudio = currentAudio
+                self.subtitleTracks = subtitles
+                self.currentSubtitle = currentSubtitle
+            }
+            engine.onAspect = { [weak self] aspect in self?.videoAspect = aspect }
+        }
+        isNative = true
+        lastLoad = (url, externalAudio, subtitles, voice)
+        lastStyle = style
+        status = .opening
+        time = position ?? 0
+        duration = 0
+        chapters = []
+        audioTracks = []
+        subtitleTracks = []
+        currentAudio = nil
+        currentSubtitle = nil
+        voiceMismatch = nil
+        lastProgressAt = Date()
+        engine.load(url, at: position, voice: voice, autoPiP: pictureInPicture.startsAutomatically)
+        if rate != 1 { engine.setRate(rate) }
+        if volume != 100 { engine.setVolume(volume) }
+    }
+
+    /// Следующее видео — снова VLC.
+    private func leaveNative() {
+        guard let native else { return }
+        native.stop()
+        native.view.removeFromSuperview()
+        self.native = nil
+        isNative = false
+    }
+
     /// Перезапуск с той же секунды и теми же дорожками — чтобы применить
     /// новый стиль субтитров.
     public func reload(style: SubtitleStyle) {
@@ -192,7 +265,8 @@ public final class VideoPlayerModel: NSObject {
     /// Стоит ли картинка, хотя плеер «играет». Вызывается раз в секунду:
     /// пока время не идёт, событий от VLC нет.
     public func checkStall(after seconds: TimeInterval = 2) {
-        guard status == .playing, player.isPlaying, isStalled(after: seconds) else { return }
+        // Системный плеер сам сообщает, что ждёт данных.
+        guard native == nil, status == .playing, player.isPlaying, isStalled(after: seconds) else { return }
         status = .buffering
     }
 
@@ -204,6 +278,10 @@ public final class VideoPlayerModel: NSObject {
     private func restart(style: SubtitleStyle? = nil) {
         guard let last = lastLoad else { return }
         let style = style ?? lastStyle
+        if native != nil {
+            loadNative(last.url, externalAudio: last.audio, subtitles: last.subtitles, voice: last.voice, style: style, at: time)
+            return
+        }
         let position = time
         let audio = currentAudio
         let subtitle = currentSubtitle
@@ -327,17 +405,20 @@ public final class VideoPlayerModel: NSObject {
 
     public func togglePlay() {
         // Видео сейчас в окошке PiP — «play» возвращает его сюда.
-        if pictureInPicture.isActive, !layerMode { return pictureInPicture.restore() }
         lastProgressAt = Date()
+        if let native { return native.isPlaying ? native.pause() : native.play() }
+        if pictureInPicture.isActive, !layerMode { return pictureInPicture.restore() }
         if player.isPlaying { player.pause() } else { player.play() }
     }
 
     public func pause() {
+        if let native { return native.pause() }
         if player.isPlaying { player.pause() }
     }
 
     public func resume() {
         lastProgressAt = Date()
+        if let native { return native.play() }
         if !player.isPlaying { player.play() }
     }
 
@@ -346,7 +427,7 @@ public final class VideoPlayerModel: NSObject {
     public func seek(to seconds: TimeInterval) {
         guard duration > 0 else { return }
         let clamped = max(0, min(duration, seconds))
-        player.time = VLCTime(int: Int32(clamped * 1000))
+        if let native { native.seek(to: clamped) } else { player.time = VLCTime(int: Int32(clamped * 1000)) }
         time = clamped
         lastProgressAt = Date()
     }
@@ -362,27 +443,31 @@ public final class VideoPlayerModel: NSObject {
 
     public func setVolume(_ value: Int) {
         let clamped = max(0, min(200, value))
+        native?.setVolume(clamped)
         player.audio?.volume = Int32(clamped)
         volume = clamped
         if isMuted, clamped > 0 { setMuted(false) }
     }
 
     public func setMuted(_ muted: Bool) {
+        native?.setMuted(muted)
         player.audio?.isMuted = muted
         isMuted = muted
     }
 
     public func setRate(_ value: Float) {
-        player.rate = value
+        if let native { native.setRate(value) } else { player.rate = value }
         rate = value
     }
 
     public func selectAudio(_ track: PlayerTrack) {
+        if let native { return native.selectAudio(track.id) }
         player.currentAudioTrackIndex = track.id
         currentAudio = track.id
     }
 
     public func selectSubtitle(_ track: PlayerTrack?) {
+        if let native { return native.selectSubtitle(track?.id) }
         let id = track?.id ?? -1
         player.currentVideoSubTitleIndex = id
         currentSubtitle = track?.id
@@ -416,12 +501,14 @@ public final class VideoPlayerModel: NSObject {
 
     /// PiP возможен: не идёт трансляция и файл уже открыт.
     public var canPictureInPicture: Bool {
-        PictureInPicture.isSupported && castingTo == nil && duration > 0 && lastLoad != nil
+        if let native { return native.canPictureInPicture }
+        return PictureInPicture.isSupported && castingTo == nil && duration > 0 && lastLoad != nil
     }
 
     /// Окошко PiP с той же секунды, дорожками и субтитрами. Когда его
     /// закроют, основной плеер продолжит оттуда, где остановилось окошко.
     public func startPictureInPicture(onRestore: @escaping () -> Void) {
+        if let native { return native.startPictureInPicture() }
         guard canPictureInPicture, let last = lastLoad else { return }
         pictureInPicture.onRestore = onRestore
         if layerMode {
@@ -451,6 +538,7 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func stop() {
+        leaveNative()
         pictureInPicture.cancel(closing: true)
         if castingTo != nil { cast(to: nil) }
         stopCastDiscovery()

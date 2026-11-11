@@ -151,7 +151,8 @@ final class PlayerCenter {
             externalAudio: request.externalAudio,
             subtitles: request.subtitles,
             voice: request.voice,
-            style: model?.subtitleStyle ?? SubtitleStyle()
+            style: model?.subtitleStyle ?? SubtitleStyle(),
+            preferNative: request.prefersNative
         )
         startAutosave()
         startWatching()
