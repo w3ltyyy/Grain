@@ -34,7 +34,7 @@ extension AppModel {
                 }
                 query = CatalogQuery.show(show, season: session.target?.season, details: details)
             }
-            let candidates = try await indexer.search(query)
+            let candidates = try await searchIndexer.search(query)
             let options = WatchOptionsBuilder().build(
                 from: candidates, preferences: preferences,
                 season: session.target?.season, episode: session.target?.episode,

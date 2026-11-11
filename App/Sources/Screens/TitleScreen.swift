@@ -667,7 +667,7 @@ struct TitleScreen: View {
         guard searches[key] == nil else { return }
         searches[key] = Task { [model] in
             let query = try await indexerQuery(season: season)
-            return try await model.indexer.search(query)
+            return try await model.searchIndexer.search(query)
         }
     }
 

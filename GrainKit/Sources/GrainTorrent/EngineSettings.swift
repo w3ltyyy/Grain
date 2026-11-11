@@ -63,6 +63,10 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     /// Local Peer Discovery — многоадресная рассылка в локальной сети.
     public var enableLPD: Bool
     public var enableDLNA: Bool
+    /// Поиск по базе Rutor внутри движка — запасной индексатор. База
+    /// весит около 50 МБ и обновляется раз в сутки, поэтому на телефоне в
+    /// сотовой сети выключен.
+    public var enableRutorSearch: Bool = false
 
     public init(
         cacheSize: Int,
@@ -151,6 +155,13 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             // Единица у движка — КБ/с: 8 МБ/с.
             downloadRateLimit: cellular ? 8 << 10 : 0
         )
+        .with { $0.enableRutorSearch = !cellular }
+    }
+
+    private func with(_ change: (inout EngineSettings) -> Void) -> EngineSettings {
+        var copy = self
+        change(&copy)
+        return copy
     }
 
     /// Тело для `POST /settings`. Ключи — те, что понимает Go-часть,
@@ -177,6 +188,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
             "EnableBonjour": enableBonjour,
             "EnableLPD": enableLPD,
             "EnableDLNA": enableDLNA,
+            "EnableRutorSearch": enableRutorSearch,
         ]
     }
 }

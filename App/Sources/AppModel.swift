@@ -307,6 +307,14 @@ final class AppModel {
         try? data.write(to: Self.historyURL, options: .atomic)
     }
 
+    /// Поиск раздач: JacRed, а если он не ответил или ничего не нашёл —
+    /// база Rutor во встроенном движке.
+    var searchIndexer: any Indexer {
+        var chain: [any Indexer] = [indexer]
+        if let client { chain.append(RutorEngineIndexer(engineURL: client.baseURL)) }
+        return FallbackIndexer(chain)
+    }
+
     var indexer: JacRedIndexer {
         let url = URL(string: indexerAddress.trimmingCharacters(in: .whitespaces))
             ?? URL(string: Self.defaultIndexerAddress)!

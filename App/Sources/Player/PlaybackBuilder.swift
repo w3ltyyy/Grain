@@ -226,7 +226,7 @@ extension AppModel {
             ) else { return nil }
             let details = next.season == season ? current : try? await catalog.season(showID: item.id, number: next.season)
 
-            let candidates = try await indexer.search(CatalogQuery.show(show, season: next.season, details: details))
+            let candidates = try await searchIndexer.search(CatalogQuery.show(show, season: next.season, details: details))
             let titleKey = "\(item.kind.rawValue):\(item.id)"
             let remembered = memory.choice(for: titleKey)
             let options = WatchOptionsBuilder().build(
