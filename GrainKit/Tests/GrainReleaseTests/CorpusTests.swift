@@ -105,7 +105,9 @@ final class CorpusTests: XCTestCase {
         let started = Date()
         for s in corpus { _ = parser.parse(title: s.title, tracker: s.tracker) }
         let perItem = Date().timeIntervalSince(started) / Double(corpus.count)
-        XCTAssertLessThan(perItem, 0.002, "разбор одного заголовка")
+        // Машины GitHub заметно медленнее: там порог мягче.
+        let limit = ProcessInfo.processInfo.environment["CI"] == nil ? 0.002 : 0.006
+        XCTAssertLessThan(perItem, limit, "разбор одного заголовка")
     }
 
     /// Ключевая проверка вывода разрешения по битрейту.

@@ -7,7 +7,8 @@ import Foundation
 /// который отдаёт и Кинопоиск, и IMDb разом. Номер не меняется и
 /// запоминается навсегда, оценки — на сутки.
 public actor ExternalRatings {
-    public static let shared = ExternalRatings()
+    /// Приложение подставляет свою сетевую сессию при запуске.
+    nonisolated(unsafe) public static var shared = ExternalRatings()
 
     public struct Ratings: Codable, Sendable, Hashable {
         public let kinopoisk: Double?

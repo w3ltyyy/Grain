@@ -213,18 +213,18 @@ struct TitleScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
                 }
-                if item.originalTitle != item.title {
+                // Оригинальное название — только когда логотипа нет: логотип
+                // и так называет фильм, лишняя строка текста лишь шумит.
+                if logo == nil, item.originalTitle != item.title {
                     Text(item.originalTitle)
-                        .font(.gCallout)
-                        .foregroundStyle(.white.opacity(0.65))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                 }
-                factsRow
-                if let externalRatings {
-                    ratingsRow(externalRatings)
-                        .transition(.opacity)
-                }
+                metaLine
+                    .padding(.top, 2)
                 actions
+                    .padding(.top, GSpace.s)
                     .padding(.top, GSpace.s)
             }
             .frame(maxWidth: GPlatform.isMac ? 640 : .infinity, alignment: .leading)
@@ -242,55 +242,52 @@ struct TitleScreen: View {
         item.kind == .movie ? "Фильм" : "Сериал"
     }
 
-    /// Оценка, год, длительность или сезоны и жанры — одной строкой.
-    private var factsRow: some View {
-        let genres = (movie?.genres ?? show?.genres ?? []).prefix(3)
+    /// Оценки значками и факты одной тихой строкой:
+    /// «[КП 8.7] [IMDb 8.7]   2014 · 2 ч 49 мин · Приключения, Драма».
+    /// Не влезает в ширину (телефон) — значки встают над фактами.
+    private var metaLine: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: GSpace.m) {
+                ratingBadges
+                factsText
+            }
+            VStack(alignment: .leading, spacing: GSpace.s) {
+                ratingBadges
+                factsText
+            }
+        }
+        .animation(GMotion.gentle, value: externalRatings)
+    }
+
+    /// Кинопоиск и IMDb — тонкими значками с цветом площадки на метке.
+    /// TMDB — только если других оценок нет: у нас его знают меньше.
+    @ViewBuilder
+    private var ratingBadges: some View {
+        let kp = externalRatings?.kinopoisk
+        let imdb = externalRatings?.imdb
+        if kp != nil || imdb != nil || item.voteAverage > 0 {
+            HStack(spacing: 6) {
+                if let kp { ScoreBadge(source: "КП", tint: Color(red: 1, green: 0.4, blue: 0.1), value: kp) }
+                if let imdb { ScoreBadge(source: "IMDb", tint: Color(red: 0.96, green: 0.77, blue: 0.09), value: imdb) }
+                if kp == nil, imdb == nil, item.voteAverage > 0 {
+                    ScoreBadge(source: "TMDB", tint: Color(red: 0.35, green: 0.8, blue: 0.75), value: item.voteAverage)
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// «2014 · 2 ч 49 мин · Приключения, Драма» — приглушённо, без жирного.
+    private var factsText: some View {
+        let genres = (movie?.genres ?? show?.genres ?? []).prefix(2)
             .map { $0.name.capitalized(with: Locale(identifier: "ru")) }
-        return HStack(spacing: 7) {
-            // С оценками Кинопоиска и IMDb TMDB — в их строке, а не тут.
-            if item.voteAverage > 0, externalRatings == nil {
-                GRatingLabel(item.voteAverage)
-                    .foregroundStyle(item.voteAverage >= 7.5 ? GColor.positive : .white)
-            }
-            if !facts.isEmpty {
-                if item.voteAverage > 0, externalRatings == nil { factDot }
-                Text(facts)
-            }
-            if !genres.isEmpty {
-                factDot
-                Text(genres.joined(separator: ", "))
-                    .lineLimit(1)
-            }
-        }
-        .font(.system(size: 13.5, weight: .medium).monospacedDigit())
-        .foregroundStyle(.white.opacity(0.88))
-        .contentTransition(.opacity)
-        .animation(Motion.spring, value: facts)
-    }
-
-    /// «TMDB 8.5 · Кинопоиск 8.7 · IMDb 8.7» — три оценки одной строкой.
-    private func ratingsRow(_ ratings: ExternalRatings.Ratings) -> some View {
-        HStack(spacing: 14) {
-            if item.voteAverage > 0 { rating("TMDB", item.voteAverage) }
-            if let kp = ratings.kinopoisk { rating("Кинопоиск", kp) }
-            if let imdb = ratings.imdb { rating("IMDb", imdb) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func rating(_ source: String, _ value: Double) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(source)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
-            Text(String(format: "%.1f", value))
-                .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                .foregroundStyle(value >= 7.5 ? GColor.positive : .white.opacity(0.92))
-        }
-    }
-
-    private var factDot: some View {
-        Circle().fill(.white.opacity(0.45)).frame(width: 3, height: 3)
+        let parts = [facts, genres.joined(separator: ", ")].filter { !$0.isEmpty }
+        return Text(parts.joined(separator: "  ·  "))
+            .font(.system(size: 13, weight: .regular).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.62))
+            .lineLimit(1)
+            .contentTransition(.opacity)
+            .animation(Motion.spring, value: facts)
     }
 
     /// Год, длительность, сезоны.
@@ -872,3 +869,28 @@ struct TitleScreen: View {
     }
 }
 
+/// Оценка значком: метка площадки её цветом и число, в тонкой рамке.
+private struct ScoreBadge: View {
+    let source: String
+    let tint: Color
+    let value: Double
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(source)
+                .font(.system(size: 10, weight: .heavy))
+                .tracking(0.3)
+                .foregroundStyle(tint)
+            Text(String(format: "%.1f", value))
+                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.95))
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background(.white.opacity(0.06), in: .rect(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
+        }
+        .accessibilityLabel("\(source) \(String(format: "%.1f", value))")
+    }
+}

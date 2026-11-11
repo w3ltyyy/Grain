@@ -385,6 +385,7 @@ final class AppModel {
         showsDownloadsTab = !downloads.records.isEmpty
         player.model = self
         sync.model = self
+        ExternalRatings.shared = ExternalRatings(session: AppNetwork.session)
         watchNetwork()
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }
