@@ -23,6 +23,8 @@ echo "Собираю…"
 xcodebuild -project Grain.xcodeproj -scheme GrainMac -configuration Release \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "${DERIVED}" \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+  ${MARKETING_VERSION:+MARKETING_VERSION=$MARKETING_VERSION} \
+  ${CURRENT_PROJECT_VERSION:+CURRENT_PROJECT_VERSION=$CURRENT_PROJECT_VERSION} \
   build -quiet
 
 APP="${DERIVED}/Build/Products/Release/Grain.app"

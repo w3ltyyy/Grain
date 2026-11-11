@@ -28,9 +28,12 @@ struct SettingsScreen: View {
     /// Раздел настроек. На Mac — пункт списка слева, на iPhone — группа
     /// в общей ленте.
     enum Pane: String, CaseIterable, Identifiable {
-        case releases, indexer, sync, appearance, network, player, home, storage, about
+        case releases, indexer, sync, appearance, network, player, home, storage, updates, about
 
         var id: String { rawValue }
+
+        /// Обновления есть только у Mac-версии: на iPhone приложение ставится заново.
+        static var shown: [Pane] { GPlatform.isMac ? allCases : allCases.filter { $0 != .updates } }
 
         var title: String {
             switch self {
@@ -42,6 +45,7 @@ struct SettingsScreen: View {
             case .player: "Плеер"
             case .home: "Главная и уведомления"
             case .storage: "Хранилище"
+            case .updates: "Обновления"
             case .about: "О приложении"
             }
         }
@@ -56,6 +60,7 @@ struct SettingsScreen: View {
             case .player: "play.rectangle"
             case .home: "bell"
             case .storage: "internaldrive"
+            case .updates: "arrow.down.circle"
             case .about: "info.circle"
             }
         }
@@ -70,6 +75,7 @@ struct SettingsScreen: View {
             case .player: "Поведение плеера"
             case .home: "Афиша и напоминания о сериях"
             case .storage: "Место, которое занимает движок"
+            case .updates: "Новые версии с GitHub"
             case .about: "Версия и движок"
             }
         }
@@ -117,7 +123,7 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: GSpace.xl) {
                 header
-                ForEach(Pane.allCases) { pane in
+                ForEach(Pane.shown) { pane in
                     paneContent(pane)
                 }
             }
@@ -139,7 +145,7 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: GSpace.l) {
                 header
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Pane.allCases) { item in
+                    ForEach(Pane.shown) { item in
                         paneButton(item)
                     }
                 }
@@ -181,7 +187,7 @@ struct SettingsScreen: View {
     private func paneButton(_ item: Pane) -> some View {
         let selected = item == pane
         return Button {
-            paneForward = (Pane.allCases.firstIndex(of: item) ?? 0) > (Pane.allCases.firstIndex(of: pane) ?? 0)
+            paneForward = (Pane.shown.firstIndex(of: item) ?? 0) > (Pane.shown.firstIndex(of: pane) ?? 0)
             pane = item
         } label: {
             HStack(spacing: GSpace.m) {
@@ -266,6 +272,12 @@ struct SettingsScreen: View {
                     }
                 }
             }
+        case .updates:
+            #if os(macOS)
+            MacUpdateSettings()
+            #else
+            EmptyView()
+            #endif
         case .about:
             GListGroup(label("О приложении")) {
                 GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }

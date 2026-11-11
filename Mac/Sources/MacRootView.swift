@@ -50,8 +50,11 @@ struct MacRootView: View {
                         // ней не прячется.
                         .safeAreaPadding(.bottom, 76)
                         .overlay(alignment: .bottom) {
-                            MacDock()
-                                .padding(.bottom, 18)
+                            VStack(spacing: 10) {
+                                MacUpdateBanner()
+                                MacDock()
+                            }
+                            .padding(.bottom, 18)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                 }
@@ -78,7 +81,10 @@ struct MacRootView: View {
         .toolbarVisibility(playerCoversWindow ? .hidden : .automatic, for: .windowToolbar)
         .background { MacPlaybackTicker() }
         // Двумя пальцами вправо — назад, как в Safari.
-        .onAppear { SwipeRouter.shared.install() }
+        .onAppear {
+            SwipeRouter.shared.install()
+            MacUpdater.shared.start()
+        }
         // Переход из уведомления или ссылки открывается на главной.
         .onChange(of: model.pendingRoute) { _, route in
             if route != nil { model.selectedTab = "home" }

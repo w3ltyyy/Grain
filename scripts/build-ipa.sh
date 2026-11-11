@@ -21,6 +21,8 @@ echo "Собираю…"
 xcodebuild -project Grain.xcodeproj -scheme Grain -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "${DERIVED}" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  ${MARKETING_VERSION:+MARKETING_VERSION=$MARKETING_VERSION} \
+  ${CURRENT_PROJECT_VERSION:+CURRENT_PROJECT_VERSION=$CURRENT_PROJECT_VERSION} \
   build -quiet
 
 APP="${DERIVED}/Build/Products/Release-iphoneos/Grain.app"

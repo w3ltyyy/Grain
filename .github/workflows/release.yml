@@ -1,0 +1,90 @@
+# Сборка релиза: тесты, IPA для iPhone и приложение для Mac.
+#
+# Запускается тегом версии (`git tag v0.2 && git push origin v0.2`) или
+# вручную во вкладке Actions. По тегу сборки выкладываются релизом — оттуда
+# их забирает автообновление Mac-версии. На каждый пуш не запускается:
+# у приватного репозитория минуты macOS в десять раз дороже обычных.
+name: Релиз
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Самый новый Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      # Фреймворки плеера и движка — полгигабайта: качаются один раз и
+      # лежат в кэше, пока не поменялся скрипт с их версиями.
+      - name: Кэш фреймворков
+        uses: actions/cache@v4
+        with:
+          path: |
+            GrainKit/Frameworks/TorrServerKit.xcframework
+            GrainKit/Frameworks/MobileVLCKit.xcframework
+            GrainKit/Frameworks/VLCKit-macOS.xcframework
+            GrainKit/Frameworks/TorrServer-macOS
+          key: frameworks-${{ hashFiles('GrainKit/Frameworks/fetch.sh') }}
+
+      - name: Фреймворки
+        run: GrainKit/Frameworks/fetch.sh
+
+      - name: XcodeGen
+        run: brew install xcodegen
+
+      - name: Ключи
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: printf 'TMDB_READ_TOKEN = %s\n' "$TMDB_TOKEN" > App/Config/Secrets.xcconfig
+
+      - name: Версия
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "MARKETING_VERSION=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+          echo "CURRENT_PROJECT_VERSION=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Тесты
+        run: cd GrainKit && swift test
+
+      - name: IPA для iPhone
+        run: scripts/build-ipa.sh
+
+      - name: Приложение для Mac
+        run: scripts/build-mac.sh
+
+      - name: Сборки к запуску
+        uses: actions/upload-artifact@v4
+        with:
+          name: grain-${{ env.MARKETING_VERSION }}
+          path: |
+            build/Grain.ipa
+            build/Grain-mac.zip
+          retention-days: 14
+
+      - name: Релиз
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/Grain.ipa build/Grain-mac.zip \
+            --title "Grain ${MARKETING_VERSION}" --generate-notes
