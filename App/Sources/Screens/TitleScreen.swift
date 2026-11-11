@@ -38,6 +38,8 @@ struct TitleScreen: View {
     @State private var destination: Route?
     @State private var autoplayed = false
     @State private var logo: URL?
+    /// Оценки Кинопоиска и IMDb — приходят чуть позже карточки.
+    @State private var externalRatings: ExternalRatings.Ratings?
     @State private var drift = false
 
     private enum WatchState: Equatable {
@@ -96,6 +98,11 @@ struct TitleScreen: View {
         .task { await loadDetails() }
         .task { await loadExtras() }
         .task { await loadLogo() }
+        .task(id: movie?.imdbID ?? show?.imdbID) {
+            guard let imdb = movie?.imdbID ?? show?.imdbID, !imdb.isEmpty else { return }
+            let found = await ExternalRatings.shared.ratings(imdbID: imdb)
+            withAnimation(GMotion.gentle) { externalRatings = found }
+        }
         .onAppear { model.warmUpEngine() }
         .task(id: selectedSeason) {
             await loadSeason()
@@ -212,6 +219,10 @@ struct TitleScreen: View {
                         .lineLimit(1)
                 }
                 factsRow
+                if let externalRatings {
+                    ratingsRow(externalRatings)
+                        .transition(.opacity)
+                }
                 actions
                     .padding(.top, GSpace.s)
             }
@@ -235,12 +246,13 @@ struct TitleScreen: View {
         let genres = (movie?.genres ?? show?.genres ?? []).prefix(3)
             .map { $0.name.capitalized(with: Locale(identifier: "ru")) }
         return HStack(spacing: 7) {
-            if item.voteAverage > 0 {
+            // С оценками Кинопоиска и IMDb TMDB — в их строке, а не тут.
+            if item.voteAverage > 0, externalRatings == nil {
                 GRatingLabel(item.voteAverage)
                     .foregroundStyle(item.voteAverage >= 7.5 ? GColor.positive : .white)
             }
             if !facts.isEmpty {
-                if item.voteAverage > 0 { factDot }
+                if item.voteAverage > 0, externalRatings == nil { factDot }
                 Text(facts)
             }
             if !genres.isEmpty {
@@ -253,6 +265,27 @@ struct TitleScreen: View {
         .foregroundStyle(.white.opacity(0.88))
         .contentTransition(.opacity)
         .animation(Motion.spring, value: facts)
+    }
+
+    /// «TMDB 8.5 · Кинопоиск 8.7 · IMDb 8.7» — три оценки одной строкой.
+    private func ratingsRow(_ ratings: ExternalRatings.Ratings) -> some View {
+        HStack(spacing: 14) {
+            if item.voteAverage > 0 { rating("TMDB", item.voteAverage) }
+            if let kp = ratings.kinopoisk { rating("Кинопоиск", kp) }
+            if let imdb = ratings.imdb { rating("IMDb", imdb) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rating(_ source: String, _ value: Double) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(source)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(String(format: "%.1f", value))
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .foregroundStyle(value >= 7.5 ? GColor.positive : .white.opacity(0.92))
+        }
     }
 
     private var factDot: some View {
