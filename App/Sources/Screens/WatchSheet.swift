@@ -602,7 +602,6 @@ private struct SelfSizing: ViewModifier {
                 .presentationDetents([compact, .large], selection: $detent)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.ultraThinMaterial)
-                .presentationCornerRadius(32)
                 .closableSheet(width: 560, height: expanded ? 740 : 330)
         } else {
             content

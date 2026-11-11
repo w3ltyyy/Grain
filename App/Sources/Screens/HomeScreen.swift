@@ -144,7 +144,6 @@ struct HomeScreen: View {
             FilterSheet(filter: $filter, kind: $kind) { moodName = nil }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .presentationCornerRadius(GRadius.xxl)
                 .frame(minWidth: GPlatform.isMac ? 620 : nil, minHeight: GPlatform.isMac ? 720 : nil)
         }
         // Переход из уведомления или виджета.
