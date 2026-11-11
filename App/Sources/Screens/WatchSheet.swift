@@ -78,7 +78,7 @@ struct WatchSheet: View {
         return list
     }
 
-    private static let compact = PresentationDetent.height(372)
+    private static let compact = PresentationDetent.height(336)
 
     var body: some View {
         ScrollView {

@@ -66,17 +66,13 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 hero
                 VStack(alignment: .leading, spacing: GSpace.section) {
-                    // На широком окне кнопки и описание — колонкой
-                    // читаемой ширины, а не во всю ширину экрана.
-                    VStack(alignment: .leading, spacing: GSpace.xl) {
-                        watchButton
-                            .appear(delay: 0.05)
-                        secondaryActions
-                            .appear(delay: 0.08)
-                        about
-                            .appear(delay: 0.11)
-                    }
-                    .frame(maxWidth: ReadableWidth.column, alignment: .leading)
+                    // Описание — колонкой читаемой ширины, а не во всю
+                    // ширину окна. Кнопки — на кадре, в шапке.
+                    about
+                        .appear(delay: 0.08)
+                        .frame(maxWidth: GPlatform.isMac ? 680 : .infinity, alignment: .leading)
+                        // На Mac — по одной линии с названием на кадре.
+                        .padding(.leading, GPlatform.isMac ? max(0, 48 - GSpace.gutter) : 4)
                     if show != nil { episodes.appear(delay: 0.14) }
                     if !cast.isEmpty { castRow.appear(delay: 0.17) }
                     if !similar.isEmpty { similarRow.appear(delay: 0.2) }
@@ -178,9 +174,11 @@ struct TitleScreen: View {
                 }
                 .overlay {
                     if GPlatform.isMac {
-                        LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .center)
+                        LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
                     }
                 }
+                // То же зерно, что на подготовке, только неподвижное.
+                .overlay { FilmGrain(animated: false).opacity(0.4) }
                 .clipped()
                 .visualEffect { content, proxy in
                     let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
@@ -214,17 +212,19 @@ struct TitleScreen: View {
                         .lineLimit(1)
                 }
                 factsRow
+                actions
+                    .padding(.top, GSpace.s)
             }
             .frame(maxWidth: GPlatform.isMac ? 640 : .infinity, alignment: .leading)
             .padding(.horizontal, GPlatform.isMac ? 48 : GSpace.gutter + 4)
-            .padding(.bottom, GSpace.xs)
+            .padding(.bottom, GSpace.s)
             .environment(\.colorScheme, .dark)
             .animation(GMotion.gentle, value: logo)
             .appear()
         }
     }
 
-    private static var heroHeight: CGFloat { GPlatform.isMac ? 560 : 500 }
+    private static var heroHeight: CGFloat { GPlatform.isMac ? 640 : 590 }
 
     private var eyebrow: String {
         item.kind == .movie ? "Фильм" : "Сериал"
@@ -276,43 +276,57 @@ struct TitleScreen: View {
 
     // MARK: - Смотреть
 
-    private var watchButton: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                if let resume = resumable {
-                    destination = .preparation(session(resuming: resume))
-                } else {
-                    Task { await startWatching(target: defaultTarget, forceSheet: false) }
+    /// Действия на кадре: «Смотреть» и три круглые кнопки — как на
+    /// витрине главной. Ниже — тихая строка с выбранным переводом.
+    private var actions: some View {
+        let saved = model.isInWatchlist(item)
+        let size: GButton.Size = .large
+        return VStack(alignment: .leading, spacing: GSpace.m) {
+            HStack(spacing: GSpace.s) {
+                Button {
+                    if let resume = resumable {
+                        destination = .preparation(session(resuming: resume))
+                    } else {
+                        Task { await startWatching(target: defaultTarget, forceSheet: false) }
+                    }
+                } label: {
+                    GButtonLabel(
+                        title: watch == .searching ? "Ищем раздачи…" : watchTitle,
+                        symbol: "play.fill", size: size, isLoading: watch == .searching
+                    )
+                    .frame(maxWidth: GPlatform.isMac ? nil : .infinity)
+                    .contentTransition(.opacity)
                 }
-            } label: {
-                AccentButtonLabel(
-                    title: watch == .searching ? "Ищем раздачи…" : watchTitle,
-                    systemImage: resumable != nil ? "play.circle.fill" : "play.fill",
-                    isBusy: watch == .searching
-                )
+                .buttonStyle(GButtonStyle(variant: .primary, size: size))
+                .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
+
+                GIconButton(saved ? "checkmark" : "plus", variant: .glass, size: size,
+                            help: saved ? "Убрать из «Буду смотреть»" : "Буду смотреть") {
+                    withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+                }
+                .sensoryFeedback(.impact(weight: .light), trigger: saved)
+                .accessibilityLabel(saved ? "В списке" : "Буду смотреть")
+                GIconButton("play.rectangle", variant: .glass, size: size, help: "Трейлер") {
+                    playingTrailer = trailers.first
+                }
+                .disabled(trailers.isEmpty)
+                .opacity(trailers.isEmpty ? 0.45 : 1)
+                .accessibilityLabel("Трейлер")
+                ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .buttonStyle(GButtonStyle(variant: .glass, size: size, iconOnly: true))
+                .help("Поделиться")
+                .accessibilityLabel("Поделиться")
             }
-            .buttonStyle(.pressable(scale: 0.97))
-            .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
 
             if let resume = resumable, resume.duration > 0 {
-                GProgressBar(resume.fraction)
-                    .padding(.horizontal, GSpace.xs)
+                GProgressBar(resume.fraction, height: 3)
+                    .frame(maxWidth: GPlatform.isMac ? 300 : .infinity)
             }
 
-            if let remembered, let label = rememberedLabel(remembered) {
-                HStack(spacing: GSpace.s) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(GColor.textSecondary)
-                    Text(label)
-                        .font(.gCallout)
-                        .foregroundStyle(GColor.textSecondary)
-                    Spacer()
-                    GButton("Изменить", variant: .ghost, size: .small) {
-                        Task { await startWatching(target: defaultTarget, forceSheet: true) }
-                    }
-                }
-            }
+            choiceLine
 
             if case .failed(let message) = watch {
                 GBanner(message, symbol: "exclamationmark.triangle.fill", tone: .warning)
@@ -322,27 +336,31 @@ struct TitleScreen: View {
         .animation(Motion.spring, value: watch)
     }
 
-    /// «Буду смотреть», трейлер, поделиться — ровным рядом под «Смотреть».
-    private var secondaryActions: some View {
-        let saved = model.isInWatchlist(item)
-        return HStack(spacing: GSpace.s) {
-            ActionTile(
-                title: saved ? "В списке" : "Буду смотреть",
-                systemImage: saved ? "heart.fill" : "heart",
-                highlighted: saved
-            ) {
-                withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+    /// «Официальный дубляж · Full HD — Изменить». Пока выбора нет — тихое
+    /// «Выбрать перевод и качество»: по «Смотреть» приложение подберёт само.
+    private var choiceLine: some View {
+        Button {
+            Task { await startWatching(target: defaultTarget, forceSheet: true) }
+        } label: {
+            HStack(spacing: 6) {
+                if let remembered, let label = rememberedLabel(remembered) {
+                    Text(label).foregroundStyle(.white.opacity(0.7))
+                    Text("·").foregroundStyle(.white.opacity(0.35))
+                    Text("Изменить").foregroundStyle(.white.opacity(0.92))
+                } else {
+                    Text("Выбрать перевод и качество").foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: saved)
-            ActionTile(title: "Трейлер", systemImage: "play.rectangle", dimmed: trailers.isEmpty) {
-                playingTrailer = trailers.first
-            }
-            .disabled(trailers.isEmpty)
-            ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
-                ActionTileLabel(title: "Поделиться", systemImage: "square.and.arrow.up")
-            }
-            .buttonStyle(.pressable)
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .padding(.vertical, 4)
+            .contentShape(.rect)
         }
+        .buttonStyle(.pressable(scale: 0.98))
+        .disabled(watch == .searching)
     }
 
     private var shareURL: URL {
@@ -357,7 +375,7 @@ struct TitleScreen: View {
                 if let tagline = movie?.tagline, !tagline.isEmpty {
                     // В каталоге слоган бывает уже в кавычках — не удваиваем.
                     Text("«\(tagline.trimmingCharacters(in: CharacterSet(charactersIn: "«»\"“” ")))»")
-                        .font(.gHeadline.italic())
+                        .font(.system(size: GPlatform.isMac ? 19 : 17, weight: .medium).italic())
                         .foregroundStyle(GColor.textPrimary)
                 }
                 if !overview.isEmpty {
@@ -462,12 +480,9 @@ struct TitleScreen: View {
         await startWatching(target: nil, forceSheet: false)
     }
 
-    /// Подпись запомненного выбора: «LostFilm · Full HD».
+    /// Подпись запомненного выбора: «Официальный дубляж · Full HD».
     private func rememberedLabel(_ choice: ChoiceMemory.Choice) -> String? {
-        let voice = choice.voiceKey.hasPrefix("studio:")
-            ? String(choice.voiceKey.dropFirst("studio:".count)).capitalized
-            : nil
-        return [voice, choice.tier.label].compactMap { $0 }.joined(separator: " · ")
+        [VoiceIdentity.label(forKey: choice.voiceKey), choice.tier.label].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Варианты для фильма или серии: только раздачи, где эта серия есть,

@@ -68,6 +68,33 @@ public struct VoiceIdentity: Sendable, Hashable, Codable, Identifiable {
         key: "type:native:ru", label: "Русский оригинал", group: .original, language: .ru
     )
 
+    /// Подпись перевода по сохранённому ключу — для строки «Официальный
+    /// дубляж · Full HD» в карточке, когда самих раздач под рукой нет.
+    public static func label(forKey key: String) -> String? {
+        let parts = key.split(separator: ":").map(String.init)
+        guard parts.count >= 2 else { return nil }
+        let suffix = parts.last == "uk" ? " (укр.)" : ""
+        if parts[0] == "studio" {
+            let known = ["lostfilm": "LostFilm", "hdrezka": "HDrezka", "newstudio": "NewStudio", "coldfilm": "ColdFilm",
+                         "jaskier": "Jaskier", "amedia": "Amedia", "kerob": "Kerob", "foxcrime": "FOX Crime"]
+            let raw = parts[1]
+            return (known[raw] ?? raw.prefix(1).uppercased() + raw.dropFirst()) + suffix
+        }
+        let name: String? = switch parts[1] {
+        case "dubbing": "Официальный дубляж"
+        case "multi": "Закадровый многоголосый"
+        case "two": "Закадровый двухголосый"
+        case "single": "Закадровый одноголосый"
+        case "author": "Авторский перевод"
+        case "amateur": "Любительский перевод"
+        case "original": "Оригинал"
+        case "subtitles": "Субтитры"
+        case "native": "Русский оригинал"
+        default: nil
+        }
+        return name.map { $0 + suffix }
+    }
+
     /// Похоже ли оригинальное название на русское: больше половины букв —
     /// кириллица. У TMDB язык оригинала в списках не приходит, а название
     /// приходит всегда.
