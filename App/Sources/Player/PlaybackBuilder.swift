@@ -66,8 +66,12 @@ enum PlaybackBuilder {
         }
 
         let title = session.item?.title ?? session.candidate.title
+        // Серия уже скачана (например, заранее по Wi‑Fi) — играет файл с
+        // диска: без буфера и без интернета.
+        let downloaded = model.downloads.record(infoHash: session.candidate.infoHash, fileID: file.id)
+        let local = downloaded.flatMap { $0.status == .finished ? model.downloads.localURL($0) : nil }
         var request = PlaybackRequest(
-            url: stream(file),
+            url: local ?? stream(file),
             title: title,
             item: session.item,
             titleKey: session.titleKey,
@@ -287,6 +291,15 @@ extension AppModel {
             }
 
             let source = PlaybackBuilder.Source(session: session, client: client, torrent: torrent, layout: winner.layout)
+            // Автозагрузка: следующая серия ложится на диск целиком, пока
+            // идёт текущая, — только по Wi‑Fi.
+            if autoDownloadsNext, !isOnCellular {
+                _ = try? downloads.enqueue(
+                    session: session, file: file,
+                    details: PlaybackBuilder.label(season: next.season, episode: next.episode),
+                    season: next.season, episode: next.episode
+                )
+            }
             await PlaybackBuilder.preload(client, hash: winner.hash, file: file)
             if !winner.isFallback { memory.pin(session.candidate, for: titleKey) }
             return PlaybackBuilder.request(source, file: file, target: target, model: self)

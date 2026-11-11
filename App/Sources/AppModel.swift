@@ -331,6 +331,12 @@ final class AppModel {
     private var starting: Task<TorrServerClient, Error>?
     /// Сотовая сеть или Wi‑Fi: от этого зависят отдача и потолок скорости.
     private var onCellular = false
+    /// Сейчас сотовая сеть — для решений вне модели (автозагрузка серий).
+    var isOnCellular: Bool { onCellular }
+
+    /// Скачивать следующую серию заранее, пока смотрите текущую, — только
+    /// по Wi‑Fi. Включается в настройках.
+    var autoDownloadsNext: Bool { UserDefaults.standard.bool(forKey: "autoDownloadNext") }
     private let pathMonitor = NWPathMonitor()
     /// Сеть сменилась, а применить настройки нельзя: движок при этом
     /// выгружает все раздачи, и фильм оборвался бы. Применим, когда

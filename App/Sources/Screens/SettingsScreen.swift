@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @AppStorage("heroTrailers") private var heroTrailers = true
     @AppStorage("autoPiP") private var autoPiP = true
     @AppStorage("shareOnWiFi") private var shareOnWiFi = true
+    @AppStorage("autoDownloadNext") private var autoDownloadNext = false
     @AppStorage("episodeAlerts") private var episodeAlerts = false
     @AppStorage("macNavigation") private var macNavigation = "dock"
 
@@ -236,6 +237,11 @@ struct SettingsScreen: View {
                 GListRow("Делиться на Wi‑Fi", symbol: "arrow.up.arrow.down") {
                     Toggle("", isOn: $shareOnWiFi).toggleStyle(.grain).labelsHidden()
                         .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
+                }
+            }
+            GListGroup(label("Следующая серия"), footer: "Пока идёт серия, следующая скачивается в «Загрузки» целиком — только по Wi‑Fi. Включится без буфера и даже без интернета. Скачанное удаляется в «Загрузках».") {
+                GListRow("Скачивать заранее", symbol: "arrow.down.to.line.circle") {
+                    Toggle("", isOn: $autoDownloadNext).toggleStyle(.grain).labelsHidden()
                 }
             }
         case .player:
