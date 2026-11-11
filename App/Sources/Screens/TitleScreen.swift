@@ -98,6 +98,7 @@ struct TitleScreen: View {
         .task { await loadDetails() }
         .task { await loadExtras() }
         .task { await loadLogo() }
+        .onAppear { qualityWatched = QualityAlerts.isWatching(item) }
         .task(id: movie?.imdbID ?? show?.imdbID) {
             guard let imdb = movie?.imdbID ?? show?.imdbID, !imdb.isEmpty else { return }
             let found = await ExternalRatings.shared.ratings(imdbID: imdb)
@@ -365,8 +366,54 @@ struct TitleScreen: View {
                 GBanner(message, symbol: "exclamationmark.triangle.fill", tone: .warning)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if item.kind == .movie, qualityWatched || isWatchFailed {
+                qualityAlertButton
+                    .transition(.opacity)
+            }
         }
         .animation(Motion.spring, value: watch)
+    }
+
+    @State private var qualityWatched = false
+
+    private var isWatchFailed: Bool {
+        if case .failed = watch { return true }
+        return false
+    }
+
+    /// Раздач нет или только экранки — «Сообщить, когда выйдет». Уже
+    /// следим — тихое «Сообщим, когда выйдет · Не надо».
+    private var qualityAlertButton: some View {
+        Button {
+            if qualityWatched {
+                QualityAlerts.unwatch(item)
+                withAnimation(Motion.spring) { qualityWatched = false }
+            } else {
+                Task {
+                    let ok = await QualityAlerts.watch(item)
+                    withAnimation(Motion.spring) { qualityWatched = ok }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: qualityWatched ? "bell.fill" : "bell")
+                    .font(.system(size: 12, weight: .semibold))
+                if qualityWatched {
+                    Text("Сообщим, когда выйдет в хорошем качестве").foregroundStyle(.white.opacity(0.75))
+                    Text("· Не надо").foregroundStyle(.white.opacity(0.45))
+                } else {
+                    Text("Сообщить, когда выйдет в хорошем качестве").foregroundStyle(.white.opacity(0.92))
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.white.opacity(qualityWatched ? 0.06 : 0.12), in: .capsule)
+            .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
+        }
+        .buttonStyle(.pressable(scale: 0.97))
+        .onAppear { qualityWatched = QualityAlerts.isWatching(item) }
     }
 
     /// «Официальный дубляж · Full HD — Изменить». Пока выбора нет — тихое

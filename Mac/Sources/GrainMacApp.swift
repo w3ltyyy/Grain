@@ -85,7 +85,10 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
             guard let model else { return }
             model.downloads.wake()
             model.sync.appBecameActive()
-            Task { await EpisodeAlerts.checkIfDue(model: model) }
+            Task {
+                await EpisodeAlerts.checkIfDue(model: model)
+                await QualityAlerts.checkIfDue(model: model)
+            }
         }
     }
 }

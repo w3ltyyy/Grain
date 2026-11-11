@@ -13,6 +13,7 @@ struct GrainApp: App {
         // Фоновая проверка новых серий регистрируется до конца запуска —
         // позже iOS её не примет.
         EpisodeAlerts.register(model: model)
+        QualityAlerts.register(model: model)
         notificationRouter.model = model
         UNUserNotificationCenter.current().delegate = notificationRouter
     }
@@ -60,10 +61,14 @@ struct GrainApp: App {
                     if phase == .active {
                         model.downloads.wake()
                         model.sync.appBecameActive()
-                        Task { await EpisodeAlerts.checkIfDue(model: model) }
+                        Task {
+                            await EpisodeAlerts.checkIfDue(model: model)
+                            await QualityAlerts.checkIfDue(model: model)
+                        }
                     }
                     if phase == .background {
                         EpisodeAlerts.schedule()
+                        QualityAlerts.schedule()
                         model.sync.appWillResignActive()
                     }
                 }

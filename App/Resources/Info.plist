@@ -5,6 +5,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.grain.episodes</string>
+		<string>app.grain.quality</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ru</string>
