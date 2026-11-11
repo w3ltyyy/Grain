@@ -22,7 +22,7 @@ final class RecommendationsStore {
     @ObservationIgnored private var loadedFor: [String] = []
 
     func refresh(model: AppModel, force: Bool = false) async {
-        let taste = TasteProfile(history: model.history, watchlist: model.watchlist)
+        let taste = TasteProfile(history: model.history, watchlist: model.watchlist, startingGenres: model.startingGenres)
         let signature = taste.seeds.prefix(5).map { "\($0.item.kind.rawValue):\($0.item.id)" }
         guard force || signature != loadedFor || Date().timeIntervalSince(loadedAt) > 1800 else { return }
         guard !taste.isEmpty else {

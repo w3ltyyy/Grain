@@ -21,9 +21,13 @@ public struct TasteProfile: Sendable {
     /// Всё, что зритель уже видел или отложил, — рекомендовать это незачем.
     public let known: Set<String>
 
-    public init(history: WatchHistory, watchlist: Watchlist, now: Date = Date()) {
+    /// - Parameter startingGenres: жанры, выбранные при первом запуске. Пока
+    ///   своей истории нет, вкус строится по ним; с историей они остаются
+    ///   лёгкой прибавкой и уступают тому, что зритель смотрит на деле.
+    public init(history: WatchHistory, watchlist: Watchlist, startingGenres: [Int] = [], now: Date = Date()) {
         var weights: [String: (item: MediaSummary, weight: Double)] = [:]
         var genres: [Int: Double] = [:]
+        for genre in startingGenres { genres[genre, default: 0] += 0.6 }
         var known = Set<String>()
 
         let byTitle = Dictionary(grouping: history.entries.values, by: \.titleKey)

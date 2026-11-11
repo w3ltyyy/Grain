@@ -91,6 +91,33 @@ final class AppModel {
         ProfileStorage.erase(id)
     }
 
+    // MARK: - Знакомство
+
+    /// Жанры, которые зритель выбрал при знакомстве.
+    var startingGenres: [Int] {
+        get { ProfileStorage.load([Int].self, key: "startingGenres", for: activeProfile) ?? [] }
+        set { ProfileStorage.store(newValue, key: "startingGenres", for: activeProfile) }
+    }
+
+    /// Показать знакомство: зритель новый — ни истории, ни списка, и
+    /// знакомства ещё не было.
+    var needsOnboarding: Bool {
+        guard !UserDefaults.standard.bool(forKey: ProfileStorage.key("onboarded", for: activeProfile)) else { return false }
+        return history.entries.isEmpty && watchlist.entries.isEmpty
+    }
+
+    /// Знакомство пройдено (или пропущено): жанры — во вкус рекомендаций,
+    /// озвучка — во вкус автовыбора.
+    func finishOnboarding(genres: [Int], voiceKey: String?) {
+        UserDefaults.standard.set(true, forKey: ProfileStorage.key("onboarded", for: activeProfile))
+        startingGenres = genres
+        if let voiceKey { memory.prefer(voiceKey) }
+        onboardingRevision += 1
+    }
+
+    /// Меняется, когда знакомство закрыто, — чтобы экран его убрал.
+    private(set) var onboardingRevision = 0
+
     /// Загружает библиотеку активного зрителя — при запуске и при смене.
     private func loadLibrary() {
         let id = activeProfile

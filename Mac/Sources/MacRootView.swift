@@ -89,6 +89,8 @@ struct MacRootView: View {
         .onChange(of: model.pendingRoute) { _, route in
             if route != nil { model.selectedTab = "home" }
         }
+        // Новый зритель — знакомство: жанры и перевод.
+        .tasteOnboarding(model: model)
         .sheet(item: $model.openedMagnet) { candidate in
             NavigationStack {
                 PreparationScreen(session: WatchSession(candidate: candidate))

@@ -89,6 +89,8 @@ struct GrainApp: App {
                     }
                     #endif
                 }
+                // Новый зритель — знакомство: жанры и перевод.
+                .tasteOnboarding(model: model)
                 .sheet(item: $model.openedMagnet) { candidate in
                     NavigationStack {
                         PreparationScreen(session: WatchSession(candidate: candidate))

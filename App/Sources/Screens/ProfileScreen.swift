@@ -225,7 +225,8 @@ struct ProfileScreen: View {
     /// Любимые жанры — чипами, каждый открывает свой жанр.
     @ViewBuilder
     private var taste: some View {
-        let ids = TasteProfile(history: model.history, watchlist: model.watchlist).favoriteGenres.prefix(4)
+        let ids = TasteProfile(history: model.history, watchlist: model.watchlist, startingGenres: model.startingGenres)
+            .favoriteGenres.prefix(4)
         var seen = Set<Int>()
         let genres = ids.compactMap { id in GenreChoice.all.firstIndex { $0.movieID == id || $0.showID == id } }
             .filter { seen.insert($0).inserted }

@@ -63,6 +63,12 @@ struct ChoiceMemory: Codable, Equatable {
         learned.merge(other.learned.filter { WatchOptionsBuilder.isTaste($0.key) }) { max($0, $1) }
     }
 
+    /// Предпочтение, выбранное при знакомстве: сразу как будто перевод
+    /// выбирали сами дважды — этого хватает, чтобы он вставал первым.
+    mutating func prefer(_ voiceKey: String) {
+        learned[voiceKey] = max(learned[voiceKey] ?? 0, 2)
+    }
+
     mutating func forget(_ title: String) {
         perTitle[title] = nil
         pinned?[title] = nil
