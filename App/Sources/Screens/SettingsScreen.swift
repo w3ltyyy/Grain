@@ -28,7 +28,7 @@ struct SettingsScreen: View {
     /// Раздел настроек. На Mac — пункт списка слева, на iPhone — группа
     /// в общей ленте.
     enum Pane: String, CaseIterable, Identifiable {
-        case releases, indexer, appearance, network, player, home, storage, about
+        case releases, indexer, sync, appearance, network, player, home, storage, about
 
         var id: String { rawValue }
 
@@ -36,6 +36,7 @@ struct SettingsScreen: View {
             switch self {
             case .releases: "Раздачи"
             case .indexer: "Индексатор"
+            case .sync: "Синхронизация"
             case .appearance: "Оформление"
             case .network: "Загрузка"
             case .player: "Плеер"
@@ -49,6 +50,7 @@ struct SettingsScreen: View {
             switch self {
             case .releases: "film.stack"
             case .indexer: "antenna.radiowaves.left.and.right"
+            case .sync: "icloud"
             case .appearance: "paintbrush"
             case .network: "arrow.up.arrow.down"
             case .player: "play.rectangle"
@@ -62,6 +64,7 @@ struct SettingsScreen: View {
             switch self {
             case .releases: "Какие раздачи предлагать первыми"
             case .indexer: "Откуда приложение берёт раздачи"
+            case .sync: "История и списки на всех устройствах"
             case .appearance: "Тема, акцент и навигация"
             case .network: "Как Grain обменивается данными"
             case .player: "Поведение плеера"
@@ -220,6 +223,7 @@ struct SettingsScreen: View {
         switch pane {
         case .releases: releases
         case .indexer: indexer
+        case .sync: SyncSettings()
         case .appearance: appearanceGroup
         case .network:
             GListGroup(label("Загрузка"), footer: "На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.") {

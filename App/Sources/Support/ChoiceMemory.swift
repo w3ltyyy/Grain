@@ -9,10 +9,13 @@ import GrainCore
 /// сериала это ещё и гарантия, что следующая серия не заговорит другим
 /// голосом. Поверх — общий вкус: сколько раз какой перевод выбирали,
 /// чтобы у новых тайтлов он поднимался наверх.
-struct ChoiceMemory: Codable {
+struct ChoiceMemory: Codable, Equatable {
     struct Choice: Codable, Equatable {
         var voiceKey: String
         var tier: QualityTier
+        /// Когда выбрали — чтобы при синхронизации победил более поздний
+        /// выбор. В старых сохранениях даты нет.
+        var at: Date? = nil
     }
 
     private(set) var perTitle: [String: Choice] = [:]
@@ -43,7 +46,21 @@ struct ChoiceMemory: Codable {
             // Сменили перевод — прежняя раздача уже не та.
             pinned?[title] = nil
         }
-        perTitle[title] = choice
+        var dated = choice
+        dated.at = Date()
+        perTitle[title] = dated
+    }
+
+    /// Сливает выбор с другого устройства: по каждому тайтлу — более
+    /// поздний, вкус — наибольший счёт каждого перевода.
+    mutating func merge(_ other: ChoiceMemory) {
+        for (title, theirs) in other.perTitle {
+            let mine = perTitle[title]
+            guard mine == nil || (theirs.at ?? .distantPast) > (mine?.at ?? .distantPast) else { continue }
+            perTitle[title] = theirs
+            if let source = other.pinned?[title] { pinned = (pinned ?? [:]).merging([title: source]) { $1 } }
+        }
+        learned.merge(other.learned.filter { WatchOptionsBuilder.isTaste($0.key) }) { max($0, $1) }
     }
 
     mutating func forget(_ title: String) {

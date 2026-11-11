@@ -44,4 +44,15 @@ public struct Watchlist: Codable, Sendable, Hashable {
     }
 
     public var items: [MediaSummary] { entries.map(\.item) }
+
+    /// Сливает список с другого устройства: добавленное там появляется
+    /// здесь, убранное (`removed`, с датой) — уходит, если его не добавили
+    /// снова позже. Порядок — по дате добавления, новые сверху.
+    public mutating func merge(_ other: Watchlist, removed: [String: Date]) {
+        var byKey = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for entry in other.entries where byKey[entry.id] == nil { byKey[entry.id] = entry }
+        entries = byKey.values
+            .filter { entry in removed[entry.id].map { entry.addedAt > $0 } ?? true }
+            .sorted { $0.addedAt > $1.addedAt }
+    }
 }

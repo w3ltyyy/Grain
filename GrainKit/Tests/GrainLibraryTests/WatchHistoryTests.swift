@@ -124,4 +124,51 @@ extension WatchHistoryTests {
         XCTAssertEqual(history.finishedCount.movies, 1)
         XCTAssertEqual(history.finishedCount.episodes, 1)
     }
+
+    // MARK: - Слияние с другим устройством
+
+    func testMergeKeepsNewestPerEpisode() {
+        var mac = WatchHistory()
+        mac.record(progress("tv:1", s: 1, e: 1, at: 600, minutesAgo: 30))
+        var phone = WatchHistory()
+        phone.record(progress("tv:1", s: 1, e: 1, at: 1800, minutesAgo: 5))
+        phone.record(progress("movie:2", at: 900, minutesAgo: 10))
+        mac.merge(phone, removed: [:])
+        XCTAssertEqual(mac.progress(titleKey: "tv:1", season: 1, episode: 1)?.position, 1800)
+        XCTAssertNotNil(mac.progress(titleKey: "movie:2"))
+
+        // В обратную сторону старая запись не затирает новую.
+        var older = WatchHistory()
+        older.record(progress("tv:1", s: 1, e: 1, at: 100, minutesAgo: 60))
+        mac.merge(older, removed: [:])
+        XCTAssertEqual(mac.progress(titleKey: "tv:1", season: 1, episode: 1)?.position, 1800)
+    }
+
+    func testMergeRespectsRemovalUntilWatchedAgain() {
+        var phone = WatchHistory()
+        phone.record(progress("movie:2", at: 900, minutesAgo: 10))
+        var mac = WatchHistory()
+        mac.merge(phone, removed: ["movie:2": Date(timeIntervalSinceNow: -60)])
+        XCTAssertNil(mac.progress(titleKey: "movie:2"), "удалили после просмотра — не возвращается")
+
+        phone.record(progress("movie:2", at: 1000, minutesAgo: 0))
+        mac.merge(phone, removed: ["movie:2": Date(timeIntervalSinceNow: -60)])
+        XCTAssertNotNil(mac.progress(titleKey: "movie:2"), "посмотрели снова после удаления — вернулся")
+    }
+
+    func testWatchlistMergeUnionAndRemoval() {
+        let a = MediaSummary(id: 1, kind: .movie, title: "А", originalTitle: "A", overview: "",
+                             posterPath: nil, backdropPath: nil, date: "2020-01-01", voteAverage: 7, genreIDs: [])
+        let b = MediaSummary(id: 2, kind: .movie, title: "Б", originalTitle: "B", overview: "",
+                             posterPath: nil, backdropPath: nil, date: "2020-01-01", voteAverage: 7, genreIDs: [])
+        var mac = Watchlist()
+        mac.toggle(a, now: Date(timeIntervalSinceNow: -100))
+        var phone = Watchlist()
+        phone.toggle(b, now: Date(timeIntervalSinceNow: -50))
+        phone.toggle(a, now: Date(timeIntervalSinceNow: -100))
+        mac.merge(phone, removed: [:])
+        XCTAssertEqual(Set(mac.items.map(\.id)), [1, 2])
+        mac.merge(phone, removed: ["movie:1": Date()])
+        XCTAssertEqual(mac.items.map(\.id), [2])
+    }
 }

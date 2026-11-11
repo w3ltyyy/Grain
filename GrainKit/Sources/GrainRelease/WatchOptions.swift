@@ -313,7 +313,7 @@ public struct WatchOptionsBuilder: Sendable {
         )
         let voices = built.sorted {
             let a = order($0, context), b = order($1, context)
-            return a != b ? a < b : $0.identity.label < $1.identity.label
+            return a != b ? a.lexicographicallyPrecedes(b) : $0.identity.label < $1.identity.label
         }
 
         return WatchOptions(voices: voices)
@@ -402,9 +402,10 @@ public struct WatchOptionsBuilder: Sendable {
     /// Что из выбора зрителя считается вкусом. «Озвучка не указана» и
     /// родная дорожка — не предпочтение, а отсутствие сведений: раньше
     /// три принятых по умолчанию «неуказанных» поднимали их над дубляжом
-    /// у всех новых фильмов.
+    /// у всех новых фильмов. Оригинал — вкус: кто смотрит без перевода,
+    /// тому он и нужен первым.
     public static func isTaste(_ key: String) -> Bool {
-        !["type:unknown", "type:native:", "type:original:", "type:subtitles:"].contains { key.hasPrefix($0) }
+        !["type:unknown", "type:native:"].contains { key.hasPrefix($0) }
     }
 
     /// Профессиональный перевод — тот, что можно предложить первым.
@@ -423,32 +424,35 @@ public struct WatchOptionsBuilder: Sendable {
     /// Меньше — выше в списке.
     ///
     /// По очереди: выбор для этого тайтла; живость (перевод, который не
-    /// прокачается, уступает живым); класс перевода по настройкам —
-    /// дубляж, многоголосый, двухголосый…; вкус зрителя (студия, которую
-    /// он выбирал сам хотя бы для двух тайтлов, встаёт вровень с
-    /// дубляжом); распространённость и число сидов.
-    private func order(_ voice: WatchOptions.Voice, _ c: OrderContext) -> (Int, Int, Int, Int, Int, Int) {
+    /// прокачается, уступает живым); группа — профессиональные переводы на
+    /// своём языке, потом любительские, потом чужой язык и оригинал, в
+    /// конце неизвестные; внутри группы — вкус зрителя (перевод, который он
+    /// сам выбирал хотя бы для двух тайтлов, встаёт в первую группу и
+    /// наверх), распространённость (у сериала это LostFilm, а не
+    /// безымянный дубляж одной раздачи), класс перевода и сиды.
+    private func order(_ voice: WatchOptions.Voice, _ c: OrderContext) -> [Int] {
         let identity = voice.identity
-        // Запомненная «Озвучка не указана» — не выбор, а отсутствие сведений.
         let isRemembered = identity.key == c.remembered && identity != .unknown ? 0 : 1
-        let taste = c.learned[identity.key] ?? 0
+        let raw = c.learned[identity.key] ?? 0
+        let taste = raw >= 2 ? raw : 0
 
-        var rank: Int
+        let band: Int
         if c.nativeRussian, identity == .russianOriginal {
-            rank = -1
+            band = -1
+        } else if identity.group == .unknown {
+            band = 3
+        } else if taste > 0 {
+            band = 0
+        } else if identity.group == .original || identity.group == .subtitles || identity.language != c.preferences.language {
+            band = 2
+        } else if identity.key.hasPrefix("type:amateur") {
+            band = 1
         } else {
-            switch identity.group {
-            case .unknown: rank = 40
-            default:
-                let index = c.preferences.voiceOrder.firstIndex(of: identity.group) ?? c.preferences.voiceOrder.count
-                rank = index * 2
-                if identity.key.hasPrefix("type:amateur") { rank += 1 }
-                if identity.language != c.preferences.language, identity.group != .original { rank += 20 }
-            }
-            if taste >= 2, Self.isProfessional(identity) { rank = min(rank, 0) }
+            band = 0
         }
+        let classRank = c.preferences.voiceOrder.firstIndex(of: identity.group) ?? c.preferences.voiceOrder.count
         let dead = c.anyHealthy && !Self.isAlive(voice) ? 1 : 0
         let peak = voice.tiers.map(\.peakSeeders).max() ?? 0
-        return (isRemembered, dead, rank, -taste, -voice.releaseCount, -peak)
+        return [isRemembered, dead, band, -taste, -voice.releaseCount, classRank, -peak]
     }
 }

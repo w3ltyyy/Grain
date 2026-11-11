@@ -59,9 +59,13 @@ struct GrainApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         model.downloads.wake()
+                        model.sync.appBecameActive()
                         Task { await EpisodeAlerts.checkIfDue(model: model) }
                     }
-                    if phase == .background { EpisodeAlerts.schedule() }
+                    if phase == .background {
+                        EpisodeAlerts.schedule()
+                        model.sync.appWillResignActive()
+                    }
                 }
                 .onOpenURL { url in
                     if model.handle(url) { return }

@@ -45,7 +45,33 @@ final class AppModel {
     private(set) var landings = 0
 
     var memory = ChoiceMemory.load() {
-        didSet { memory.save() }
+        didSet {
+            memory.save()
+            if !suppressMemorySync { sync.schedule() }
+        }
+    }
+
+    /// Синхронизация с другими устройствами через папку в iCloud Drive.
+    let sync = LibrarySync()
+    /// Единственный пока зритель — ключ его библиотеки в файле синхронизации.
+    static let mainProfile = "main"
+
+    /// Что и когда удаляли — чтобы удаление дошло до других устройств, а
+    /// не вернулось оттуда обратно.
+    private var removed = AppModel.load(Removals.self, key: "syncRemovals") ?? Removals() {
+        didSet { Self.store(removed, key: "syncRemovals") }
+    }
+
+    struct Removals: Codable {
+        var history: [String: Date] = [:]
+        var watchlist: [String: Date] = [:]
+
+        /// Старше трёх месяцев — уже разошлось по всем устройствам.
+        mutating func prune(now: Date = Date()) {
+            let horizon = now.addingTimeInterval(-90 * 86_400)
+            history = history.filter { $0.value > horizon }
+            watchlist = watchlist.filter { $0.value > horizon }
+        }
     }
 
     /// История просмотра — основа «Продолжить». Лежит файлом в
@@ -60,9 +86,65 @@ final class AppModel {
         // Начатое — уже не «буду смотреть», а «смотрю».
         if watchlist.items.contains(where: { "\($0.kind.rawValue):\($0.id)" == progress.titleKey }) {
             watchlist.removeStarted(titleKey: progress.titleKey)
+            removed.watchlist[progress.titleKey] = Date()
             saveWatchlist()
         }
+        sync.schedule(after: .seconds(20))
     }
+
+    // MARK: - Синхронизация
+
+    /// Своя библиотека — для файла синхронизации.
+    var syncProfile: LibrarySync.Profile {
+        LibrarySync.Profile(
+            name: UserDefaults.standard.string(forKey: "profileName"),
+            history: history, watchlist: watchlist, memory: memory,
+            removedHistory: removed.history, removedWatchlist: removed.watchlist
+        )
+    }
+
+    /// Библиотека с другого устройства вливается в свою.
+    func absorb(_ other: LibrarySync.Profile) {
+        var merged = removed
+        merged.history.merge(other.removedHistory) { max($0, $1) }
+        merged.watchlist.merge(other.removedWatchlist) { max($0, $1) }
+        merged.prune()
+        removed = merged
+
+        var history = self.history
+        history.merge(other.history, removed: merged.history)
+        self.history = history
+        saveHistory()
+
+        var watchlist = self.watchlist
+        watchlist.merge(other.watchlist, removed: merged.watchlist)
+        if watchlist != self.watchlist {
+            self.watchlist = watchlist
+            saveWatchlist()
+        }
+
+        var memory = self.memory
+        memory.merge(other.memory)
+        if memory != self.memory {
+            // Мимо `didSet`: иначе слияние само запускало бы новую синхронизацию.
+            memory.save()
+            self.memoryWithoutSync = memory
+        }
+        if let name = other.name, UserDefaults.standard.string(forKey: "profileName") == nil {
+            UserDefaults.standard.set(name, forKey: "profileName")
+        }
+        WidgetPublisher.publish(model: self)
+    }
+
+    private var memoryWithoutSync: ChoiceMemory {
+        get { memory }
+        set {
+            suppressMemorySync = true
+            memory = newValue
+            suppressMemorySync = false
+        }
+    }
+    @ObservationIgnored private var suppressMemorySync = false
 
     // MARK: - Плеер
 
@@ -180,7 +262,9 @@ final class AppModel {
     @discardableResult
     func toggleWatchlist(_ item: MediaSummary) -> Bool {
         let added = watchlist.toggle(item)
+        if !added { removed.watchlist["\(item.kind.rawValue):\(item.id)"] = Date() }
         saveWatchlist()
+        sync.schedule()
         return added
     }
 
@@ -198,7 +282,9 @@ final class AppModel {
 
     func forget(titleKey: String) {
         history.remove(titleKey: titleKey)
+        removed.history[titleKey] = Date()
         saveHistory()
+        sync.schedule()
         WidgetPublisher.publish(model: self)
     }
 
@@ -290,6 +376,7 @@ final class AppModel {
         preferences.avoidsHDR = Self.isPhone
         showsDownloadsTab = !downloads.records.isEmpty
         player.model = self
+        sync.model = self
         watchNetwork()
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }

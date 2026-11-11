@@ -74,12 +74,17 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { model?.shutdownEngineForExit() }
     }
 
+    func applicationWillResignActive(_ notification: Notification) {
+        MainActor.assumeIsolated { model?.sync.appWillResignActive() }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         MainActor.assumeIsolated {
             guard let model else { return }
             model.downloads.wake()
+            model.sync.appBecameActive()
             Task { await EpisodeAlerts.checkIfDue(model: model) }
         }
     }

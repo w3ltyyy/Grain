@@ -110,6 +110,26 @@ public struct WatchHistory: Sendable, Codable {
         entries = entries.filter { $0.value.titleKey != titleKey }
     }
 
+    /// Сливает историю с другого устройства: по каждой серии или фильму
+    /// остаётся более свежая запись. `removed` — что и когда удаляли из
+    /// истории: удалённое раньше последнего просмотра возвращается,
+    /// просмотренное до удаления — нет.
+    public mutating func merge(_ other: WatchHistory, removed: [String: Date]) {
+        for (id, theirs) in other.entries {
+            if let gone = removed[theirs.titleKey], gone >= theirs.updatedAt { continue }
+            if let mine = entries[id], mine.updatedAt >= theirs.updatedAt { continue }
+            entries[id] = theirs
+        }
+        entries = entries.filter { _, entry in
+            guard let gone = removed[entry.titleKey] else { return true }
+            return entry.updatedAt > gone
+        }
+        if entries.count > Self.limit {
+            let oldest = entries.values.sorted { $0.updatedAt < $1.updatedAt }.prefix(entries.count - Self.limit)
+            for entry in oldest { entries[entry.id] = nil }
+        }
+    }
+
     public func progress(titleKey: String, season: Int? = nil, episode: Int? = nil) -> WatchProgress? {
         entries[WatchProgress.id(titleKey: titleKey, season: season, episode: episode)]
     }
