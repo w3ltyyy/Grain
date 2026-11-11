@@ -517,6 +517,8 @@ final class AppModel {
         player.model = self
         sync.model = self
         ExternalRatings.shared = ExternalRatings(session: AppNetwork.session)
+        CrashCollector.shared.start()
+        GrainLog.app.info("Запуск: зрителей \(self.profiles.count), записей в истории \(self.history.entries.count)")
         watchNetwork()
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }

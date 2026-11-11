@@ -285,9 +285,10 @@ struct SettingsScreen: View {
             EmptyView()
             #endif
         case .about:
-            GListGroup(label("О приложении")) {
+            GListGroup(label("О приложении"), footer: "Отчёт — один текстовый файл: устройство, настройки (без ключей), журнал за последний час и отчёты о падениях. Его можно отправить в Telegram, почтой или AirDrop.") {
                 GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
                 GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
+                BugReportRow()
             }
         }
     }

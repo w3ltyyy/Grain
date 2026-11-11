@@ -161,6 +161,7 @@ final class LibrarySync {
         switch result {
         case .failure(let error):
             lastError = error.localizedDescription
+            GrainLog.sync.error("Синхронизация: \(error.localizedDescription, privacy: .public)")
             return
         case .success(let others):
             for snapshot in others { model.absorb(snapshot.profiles) }

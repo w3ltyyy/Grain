@@ -146,6 +146,7 @@ final class PlayerCenter {
         timings = request.titleKey.flatMap { model?.timings(for: $0) } ?? ShowTimings()
         self.request = request
         video.pictureInPicture.startsAutomatically = Self.autoPictureInPicture
+        GrainLog.playback.info("Плеер: «\(request.title, privacy: .public)», \(request.url.isFileURL ? "файл" : "поток"), HDR-движок: \(request.prefersNative)")
         video.load(
             request.url,
             externalAudio: request.externalAudio,

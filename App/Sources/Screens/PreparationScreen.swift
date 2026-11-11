@@ -111,7 +111,12 @@ struct PreparationScreen: View {
         .toolbar { downloadButton }
         .task(id: attempt) { await start() }
         .task(id: bufferKey) { await buffer() }
-        .onChange(of: stage) { autoStartIfReady() }
+        .onChange(of: stage) { _, now in
+            if case .failed(let reason) = now {
+                GrainLog.playback.error("Подготовка «\(session.item?.title ?? candidate.title, privacy: .public)»: \(reason, privacy: .public)")
+            }
+            autoStartIfReady()
+        }
         .onDisappear(perform: release)
         .sensoryFeedback(.success, trigger: stage == .ready)
 

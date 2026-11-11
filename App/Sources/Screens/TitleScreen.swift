@@ -641,6 +641,7 @@ struct TitleScreen: View {
                                      notice: forceSheet ? nil : notice)
             }
         } catch let error as IndexerError {
+            GrainLog.search.error("Поиск раздач «\(item.title, privacy: .public)»: \(error.message, privacy: .public)")
             watch = .failed(error.message)
         } catch {
             watch = .failed(error.localizedDescription)
