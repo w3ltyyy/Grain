@@ -5,11 +5,11 @@ import GrainMetadata
 
 /// Лист «Как смотреть»: перевод, качество и раздача.
 ///
-/// Главный вопрос зрителя — «с каким голосом и пойдёт ли быстро», поэтому
-/// у каждого перевода, качества и раздачи видна живость: полоски сигнала,
-/// как у сотовой сети. Переводы — сеткой в два столбца, чтобы в половине
-/// экрана помещалось шесть, а не два. Раздачи выбранного качества видны
-/// сразу, без «Подробнее»: нажатие запускает именно эту.
+/// По умолчанию — одна строка: что приложение выбрало («Официальный
+/// дубляж · Full HD») и кнопка «Смотреть». Девять зрителей из десяти
+/// нажимают её и не читают остальное. Всё остальное — перевод, качество,
+/// конкретная раздача — раскрывается по «Изменить». У каждого варианта
+/// видна живость: полоски сигнала, как у сотовой сети.
 struct WatchSheet: View {
     let title: String
     let item: MediaSummary?
@@ -18,6 +18,9 @@ struct WatchSheet: View {
     /// Почему лист открылся сам, а не запуск сразу: например, запомненного
     /// перевода для этого сезона нет.
     var notice: String? = nil
+    /// Лист сам задаёт свой размер: маленький, пока выбор свёрнут, и
+    /// большой, когда раскрыт. Выключено, когда он вложен в другой лист.
+    var sizesItself = false
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
 
     @Environment(AppModel.self) private var model
@@ -25,6 +28,9 @@ struct WatchSheet: View {
     @State private var tier: QualityTier
     @State private var showsAllVoices = false
     @State private var showsAllReleases = false
+    /// Раскрыты ли перевод, качество и раздачи.
+    @State private var expanded: Bool
+    @State private var detent: PresentationDetent
     @Namespace private var tierPill
 
     init(
@@ -33,6 +39,8 @@ struct WatchSheet: View {
         options: WatchOptions,
         target: EpisodeTarget? = nil,
         notice: String? = nil,
+        expanded: Bool = false,
+        sizesItself: Bool = false,
         initial: ChoiceMemory.Choice?,
         onStart: @escaping (WatchOptions.Voice, WatchOptions.Tier) -> Void
     ) {
@@ -41,7 +49,13 @@ struct WatchSheet: View {
         self.options = options
         self.target = target
         self.notice = notice
+        self.sizesItself = sizesItself
         self.onStart = onStart
+        // С предупреждением («прежнего перевода здесь нет») выбирать
+        // придётся — лист сразу раскрыт.
+        let open = expanded || notice != nil
+        _expanded = State(initialValue: open)
+        _detent = State(initialValue: open ? .large : Self.compact)
         // Запомненная «Озвучка не указана» — не выбор зрителя, первой
         // предлагаем понятную.
         let voice = initial.flatMap { $0.voiceKey == VoiceIdentity.unknown.key ? nil : options.voice($0.voiceKey) }
@@ -64,6 +78,8 @@ struct WatchSheet: View {
         return list
     }
 
+    private static let compact = PresentationDetent.height(372)
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -79,16 +95,21 @@ struct WatchSheet: View {
                             RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.warning.opacity(0.25))
                         }
                 }
-                voices
-                releases
+                if expanded {
+                    voices
+                    qualitySection
+                    releases
+                } else {
+                    summary
+                }
             }
             .padding(.horizontal, GSpace.l + 4)
             .padding(.top, GSpace.xl + 2)
             .padding(.bottom, GSpace.xl)
         }
         .scrollIndicators(.hidden)
-        // Качество и кнопка закреплены внизу: в половинной высоте листа
-        // должны быть видны сразу и перевод, и качество, и «Смотреть».
+        .scrollDisabled(!expanded)
+        // Кнопка закреплена внизу: «Смотреть» под пальцем в любом состоянии.
         .safeAreaInset(edge: .bottom) { dock }
         .sensoryFeedback(.selection, trigger: voiceKey)
         .sensoryFeedback(.selection, trigger: tier)
@@ -100,6 +121,18 @@ struct WatchSheet: View {
             }
         }
         .onChange(of: tier) { showsAllReleases = false }
+        // Потянули лист вверх — это тоже «Изменить».
+        .onChange(of: detent) { _, now in
+            if now == .large, !expanded { withAnimation(Motion.spring) { expanded = true } }
+        }
+        .modifier(SelfSizing(enabled: sizesItself, expanded: expanded, detent: $detent, compact: Self.compact))
+    }
+
+    private func expand() {
+        withAnimation(Motion.spring) {
+            expanded = true
+            detent = .large
+        }
     }
 
     // MARK: - Шапка
@@ -127,6 +160,45 @@ struct WatchSheet: View {
         }
     }
 
+    // MARK: - Свёрнутый вид
+
+    /// Что выбрано — крупно и одной строкой подробностей.
+    @ViewBuilder
+    private var summary: some View {
+        if let voice, let chosen = selectedTier {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(voice.identity.label)
+                    .font(.system(size: 26, weight: .semibold))
+                    .tracking(-0.6)
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack(spacing: 8) {
+                    SignalBars(level: SourceHealth.level(seeders: chosen.peakSeeders, health: chosen.health), size: 13)
+                    Text(summaryDetails(chosen))
+                        .font(.system(size: 14, weight: .medium).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture { expand() }
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Изменить перевод и качество")
+        }
+    }
+
+    /// «Full HD · HDR10 · 10 ГБ · быстрый старт»
+    private func summaryDetails(_ chosen: WatchOptions.Tier) -> String {
+        var parts = [chosen.tier.label]
+        if let range = chosen.best.parsed.dynamicRange, range != .sdr { parts.append(range.label) }
+        parts.append(episodeSize(chosen.best))
+        parts.append(SourceHealth.label(seeders: chosen.peakSeeders, health: chosen.health))
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: - Перевод
 
     private var voices: some View {
@@ -140,57 +212,54 @@ struct WatchSheet: View {
                     .fixedSize()
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            VStack(spacing: 0) {
                 ForEach(Array(visibleVoices.enumerated()), id: \.element.id) { index, item in
-                    voiceCell(item, isBest: index == 0)
+                    voiceRow(item, isBest: index == 0)
+                    if index < visibleVoices.count - 1 { GDivider(inset: 14) }
                 }
+            }
+            .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
             }
         }
     }
 
-    private func voiceCell(_ item: WatchOptions.Voice, isBest: Bool) -> some View {
+    /// Перевод строкой: название, до какого качества и сколько сидов.
+    private func voiceRow(_ item: WatchOptions.Voice, isBest: Bool) -> some View {
         let selected = item.identity.key == voiceKey
         let peak = item.tiers.max { $0.peakSeeders < $1.peakSeeders }
         return Button {
             withAnimation(Motion.spring) { voiceKey = item.identity.key }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: Self.icon(item.identity.group))
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(selected ? GColor.onPrimary : GColor.textSecondary)
-                        .frame(width: 26, height: 26)
-                        .background(selected ? GColor.primaryFill : GColor.raised, in: .circle)
-                    if isBest {
-                        GBadge("Лучший")
-                            .accessibilityLabel("Лучший выбор")
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(item.identity.label)
+                            .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(GColor.textPrimary)
+                            .lineLimit(1)
+                        if isBest { GBadge("Лучший").accessibilityLabel("Лучший выбор") }
                     }
-                    Spacer(minLength: 0)
-                    SignalBars(level: peak.map { SourceHealth.level(seeders: $0.peakSeeders, health: $0.health) } ?? 0)
+                    Text(voiceSubtitle(item))
+                        .font(.gCaption.monospacedDigit())
+                        .foregroundStyle(GColor.textTertiary)
+                        .lineLimit(1)
                 }
-                Text(item.identity.label)
-                    .font(.gCardTitle)
+                Spacer(minLength: 6)
+                SignalBars(level: peak.map { SourceHealth.level(seeders: $0.peakSeeders, health: $0.health) } ?? 0)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(GColor.textPrimary)
-                    .lineLimit(2, reservesSpace: true)
-                    .multilineTextAlignment(.leading)
-                    .minimumScaleFactor(0.85)
-                Text(voiceSubtitle(item))
-                    .font(.gMicro.monospacedDigit())
-                    .foregroundStyle(GColor.textTertiary)
-                    .lineLimit(1)
+                    .opacity(selected ? 1 : 0)
+                    .frame(width: 16)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? GColor.raised : GColor.surface,
-                        in: .rect(cornerRadius: GRadius.l, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                    .strokeBorder(selected ? GColor.textPrimary.opacity(0.85) : GColor.hairline,
-                                  lineWidth: selected ? 1.5 : 1)
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .contentShape(.rect)
         }
-        .buttonStyle(.pressable(scale: 0.97))
+        .buttonStyle(.pressable(scale: 0.98))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// «до Full HD · 41 сид» — лучшее качество и самая живая раздача.
@@ -199,18 +268,6 @@ struct WatchSheet: View {
         let peak = voice.tiers.map(\.peakSeeders).max() ?? 0
         guard peak > 0 else { return "\(best) · сиды неизвестны" }
         return "до \(best) · \(Plural.seeders(peak))"
-    }
-
-    private static func icon(_ group: VoiceGroup) -> String {
-        switch group {
-        case .dubbing: "mic.fill"
-        case .multi: "person.3.fill"
-        case .two: "person.2.fill"
-        case .single, .author: "person.fill"
-        case .original: "globe"
-        case .subtitles: "captions.bubble.fill"
-        case .unknown: "waveform"
-        }
     }
 
     // MARK: - Раздачи
@@ -310,7 +367,6 @@ struct WatchSheet: View {
 
     private var dock: some View {
         VStack(spacing: 12) {
-            quality
             if let voice, let chosen = selectedTier, let livelier = voice.livelierTier(than: chosen) {
                 // В выбранном качестве почти никто не раздаёт, а рядом есть
                 // живое — говорим до нажатия, а не после двух минут ожидания.
@@ -336,6 +392,21 @@ struct WatchSheet: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             startButton
+            if !expanded {
+                Button { expand() } label: {
+                    HStack(spacing: 5) {
+                        Text("Изменить перевод или качество")
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.pressable(scale: 0.98))
+                .transition(.opacity)
+            }
         }
         .animation(Motion.spring, value: tier)
         .animation(Motion.spring, value: voiceKey)
@@ -349,6 +420,13 @@ struct WatchSheet: View {
                     Rectangle().fill(GColor.hairline).frame(height: 1)
                 }
                 .ignoresSafeArea()
+        }
+    }
+
+    private var qualitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Качество")
+            quality
         }
     }
 
@@ -427,7 +505,7 @@ struct WatchSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Смотреть")
                         .font(.headline)
-                    if let voice, let chosen = selectedTier {
+                    if expanded, let voice, let chosen = selectedTier {
                         Text("\(voice.identity.label) · \(chosen.tier.label)")
                             .font(.caption.weight(.medium))
                             .opacity(0.8)
@@ -435,14 +513,16 @@ struct WatchSheet: View {
                             .contentTransition(.opacity)
                     }
                 }
-                Spacer(minLength: 0)
-                if let chosen = selectedTier {
-                    SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: GColor.onPrimary)
+                if expanded {
+                    Spacer(minLength: 0)
+                    if let chosen = selectedTier {
+                        SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: GColor.onPrimary)
+                    }
                 }
             }
             .foregroundStyle(GColor.onPrimary)
             .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+            .padding(.vertical, expanded ? 12 : 15)
             .frame(maxWidth: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
@@ -472,7 +552,11 @@ enum SourceHealth {
     }
 
     static func label(_ candidate: TorrentCandidate) -> String {
-        switch level(candidate) {
+        label(seeders: candidate.seeders, health: candidate.health)
+    }
+
+    static func label(seeders: Int, health: TorrentCandidate.Health) -> String {
+        switch level(seeders: seeders, health: health) {
         case 4: "быстрый старт"
         case 3: "хорошая скорость"
         case 2: "средняя скорость"
@@ -502,5 +586,26 @@ struct SignalBars: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(tint ?? SourceHealth.color(level: level))
             .accessibilityLabel(level == 0 ? "Сиды неизвестны" : "Живость \(level) из 4")
+    }
+}
+
+/// Размер листа: маленький, пока выбор свёрнут, большой — когда раскрыт.
+private struct SelfSizing: ViewModifier {
+    let enabled: Bool
+    let expanded: Bool
+    @Binding var detent: PresentationDetent
+    let compact: PresentationDetent
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .presentationDetents([compact, .large], selection: $detent)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(.ultraThinMaterial)
+                .presentationCornerRadius(32)
+                .closableSheet(width: 560, height: expanded ? 740 : 330)
+        } else {
+            content
+        }
     }
 }

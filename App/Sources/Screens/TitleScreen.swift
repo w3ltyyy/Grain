@@ -50,6 +50,8 @@ struct TitleScreen: View {
         let id = UUID()
         let options: WatchOptions
         let target: EpisodeTarget?
+        /// Зритель сам попросил выбрать — лист сразу раскрыт.
+        var expanded = false
         var notice: String? = nil
     }
 
@@ -107,16 +109,12 @@ struct TitleScreen: View {
         .task { await autoplayMovieIfNeeded() }
         .sheet(item: $sheet) { content in
             WatchSheet(title: item.title, item: item, options: content.options, target: content.target,
-                       notice: content.notice, initial: remembered) { voice, tier in
+                       notice: content.notice, expanded: content.expanded, sizesItself: true,
+                       initial: remembered) { voice, tier in
                 sheet = nil
                 let suggested = content.options.voices.first?.identity.key
                 start(voice, tier, target: content.target, deliberate: voice.identity.key != suggested)
             }
-            .presentationDetents([.fraction(0.78), .large])
-            .presentationDragIndicator(.visible)
-            .presentationBackground(.ultraThinMaterial)
-            .presentationCornerRadius(32)
-            .closableSheet(width: 580, height: 760)
         }
         .sheet(item: $episodeSheet) { episode in
             let target = EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber)
@@ -547,7 +545,8 @@ struct TitleScreen: View {
                         ? "«\(rememberedLabel(choice) ?? "Прежний перевод")» здесь не нашлось — выберите другой."
                         : nil
                 }
-                sheet = SheetContent(options: options, target: target, notice: forceSheet ? nil : notice)
+                sheet = SheetContent(options: options, target: target, expanded: forceSheet,
+                                     notice: forceSheet ? nil : notice)
             }
         } catch let error as IndexerError {
             watch = .failed(error.message)

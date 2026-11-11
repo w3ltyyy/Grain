@@ -100,7 +100,9 @@ enum MacDebug {
     /// щелчков по видам, что и у настоящей мыши.
     private static func click(_ argument: String) {
         let numbers = argument.split(separator: ",").compactMap { Double($0) }
-        guard numbers.count == 2, let window = mainWindow else { return }
+        // Открыт лист — щелчок в него, координаты от его верхнего левого угла.
+        guard numbers.count == 2, let main = mainWindow else { return }
+        let window = main.attachedSheet ?? main
         let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(

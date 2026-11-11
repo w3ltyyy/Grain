@@ -75,7 +75,8 @@ struct EpisodeSheet: View {
             .safeAreaInset(edge: .bottom) { actions }
             .navigationDestination(isPresented: $choosing) {
                 if let options {
-                    WatchSheet(title: item.title, item: item, options: options, target: target, initial: remembered) { voice, tier in
+                    WatchSheet(title: item.title, item: item, options: options, target: target,
+                               expanded: true, initial: remembered) { voice, tier in
                         onStart(voice, tier)
                     }
                     .inlineNavigationTitle()
