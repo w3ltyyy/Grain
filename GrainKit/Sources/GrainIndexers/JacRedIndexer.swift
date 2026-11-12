@@ -202,7 +202,7 @@ public struct JacRedIndexer: Indexer, Sendable {
         guard let infoHash = InfoHash.fromMagnet(raw.magnet) else { return nil }
         let tracker = Tracker(raw.tracker)
 
-        let parsed = parser.parse(
+        var parsed = parser.parse(
             title: raw.title,
             tracker: tracker,
             hints: ParseHints(
@@ -211,6 +211,13 @@ public struct JacRedIndexer: Indexer, Sendable {
                 episodeCount: episodeCount(title: raw.title, tracker: tracker, query: query)
             )
         )
+
+        // Сезон не понять по названию — берём тот, что вычислил индексатор:
+        // иначе раздача считалась «без сезона» и пропадала из листа серии.
+        if query.mediaType == .series, parsed.seasons.isEmpty,
+           let known = raw.seasons?.filter({ (1...60).contains($0) }), !known.isEmpty {
+            parsed.seasons = known.sorted()
+        }
 
         return TorrentCandidate(
             infoHash: infoHash,

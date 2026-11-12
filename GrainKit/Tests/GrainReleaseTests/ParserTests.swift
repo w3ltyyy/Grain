@@ -218,4 +218,31 @@ final class ParserTests: XCTestCase {
         XCTAssertTrue(r.contains(group: .subtitles))
         XCTAssertEqual(r.voiceGroups.count, 3)
     }
+
+    // MARK: Сезоны в разных оформлениях
+
+    /// Раньше у этих раздач сезон не находился, и в листе серии они
+    /// пропадали: у «Гриффинов» так терялась половина выдачи.
+    func testSeasonFormatsAcrossTrackers() {
+        let cases: [(String, Tracker, [Int], ClosedRange<Int>?)] = [
+            ("Гриффины / Family Guy / Сезон: 16 / Серии: 1-20 из 20 (Сет МакФарлейн) [2017-2018, США, ситком, WEB-DL 1080p] MVO (TVShows)",
+             .rutracker, [16], 1...20),
+            ("Южный Парк / South Park / Сезон: 1, 2, 5-7 / Серии: 1-13 (13) (Трэй Паркер) [1997-2001, США, комедия, DVB] DVO",
+             .rutracker, [1, 2, 5, 6, 7], 1...13),
+            ("Гриффины / Family Guy [13x01-11] (2014-2015) WEB-DLRip | Filiza Studio", Tracker("korsars"), [13], 1...11),
+            ("Гриффины / Family Guy [22х01-08 из 20] (2023) WEBRip 720p | OMSKBIRD", .rutor, [22], 1...8),
+            ("Гриффины / Family Guy [022х01 из 020] (2023) WEBRip 1080p | OMSKBIRD", .rutor, [22], 1...1),
+            ("Family Guy Season 8 Complete DivX HD (Optional Spanish Subs) BWM", Tracker("knaben"), [8], nil),
+            // После «37 сезон:» — серии, а не сезоны 1–15.
+            ("Симпсоны (37 сезон: 1-15 серии из 15) / The Simpsons / 2025 / ПМ (TVShows, HDrezka) / WEB-DL (1080p)",
+             .kinozal, [37], 1...15),
+            // «2x2» — телеканал, а не второй сезон.
+            ("Футурама / Futurama / Сезон: 3 / Серии: 1-15 из 15 [2001, США, DVDRip] MVO (2x2)", .rutracker, [3], 1...15),
+        ]
+        for (title, tracker, seasons, episodes) in cases {
+            let r = parser.parse(title: title, tracker: tracker)
+            XCTAssertEqual(r.seasons, seasons, title)
+            XCTAssertEqual(r.episodes, episodes, title)
+        }
+    }
 }

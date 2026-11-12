@@ -162,8 +162,16 @@ public struct ReleaseParser: Sendable {
     // MARK: - Сериалы
 
     private func parseSeries(_ title: String) -> (seasons: [Int], episodes: ClosedRange<Int>?) {
+        // «37 сезон: 1-15 серии» (kinozal) — после двоеточия серии, а не
+        // сезоны, поэтому «N сезон» проверяется раньше списка rutracker
+        // «Сезон: 1, 2, 5-7».
         var seasons: [Int] = []
-        for pattern in [Patterns.seasonLatin, Patterns.seasonBefore, Patterns.seasonAfter] {
+        for pattern in [Patterns.seasonLatin, Patterns.seasonWord, Patterns.seasonBefore, nil, Patterns.seasonAfter] {
+            guard let pattern else {
+                seasons = Self.seasonList(in: title)
+                if !seasons.isEmpty { break }
+                continue
+            }
             for groups in Patterns.captures(pattern, in: title) {
                 guard let from = groups.first ?? nil else { continue }
                 let to = groups.count > 1 ? (groups[1] ?? from) : from
@@ -174,7 +182,7 @@ public struct ReleaseParser: Sendable {
         }
 
         var episodes: ClosedRange<Int>?
-        for pattern in [Patterns.episodeLatin, Patterns.episodeOutOf, Patterns.episodeAfter] {
+        for pattern in [Patterns.episodeLatin, Patterns.episodeOutOf, Patterns.episodeAfter, Patterns.episodeRangeBefore] {
             for groups in Patterns.captures(pattern, in: title) {
                 guard let from = groups.first ?? nil else { continue }
                 let to = groups.count > 1 ? (groups[1] ?? from) : from
@@ -185,7 +193,34 @@ public struct ReleaseParser: Sendable {
             if episodes != nil { break }
         }
 
+        // `[13x01-11]`: и сезон, и серии одним куском.
+        if seasons.isEmpty || episodes == nil,
+           let groups = Patterns.captures(Patterns.seasonCross, in: title).first,
+           let season = groups[0], let from = groups[1], (1...60).contains(season), from >= 1 {
+            let to = groups.count > 2 ? (groups[2] ?? from) : from
+            if seasons.isEmpty { seasons = [season] }
+            if episodes == nil, to >= from, seasons == [season] { episodes = from...to }
+        }
+
         return (Array(Set(seasons)).sorted(), episodes)
+    }
+
+    /// `Сезон: 1, 2, 5-7` -> [1, 2, 5, 6, 7].
+    private static func seasonList(in title: String) -> [Int] {
+        let ns = title as NSString
+        guard let match = Patterns.seasonList.firstMatch(in: title, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1, match.range(at: 1).location != NSNotFound
+        else { return [] }
+        var result: [Int] = []
+        for part in ns.substring(with: match.range(at: 1)).split(separator: ",") {
+            let bounds = part.split(whereSeparator: { "-–—".contains($0) })
+                .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard let from = bounds.first, (1...60).contains(from) else { continue }
+            let to = bounds.count > 1 ? bounds[1] : from
+            guard to >= from, to <= 60 else { continue }
+            result += Array(from...to)
+        }
+        return result
     }
 
     // MARK: - Годы
