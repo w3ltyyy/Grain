@@ -68,10 +68,25 @@ struct TitleScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                hero
-                if colorScheme == .light {
-                    LinearGradient(colors: [.black.opacity(0.92), GColor.ground], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 64)
+                VStack(spacing: 0) {
+                    hero
+                    if colorScheme == .light {
+                        LinearGradient(colors: [.black.opacity(0.92), GColor.ground], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 64)
+                    }
+                }
+                // Шапка растворяется в фоне целиком — кадр вместе с текстом, —
+                // пока уезжает вверх: раньше кадр сползал под описание и
+                // «Серии» и шумел. Вуалью цвета фона, а не прозрачностью:
+                // наплывающий кадр рисуется своим слоем и прозрачность
+                // родителя к нему не применялась.
+                .overlay {
+                    GColor.ground
+                        .allowsHitTesting(false)
+                        .visualEffect { content, proxy in
+                            let scrolled = max(0, -proxy.frame(in: .scrollView(axis: .vertical)).minY)
+                            return content.opacity(min(1, scrolled / (Self.heroHeight * 0.75)))
+                        }
                 }
                 VStack(alignment: .leading, spacing: GSpace.section) {
                     // Описание — колонкой читаемой ширины, а не во всю
@@ -190,42 +205,45 @@ struct TitleScreen: View {
     /// отстаёт.
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            // Затемнение — часть кадра, а не слой поверх: при параллаксе
-            // они двигаются вместе.
+            // Кадр и затемнение — отдельные слои. Раньше затемнение было
+            // наложением на кадр, а кадр всё время медленно наплывает: при
+            // прокрутке система рисовала его без наложений, и под описанием
+            // висел яркий прямоугольник с резким краем.
             CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
                 .scaleEffect(drift ? 1.08 : 1.0, anchor: .topTrailing)
                 .frame(height: Self.heroHeight)
                 .frame(maxWidth: .infinity)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.5), location: 0),
-                            .init(color: .clear, location: 0.22),
-                            .init(color: .clear, location: 0.4),
-                            // Текст на кадре белый в любой теме, поэтому низ
-                            // кадра тёмный всегда; в светлой теме переход к
-                            // белой странице — отдельной полосой под кадром.
-                            .init(color: .black.opacity(0.6), location: 0.68),
-                            .init(color: colorScheme == .light ? .black.opacity(0.92) : GColor.ground, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .overlay {
-                    if GPlatform.isMac {
-                        LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
-                    }
-                }
-                // То же зерно, что на подготовке, только неподвижное.
-                .overlay { FilmGrain(animated: false).opacity(0.4) }
                 .clipped()
                 .visualEffect { content, proxy in
                     let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
                     return content
                         .scaleEffect(y > 0 ? 1 + y / Self.heroHeight : 1, anchor: .bottom)
-                        .offset(y: y < 0 ? -y * 0.4 : 0)
+                        .offset(y: y < 0 ? -y * 0.2 : 0)
                 }
                 .looping($drift, .easeInOut(duration: 24).repeatForever(autoreverses: true))
+
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.5), location: 0),
+                    .init(color: .clear, location: 0.22),
+                    .init(color: .clear, location: 0.4),
+                    // Текст на кадре белый в любой теме, поэтому низ
+                    // кадра тёмный всегда; в светлой теме переход к
+                    // белой странице — отдельной полосой под кадром.
+                    .init(color: .black.opacity(0.6), location: 0.68),
+                    .init(color: colorScheme == .light ? .black.opacity(0.92) : GColor.ground, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .overlay {
+                if GPlatform.isMac {
+                    LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
+                }
+            }
+            // То же зерно, что на подготовке, только неподвижное.
+            .overlay { FilmGrain(animated: false).opacity(0.4) }
+            .frame(height: Self.heroHeight)
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: GSpace.m) {
                 Text(eyebrow).gEyebrowStyle(.white.opacity(0.7))
@@ -265,6 +283,9 @@ struct TitleScreen: View {
             .animation(GMotion.gentle, value: logo)
             .appear()
         }
+        // Отстающий кадр не выглядывает из-под шапки снизу, а вверх
+        // при оттягивании растёт свободно.
+        .mask(alignment: .bottom) { Rectangle().frame(height: Self.heroHeight + 2000) }
     }
 
     nonisolated private static var heroHeight: CGFloat {

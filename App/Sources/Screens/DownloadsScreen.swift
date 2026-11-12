@@ -28,7 +28,9 @@ struct DownloadsScreen: View {
                 .padding(.horizontal, GSpace.gutter)
                 .padding(.bottom, GSpace.xxxl)
                 .frame(maxWidth: GPlatform.isMac ? 900 : .infinity, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: GPlatform.isMac ? .leading : .center)
+                // На Mac колонка — посередине окна: прижатая влево, она
+                // оставляла справа пустую половину экрана.
+                .frame(maxWidth: .infinity)
                 .animation(GMotion.spring, value: downloads.records.map(\.status))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

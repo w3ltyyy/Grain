@@ -233,25 +233,25 @@ struct SettingsScreen: View {
         case .sync: SyncSettings()
         case .appearance: appearanceGroup
         case .network:
-            GListGroup(label("Загрузка"), footer: "На Wi‑Fi приложение немного отдаёт другим (до 384 КБ/с): пиры охотнее делятся в ответ, и слабые раздачи грузятся заметно быстрее. В сотовой сети отдачи нет никогда. Выключение применится, когда ничего не играет.") {
+            GListGroup(label("Загрузка"), footer: "Немного отдачи на Wi‑Fi — и слабые раздачи грузятся быстрее. В сотовой сети не отдаёт.") {
                 GListRow("Делиться на Wi‑Fi", symbol: "arrow.up.arrow.down") {
                     Toggle("", isOn: $shareOnWiFi).toggleStyle(.grain).labelsHidden()
                         .onChange(of: shareOnWiFi) { model.engineSettingsChanged() }
                 }
             }
-            GListGroup(label("Следующая серия"), footer: "Пока идёт серия, следующая скачивается в «Загрузки» целиком — только по Wi‑Fi. Включится без буфера и даже без интернета. Скачанное удаляется в «Загрузках».") {
+            GListGroup(label("Следующая серия"), footer: "Только по Wi‑Fi. Скачанная серия включится сразу, даже без интернета.") {
                 GListRow("Скачивать заранее", symbol: "arrow.down.to.line.circle") {
                     Toggle("", isOn: $autoDownloadNext).toggleStyle(.grain).labelsHidden()
                 }
             }
         case .player:
-            GListGroup(label("Плеер"), footer: "Свернули приложение — видео продолжается в окошке поверх других, и следующая серия включится прямо в нём. Применяется со следующего видео.") {
+            GListGroup(label("Плеер"), footer: "Свернули приложение — видео продолжится в окошке поверх других.") {
                 GListRow("Окошко при выходе из приложения", symbol: "pip") {
                     Toggle("", isOn: $autoPiP).toggleStyle(.grain).labelsHidden()
                 }
             }
         case .home:
-            GListGroup(label("Главная и уведомления"), footer: "Трейлеры идут без звука и только если YouTube доступен. О новых сериях — для сериалов из истории и «Буду смотреть».") {
+            GListGroup(label("Главная и уведомления"), footer: "Уведомления — о новых сериях того, что вы смотрите или отложили.") {
                 GListRow("Трейлеры в афише", symbol: "play.rectangle") {
                     Toggle("", isOn: $heroTrailers).toggleStyle(.grain).labelsHidden()
                 }
@@ -285,7 +285,7 @@ struct SettingsScreen: View {
             EmptyView()
             #endif
         case .about:
-            GListGroup(label("О приложении"), footer: "Отчёт — один текстовый файл: устройство, настройки (без ключей), журнал за последний час и отчёты о падениях. Его можно отправить в Telegram, почтой или AirDrop.") {
+            GListGroup(label("О приложении"), footer: "Один файл: устройство, настройки без ключей и журнал за последний час.") {
                 GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
                 GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
                 BugReportRow()
@@ -317,7 +317,7 @@ struct SettingsScreen: View {
 
     private var releases: some View {
         @Bindable var model = model
-        return GListGroup(GPlatform.isMac ? nil : "Раздачи", footer: "Раздачи крупнее потолка уходят вниз списка: на телефоне сорокагигабайтный ремукс не прокачается. Экранки сняты камерой в кинотеатре.") {
+        return GListGroup(GPlatform.isMac ? nil : "Раздачи", footer: "Раздачи крупнее потолка уходят в конец списка. Экранки — запись камерой в кинозале.") {
             GListRow("Потолок размера", symbol: "externaldrive") {
                 Menu {
                     Picker("Потолок размера", selection: $model.preferences.maxSizeBytes) {
@@ -366,7 +366,7 @@ struct SettingsScreen: View {
                 }
             }
             .gCard(padding: GSpace.m)
-            Text("JacRed-совместимый сервер. Адрес хранится в настройках, чтобы при переезде сервиса не пришлось обновлять приложение. Ключ хранится в связке ключей.")
+            Text("Сервер, совместимый с JacRed. Ключ хранится в связке ключей.")
                 .font(.gCaption)
                 .foregroundStyle(GColor.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -27,16 +27,17 @@ struct ProfileScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: GSpace.section) {
                     header
+                    // На Mac всё — одной колонкой посередине окна, полки тоже:
+                    // прижатая влево, колонка оставляла справа пустоту.
                     insights
                         .padding(.horizontal, GSpace.gutter)
-                        .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+                        .pageColumn()
                     recapEntry
                         .padding(.horizontal, GSpace.gutter)
-                        .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
-                    continueRow
-                    watchlistRow
-                    history
-                        .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+                        .pageColumn()
+                    continueRow.pageColumn()
+                    watchlistRow.pageColumn()
+                    history.pageColumn()
                 }
                 .padding(.bottom, GSpace.xxxl)
             }
@@ -160,11 +161,13 @@ struct ProfileScreen: View {
                     }
                     Spacer(minLength: 0)
                 }
-                stats
+                // Четыре нуля у нового зрителя выглядят грустно — цифры
+                // появляются с первым просмотром или отложенным фильмом.
+                if hasStats { stats.transition(.opacity) }
             }
             .padding(.horizontal, GSpace.gutter)
             .padding(.bottom, GSpace.s)
-            .frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+            .pageColumn()
         }
         .frame(height: GPlatform.isMac ? 400 : 360)
         #if os(iOS)
@@ -232,6 +235,10 @@ struct ProfileScreen: View {
     // MARK: - Цифры
 
     /// Цифры — крупным шрифтом прямо на шапке, без карточки и рамок.
+    private var hasStats: Bool {
+        model.history.totalWatched >= 60 || !model.watchlist.items.isEmpty
+    }
+
     private var stats: some View {
         let seconds = model.history.totalWatched
         let hours = Int(seconds / 3600)
@@ -395,11 +402,7 @@ struct ProfileScreen: View {
         VStack(alignment: .leading, spacing: GSpace.l) {
             GSectionHeader("История", subtitle: groups.isEmpty ? nil : "Всё, что открывали",
                            actionTitle: "Очистить", action: groups.isEmpty ? nil : { confirmClear = true })
-            if groups.isEmpty {
-                GEmptyState("Пока пусто", symbol: "clock",
-                            message: "Здесь будет всё, что вы посмотрите.", art: .history)
-                    .gCard(padding: 0)
-            }
+            if groups.isEmpty { emptyHistory }
             ForEach(groups, id: \.title) { group in
                 GListGroup(group.title) {
                     ForEach(group.entries, id: \.titleKey) { entry in
@@ -409,6 +412,32 @@ struct ProfileScreen: View {
             }
         }
         .padding(.horizontal, GSpace.gutter)
+    }
+
+    /// Пустая история — одной строкой: большая картинка выталкивала
+    /// подпись под нижнюю панель, а сказать тут нечего, кроме «начните».
+    private var emptyHistory: some View {
+        HStack(spacing: GSpace.m) {
+            Image(systemName: "clock")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(GColor.textTertiary)
+                .frame(width: 40, height: 40)
+                .background(GColor.raised, in: .rect(cornerRadius: GRadius.m, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Пока пусто")
+                    .font(.gBody.weight(.medium))
+                    .foregroundStyle(GColor.textPrimary)
+                Text("Здесь будет всё, что вы откроете")
+                    .font(.gCaption)
+                    .foregroundStyle(GColor.textSecondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: GSpace.s)
+            GButton("Найти", symbol: "magnifyingglass", variant: .secondary, size: .small) {
+                model.selectedTab = "search"
+            }
+        }
+        .gCard()
     }
 
     private func historyRow(_ entry: WatchProgress) -> some View {
@@ -658,5 +687,13 @@ struct ProfilePicker: View {
         } message: {
             Text("Пропадут его история, «Буду смотреть» и выбор озвучек.")
         }
+    }
+}
+
+private extension View {
+    /// Колонка профиля: на Mac не шире 1100 и посередине окна.
+    func pageColumn() -> some View {
+        frame(maxWidth: GPlatform.isMac ? 1100 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }

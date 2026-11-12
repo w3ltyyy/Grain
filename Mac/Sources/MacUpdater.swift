@@ -269,7 +269,7 @@ struct MacUpdateSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.l) {
-            GListGroup(nil, footer: "Новые версии Grain выкладываются релизами на GitHub. Пока репозиторий закрыт, нужен токен с правом только на чтение: github.com → Settings → Developer settings → Fine-grained tokens → доступ к w3ltyyy/Grain, Contents: Read-only. Токен хранится в связке ключей.") {
+            GListGroup(nil, footer: "Пока репозиторий закрыт, нужен fine-grained токен GitHub с доступом Contents: Read-only к w3ltyyy/Grain.") {
                 GListRow("Версия", symbol: "info.circle") {
                     Text(MacUpdater.currentVersion).font(.gCallout).foregroundStyle(GColor.textSecondary)
                 }

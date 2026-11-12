@@ -34,6 +34,10 @@ struct PreparationScreen: View {
     @State private var manualPick = false
     /// С какого момента загрузка стоит на месте.
     @State private var stuckSince: Date?
+    /// Уже переподключались сами — второй раз не стоит, дальше решает зритель.
+    @State private var autoReconnected = false
+    /// Подпись, которую новая попытка покажет вместо пустой.
+    @State private var nextNote: String?
     @State private var now = Date()
     /// Открытые раздачи: до старта — участники гонки, после — запасные,
     /// на которые можно перейти, если выбранная поползёт.
@@ -244,24 +248,40 @@ struct PreparationScreen: View {
             }
             .buttonStyle(.pressable)
             .transition(.opacity.combined(with: .scale(scale: 0.9)))
-        } else if file != nil, stage != .ready {
-            HStack(spacing: 10) {
-                watchNowButton
-                // Загрузка стоит, а запасная раздача уже открыта — переход
-                // в одно нажатие, без возврата в карточку.
-                if isStuck, hasRunnerUp {
-                    Button {
-                        Task { await switchToRunnerUp(manual: true) }
-                    } label: {
-                        Label("Другая раздача", systemImage: "arrow.triangle.swap")
-                            .modifier(QuietCapsule())
-                    }
-                    .buttonStyle(.pressable(scale: 0.97))
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
+        } else if stage != .ready, file != nil || isStuck {
+            // Кнопки переносятся на вторую строку, если не влезают в одну.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { actionButtons }
+                VStack(alignment: .leading, spacing: 10) { actionButtons }
             }
             .animation(Motion.spring, value: isStuck)
         }
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if file != nil { watchNowButton }
+        if isStuck {
+            // Запасная раздача уже открыта — переход в одно нажатие.
+            if hasRunnerUp {
+                stuckButton("Другая раздача", symbol: "arrow.triangle.swap") {
+                    Task { await switchToRunnerUp(manual: true) }
+                }
+            } else {
+                // Переоткрыть раздачи: движок заново спросит трекеры и
+                // соберёт пиров — замолчавшая раздача часто оживает.
+                stuckButton("Переподключиться", symbol: "arrow.clockwise") { attempt += 1 }
+            }
+            stuckButton("Другой перевод", symbol: "list.bullet") { dismiss() }
+        }
+    }
+
+    private func stuckButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).modifier(QuietCapsule())
+        }
+        .buttonStyle(.pressable(scale: 0.97))
+        .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 
     private var watchNowButton: some View {
@@ -555,7 +575,8 @@ struct PreparationScreen: View {
         do {
             stage = .connecting
             stuckSince = nil
-            sourceNote = nil
+            sourceNote = nextNote
+            nextNote = nil
             switches = 0
             let client = try await model.engineClient()
             self.client = client
@@ -588,7 +609,7 @@ struct PreparationScreen: View {
                 ? Task { [model, session] in await model.freshSpares(for: session) }
                 : nil
 
-            let outcome = try await race.run(timeout: 120, reinforcements: reinforcements) { race, _ in
+            let outcome = try await race.run(timeout: 75, reinforcements: reinforcements) { race, _ in
                 if let live = race.liveliest?.state {
                     torrent = live
                     track(live)
@@ -613,7 +634,7 @@ struct PreparationScreen: View {
                     : "В раздачах не нашлась \(what). Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче.")
             case .timedOut:
                 race.drop()
-                stage = .failed("За две минуты ни одна раздача не ответила. Попробуйте другой перевод или качество — или выключите VPN, если он включён.")
+                stage = .failed("Больше минуты ни одна раздача не ответила. Попробуйте другой перевод или качество — или выключите VPN, если он включён.")
             }
         } catch is CancellationError {
             race?.drop()
@@ -754,6 +775,16 @@ struct PreparationScreen: View {
                 speed: current.downloadSpeed, bitrate: bitrate, waited: waited
             ) {
                 stage = .ready
+                return
+            }
+            // Скорость стоит на нуле, а переходить не на что — один раз
+            // переоткрываем раздачи сами: свежий опрос трекеров и новые
+            // соединения часто оживляют замолчавшую раздачу.
+            if !autoReconnected, !manualPick, current.downloadSpeed < 1024, !hasRunnerUp,
+               let stuckSince, Date().timeIntervalSince(stuckSince) > 25 {
+                autoReconnected = true
+                nextNote = "Раздача замолчала — переподключились"
+                attempt += 1
                 return
             }
             // Раздача медленнее фильма — раз в три секунды смотрим, нет
