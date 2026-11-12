@@ -78,6 +78,8 @@ public final class VideoPlayerModel: NSObject {
     @ObservationIgnored private var layerMode = false
     @ObservationIgnored private var preferredVoice: String?
     @ObservationIgnored private var appliedPreferences = false
+    /// Когда фильм впервые пошёл — от этого считается ожидание внешних дорожек.
+    @ObservationIgnored private var playingSince: Date?
     /// Подписи внешних дорожек в порядке подключения. VLC называет их
     /// безлико — «Track 3», — и без этого выбрать язык невозможно.
     @ObservationIgnored private var externalAudioLabels: [String] = []
@@ -145,6 +147,7 @@ public final class VideoPlayerModel: NSObject {
         if layerMode { pictureInPicture.flush() }
         preferredVoice = voice
         appliedPreferences = false
+        playingSince = nil
         externalAudioLabels = externalAudio.map(\.label)
         externalSubtitleLabels = subtitles.map(\.label)
         lastLoad = (url, externalAudio, subtitles, voice)
@@ -463,10 +466,26 @@ public final class VideoPlayerModel: NSObject {
         rate = value
     }
 
+    /// Зритель выбрал дорожку сам — автоматический выбор её не перебьёт.
     public func selectAudio(_ track: PlayerTrack) {
+        appliedPreferences = true
+        switchAudio(to: track)
+    }
+
+    private func switchAudio(to track: PlayerTrack) {
         if let native { return native.selectAudio(track.id) }
+        guard track.id != player.currentAudioTrackIndex else { return }
         player.currentAudioTrackIndex = track.id
         currentAudio = track.id
+        // VLC читает файл на несколько секунд вперёд, и новая дорожка
+        // зазвучала бы только с того места, докуда он дочитал, — секунды
+        // тишины. Перемотка на ту же секунду заставляет перечитать с
+        // текущего кадра: эти данные движок уже держит, и звук новой
+        // дорожки приходит почти сразу.
+        if duration > 0, player.isPlaying || status == .paused {
+            let now = player.time.intValue
+            player.time = VLCTime(int: max(0, now - 300))
+        }
     }
 
     public func selectSubtitle(_ track: PlayerTrack?) {
@@ -623,7 +642,7 @@ public final class VideoPlayerModel: NSObject {
         if let restore = pendingRestore, duration > 0, player.isPlaying {
             pendingRestore = nil
             seek(to: restore.position)
-            if let audio = restore.audio, let track = audioTracks.first(where: { $0.id == audio }) { selectAudio(track) }
+            if let audio = restore.audio, let track = audioTracks.first(where: { $0.id == audio }) { switchAudio(to: track) }
             selectSubtitle(subtitleTracks.first { $0.id == restore.subtitle })
             subtitleDelay = restore.delays.0
             audioDelay = restore.delays.1
@@ -651,11 +670,18 @@ public final class VideoPlayerModel: NSObject {
 
         // Дорожки становятся известны только после начала воспроизведения,
         // поэтому выбор применяется здесь и один раз: дальше решает зритель.
-        if !appliedPreferences, !audio.isEmpty, player.isPlaying {
+        // Внешние дорожки VLC подключает не сразу: встроенная уже играет,
+        // а «Кубик в Кубе» отдельным файлом появится через мгновение.
+        // Ждём, пока подключатся все, — но не дольше нескольких секунд.
+        if player.isPlaying, playingSince == nil { playingSince = Date() }
+        let externalReady = audio.filter { TrackMatcher.isGenericName($0.name) || externalAudioLabels.contains($0.name) }.count
+            >= externalAudioLabels.count
+        let waitedEnough = playingSince.map { Date().timeIntervalSince($0) > 4 } ?? false
+        if !appliedPreferences, !audio.isEmpty, player.isPlaying, externalReady || waitedEnough {
             appliedPreferences = true
             if let match = TrackMatcher.bestAudio(in: audio, voice: preferredVoice),
                match.id != player.currentAudioTrackIndex {
-                selectAudio(match)
+                switchAudio(to: match)
             }
             // Раздача подписана студией, а среди подписанных дорожек её нет:
             // говорим честно, какая играет вместо неё.

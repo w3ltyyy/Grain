@@ -97,4 +97,14 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertNil(TrackMatcher.containsStudio("LostFilm", in: [PlayerTrack(id: 1, name: "Track 1")]))
     }
 
+    func testStudioWrittenInLatin() {
+        let tracks = [
+            PlayerTrack(id: 1, name: "AVO Goblin · русская"),
+            PlayerTrack(id: 2, name: "Kubik.v.Kube"),
+        ]
+        XCTAssertEqual(TrackMatcher.bestAudio(in: tracks, voice: "Кубик в Кубе")?.id, 2)
+        XCTAssertEqual(TrackMatcher.containsStudio("Кубик в Кубе", in: tracks), true)
+        XCTAssertEqual(TrackMatcher.bestAudio(in: [PlayerTrack(id: 3, name: "LostFilm")], voice: "ЛостФильм")?.id, 3)
+    }
+
 }

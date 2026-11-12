@@ -154,7 +154,11 @@ public enum TrackMatcher {
     /// Короткие коды ищутся только целым словом: иначе `vo` найдётся
     /// внутри `MVO`, а `по` — внутри любого русского слова.
     static func contains(_ text: String, _ needle: String) -> Bool {
-        guard needle.count <= 3 else { return text.contains(needle) }
+        guard needle.count <= 3 else {
+            // Студию пишут то кириллицей, то латиницей, то через точки:
+            // «Кубик в Кубе», «Kubik.v.Kube», «Kubik_v_Kube».
+            return text.contains(needle) || skeleton(text).contains(skeleton(needle))
+        }
         var searchStart = text.startIndex
         while let range = text.range(of: needle, range: searchStart..<text.endIndex) {
             let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
@@ -163,6 +167,27 @@ public enum TrackMatcher {
             searchStart = range.upperBound
         }
         return false
+    }
+
+    /// Имя без регистра, алфавита и разделителей: кириллица переводится
+    /// в латиницу, остаются только буквы и цифры.
+    static func skeleton(_ text: String) -> String {
+        let map: [Character: String] = [
+            "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh",
+            "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o",
+            "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts",
+            "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+        ]
+        var result = ""
+        for character in text.lowercased() {
+            if let latin = map[character] {
+                result += latin
+            } else if character.isLetter || character.isNumber {
+                result.append(character)
+            }
+        }
+        // Разные системы транслитерации: «kh» и «h», «j» и «y».
+        return result.replacingOccurrences(of: "kh", with: "h").replacingOccurrences(of: "j", with: "y")
     }
 
     private static func isDisable(_ track: PlayerTrack) -> Bool {

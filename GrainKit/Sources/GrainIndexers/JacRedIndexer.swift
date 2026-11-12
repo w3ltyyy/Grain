@@ -27,30 +27,77 @@ public struct JacRedIndexer: Indexer, Sendable {
     // MARK: - Поиск
 
     public func search(_ query: IndexerQuery) async throws -> [TorrentCandidate] {
-        for term in searchTerms(for: query) {
-            let raw = try await fetch(search: term.value, exact: term.exact)
-            guard !raw.isEmpty else { continue }
-            return deduplicator(raw.compactMap { convert($0, query: query) })
+        // 1. По идентификатору — точно тот тайтл. Первый непустой ответ.
+        var byID: [JacRedTorrent] = []
+        for term in idTerms(for: query) {
+            byID = try await fetch(search: term, exact: true)
+            if !byID.isEmpty { break }
         }
-        return []
+
+        // 2. По названию. К идентификатору привязана лишь часть раздач:
+        // у «Южного парка» по IMDb находятся в основном английские серии
+        // с The Pirate Bay, а сотни русских с rutracker и kinozal — только
+        // по названию. Поэтому у сериала названия ищутся всегда, у фильма —
+        // когда по номеру нашлось мало.
+        let needsTitles = query.mediaType == .series || byID.count < 10
+        var byTitle: [JacRedTorrent] = []
+        if needsTitles {
+            byTitle = await titleResults(for: query, exact: true)
+            if byID.isEmpty, byTitle.isEmpty {
+                byTitle = await titleResults(for: query, exact: false)
+            }
+            byTitle = byTitle.filter { Self.plausible($0, for: query, alone: byID.isEmpty) }
+        }
+
+        let raw = byID + byTitle
+        guard !raw.isEmpty else { return [] }
+        return deduplicator(raw.compactMap { convert($0, query: query) })
     }
 
-    /// Попытки по убыванию точности.
-    ///
-    /// Первым идёт внешний идентификатор: JacRed резолвит его сам и
-    /// возвращает ровно тот тайтл, который нужен. Поиск по названию —
-    /// запасной путь, где уже возможны чужие фильмы в выдаче.
-    private func searchTerms(for query: IndexerQuery) -> [(value: String, exact: Bool)] {
-        var terms: [(String, Bool)] = []
-        if let imdb = query.imdbID, !imdb.isEmpty { terms.append((imdb, true)) }
-        if let kp = query.kinopoiskID { terms.append(("kp\(kp)", true)) }
-        if let tmdb = query.tmdbID { terms.append(("tmdb\(tmdb)", true)) }
-        if let original = query.originalTitle, !original.isEmpty {
-            terms.append((original, true))
-        }
-        terms.append((query.title, true))
-        terms.append((query.title, false))
+    /// Внешние идентификаторы: JacRed резолвит их сам и возвращает ровно
+    /// тот тайтл, который нужен.
+    private func idTerms(for query: IndexerQuery) -> [String] {
+        var terms: [String] = []
+        if let imdb = query.imdbID, !imdb.isEmpty { terms.append(imdb) }
+        if let kp = query.kinopoiskID { terms.append("kp\(kp)") }
+        if let tmdb = query.tmdbID { terms.append("tmdb\(tmdb)") }
         return terms
+    }
+
+    /// Русское и оригинальное название — параллельно. Сбой одного запроса
+    /// не роняет поиск: раздачи по номеру уже есть.
+    private func titleResults(for query: IndexerQuery, exact: Bool) async -> [JacRedTorrent] {
+        var titles = [query.title]
+        if let original = query.originalTitle, !original.isEmpty,
+           original.lowercased() != query.title.lowercased() {
+            titles.append(original)
+        }
+        return await withTaskGroup(of: [JacRedTorrent].self) { group in
+            for title in titles {
+                group.addTask { (try? await fetch(search: title, exact: exact)) ?? [] }
+            }
+            var all: [JacRedTorrent] = []
+            for await part in group { all += part }
+            return all
+        }
+    }
+
+    /// Не чужой ли это тайтл с тем же названием.
+    ///
+    /// У сериала год в раздаче — год сезона, поэтому отсекается только то,
+    /// что вышло раньше премьеры. У фильма год должен совпасть: «Дюна»
+    /// 1984 года — не «Дюна» 2021-го. Если по номеру не нашлось ничего,
+    /// фильм без года в раздаче тоже берётся — лучше, чем пустой лист.
+    static func plausible(_ raw: JacRedTorrent, for query: IndexerQuery, alone: Bool) -> Bool {
+        guard let year = query.year else { return true }
+        let released = raw.relased ?? 0
+        switch query.mediaType {
+        case .series:
+            return released == 0 || released >= year - 1
+        default:
+            if released > 0 { return abs(released - year) <= 1 }
+            return raw.title.contains(String(year)) || raw.title.contains(String(year - 1)) || alone
+        }
     }
 
     private func fetch(search: String, exact: Bool) async throws -> [JacRedTorrent] {
