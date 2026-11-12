@@ -25,21 +25,20 @@ public struct TMDBClient: Sendable {
         }
     }
 
-    public static let defaultBase = URL(string: "https://api.themoviedb.org/3/")!
-
     private let token: String
-    private let base: URL
+    /// Пути до каталога: напрямую, через свой прокси, через зеркало.
+    public let route: CatalogRoute
     private let language: String
     private let session: URLSession
 
     public init(
         token: String,
-        base: URL = TMDBClient.defaultBase,
+        route: CatalogRoute = CatalogRoute(storageKey: nil),
         language: String = "ru-RU",
         session: URLSession = .shared
     ) {
         self.token = token
-        self.base = base
+        self.route = route
         self.language = language
         self.session = session
     }
@@ -269,27 +268,46 @@ public struct TMDBClient: Sendable {
     ) async throws -> T {
         guard !token.isEmpty else { throw TMDBError.missingToken }
 
-        var components = URLComponents(
-            url: base.appendingPathComponent(path),
-            resolvingAgainstBaseURL: false
-        )!
-        components.queryItems = query + [
+        let items = query + [
             URLQueryItem(name: "language", value: language ?? self.language),
             URLQueryItem(name: "include_image_language", value: "ru,en,null"),
         ]
 
-        var request = URLRequest(url: components.url!)
-        request.timeoutInterval = 20
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw TMDBError.transport(error.localizedDescription)
+        // Пути по очереди: тот, что работал, потом остальные. Не ответил,
+        // оборвался или прокси вернул ошибку сервера — следующий. Пока путь
+        // не подтверждён, ждём недолго: из России без VPN запрос к TMDB
+        // часто просто висит.
+        var data = Data()
+        var response: URLResponse?
+        var lastError = "нет ответа"
+        for attempt in route.attempts() {
+            var components = URLComponents(
+                url: attempt.mirror.api.appendingPathComponent(path),
+                resolvingAgainstBaseURL: false
+            )!
+            components.queryItems = items
+            var request = URLRequest(url: components.url!)
+            request.timeoutInterval = attempt.confirmed ? 20 : 8
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            do {
+                let (body, reply) = try await session.data(for: request)
+                let status = (reply as? HTTPURLResponse)?.statusCode ?? 200
+                // 401 и 404 — ответ самого каталога, тот же на любом пути.
+                if status == 403 || status == 429 || status >= 500 {
+                    lastError = "путь \(attempt.mirror.id) ответил \(status)"
+                    continue
+                }
+                data = body
+                response = reply
+                route.succeeded(attempt.index)
+                break
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                lastError = error.localizedDescription
+            }
         }
+        guard let response else { throw TMDBError.transport(lastError) }
 
         if let http = response as? HTTPURLResponse {
             switch http.statusCode {

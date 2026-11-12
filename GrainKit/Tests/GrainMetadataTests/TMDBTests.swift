@@ -125,7 +125,7 @@ final class TMDBTests: XCTestCase {
         XCTAssertNil(images.url(nil, .poster))
         XCTAssertNil(images.url("", .poster))
 
-        let mirror = TMDBImages(base: TMDBImages.russianMirror)
+        let mirror = TMDBImages(base: CatalogMirror.lampa.images)
         XCTAssertEqual(mirror.url("/a.jpg", .backdrop)?.host, "imagetmdb.com")
     }
 

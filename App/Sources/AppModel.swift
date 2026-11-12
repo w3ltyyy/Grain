@@ -31,7 +31,9 @@ final class AppModel {
     /// Каталог. Токен приходит из `App/Config/Secrets.xcconfig` через
     /// Info.plist и в исходниках не лежит.
     let catalog: TMDBClient
-    let images = TMDBImages()
+    /// Картинки — по тому же пути, что каталог: напрямую, через свой
+    /// прокси или зеркало. Путь сменился — лента перерисуется с новыми адресами.
+    private(set) var images: TMDBImages
     /// Загрузки для просмотра без интернета.
     let downloads = DownloadManager()
     /// «Для вас» — лента рекомендаций по вкусу зрителя.
@@ -504,7 +506,9 @@ final class AppModel {
         engine = TorrentEngine(dataDirectory: engineDirectory)
 
         let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String ?? ""
-        catalog = TMDBClient(token: token, session: AppNetwork.session)
+        let route = CatalogRoute()
+        catalog = TMDBClient(token: token, route: route, session: AppNetwork.session)
+        images = TMDBImages(base: route.current.images)
 
         let defaults = UserDefaults.standard
         indexerAddress = defaults.string(forKey: Keys.indexerAddress) ?? Self.defaultIndexerAddress
@@ -543,6 +547,12 @@ final class AppModel {
         downloads.clientProvider = { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.engineClient()
+        }
+        catalog.route.onChange { [weak self] mirror in
+            Task { @MainActor in
+                GrainLog.app.info("Каталог: путь \(mirror.id, privacy: .public)")
+                self?.images = TMDBImages(base: mirror.images)
+            }
         }
     }
 

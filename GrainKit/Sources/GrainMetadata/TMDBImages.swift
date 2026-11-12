@@ -2,12 +2,9 @@ import Foundation
 
 /// Адреса картинок каталога.
 ///
-/// Хост настраивается: `image.tmdb.org` в России бывает недоступен, и сам
-/// TorrServer для этого случая держит зеркало `imagetmdb.com`.
+/// Хост — тот же путь, по которому сейчас отвечает каталог (``CatalogRoute``):
+/// если TMDB открылся только через прокси, картинки идут через него же.
 public struct TMDBImages: Sendable, Hashable {
-    public static let primary = URL(string: "https://image.tmdb.org/t/p/")!
-    public static let russianMirror = URL(string: "https://imagetmdb.com/t/p/")!
-
     public enum Size: String, Sendable {
         case posterSmall = "w154"
         case poster = "w342"
@@ -21,7 +18,7 @@ public struct TMDBImages: Sendable, Hashable {
 
     public let base: URL
 
-    public init(base: URL = TMDBImages.primary) {
+    public init(base: URL = CatalogMirror.direct.images) {
         self.base = base
     }
 
