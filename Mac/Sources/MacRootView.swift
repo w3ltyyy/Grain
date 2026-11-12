@@ -59,6 +59,9 @@ struct MacRootView: View {
                         }
                 }
             }
+            // Под развёрнутым плеером разделы и панель не видны — и для
+            // VoiceOver тоже.
+            .accessibilityHidden(playerCoversWindow)
             .overlay(alignment: .bottomTrailing) {
                 if center.isActive, center.mode == .mini {
                     MacMiniPlayer()

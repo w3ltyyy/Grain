@@ -38,6 +38,7 @@ struct TitleScreen: View {
     @State private var destination: Route?
     @State private var autoplayed = false
     @State private var logo: URL?
+    @State private var scrolledPastHero = false
     @Environment(\.colorScheme) private var colorScheme
     /// Оценки Кинопоиска и IMDb — приходят чуть позже карточки.
     @State private var externalRatings: ExternalRatings.Ratings?
@@ -91,6 +92,28 @@ struct TitleScreen: View {
         }
         .scrollIndicators(.hidden)
         .debugScrollable()
+        // Кадр уехал — сверху подложка: кнопка «Назад» и кнопки окна не
+        // ложатся прямо на «Смотреть» и текст.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > Self.heroHeight - 140
+        } action: { _, past in
+            withAnimation(GMotion.fade) { scrolledPastHero = past }
+        }
+        .overlay(alignment: .top) {
+            if scrolledPastHero {
+                GeometryReader { proxy in
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .overlay { Rectangle().fill(GColor.ground.opacity(0.55)) }
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(height: proxy.safeAreaInsets.top + (GPlatform.isMac ? 52 : 56))
+                        .ignoresSafeArea()
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
         .background(GColor.ground)
         .ignoresSafeArea(edges: .top)
         .sensoryFeedback(.selection, trigger: selectedSeason)
