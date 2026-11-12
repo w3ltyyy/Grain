@@ -235,6 +235,9 @@ public final class VideoPlayerModel: NSObject {
         currentSubtitle = nil
         voiceMismatch = nil
         lastProgressAt = Date()
+        // Окошко, открывшееся само при выходе из приложения, возвращается
+        // так же, как у VLC.
+        engine.onRestore = pictureInPicture.onRestore
         engine.load(url, at: position, voice: voice, autoPiP: pictureInPicture.startsAutomatically)
         if rate != 1 { engine.setRate(rate) }
         if volume != 100 { engine.setVolume(volume) }
@@ -508,7 +511,10 @@ public final class VideoPlayerModel: NSObject {
     /// Окошко PiP с той же секунды, дорожками и субтитрами. Когда его
     /// закроют, основной плеер продолжит оттуда, где остановилось окошко.
     public func startPictureInPicture(onRestore: @escaping () -> Void) {
-        if let native { return native.startPictureInPicture() }
+        if let native {
+            native.onRestore = onRestore
+            return native.startPictureInPicture()
+        }
         guard canPictureInPicture, let last = lastLoad else { return }
         pictureInPicture.onRestore = onRestore
         if layerMode {

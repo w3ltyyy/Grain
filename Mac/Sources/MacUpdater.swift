@@ -134,8 +134,16 @@ final class MacUpdater {
 
     // MARK: - Установка
 
+    /// macOS запускает приложение из «Загрузок» во временной копии только
+    /// для чтения — подменить его там нельзя.
+    static var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
+
     func install() async {
         guard let release, let asset = release.assets.first(where: { $0.name == Self.assetName }) else { return }
+        guard !Self.isTranslocated else {
+            state = .failed("Перенесите Grain в «Программы» — оттуда он сможет обновляться")
+            return
+        }
         state = .downloading(0)
         var request = URLRequest(url: asset.url)
         // Через API файл релиза отдаётся только с этим заголовком — так он
@@ -176,12 +184,15 @@ final class MacUpdater {
     private func relaunch(replacingWith fresh: URL) throws {
         let current = Bundle.main.bundleURL
         let pid = ProcessInfo.processInfo.processIdentifier
+        // Что бы ни пошло не так, Grain в конце открывается — новый или
+        // прежний: зритель не должен остаться с закрытым приложением.
         let script = """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
         OLD="$HOME/.Trash/Grain-$(date +%s).app"
-        mv "\(current.path)" "$OLD" || exit 1
-        mv "\(fresh.path)" "\(current.path)" || mv "$OLD" "\(current.path)"
-        xattr -dr com.apple.quarantine "\(current.path)" 2>/dev/null
+        if mv "\(current.path)" "$OLD"; then
+          mv "\(fresh.path)" "\(current.path)" || mv "$OLD" "\(current.path)"
+          xattr -dr com.apple.quarantine "\(current.path)" 2>/dev/null
+        fi
         open "\(current.path)"
         """
         let shell = Process()

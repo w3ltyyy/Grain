@@ -73,6 +73,16 @@ enum ProfileStorage {
         if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: listKey) }
     }
 
+    /// Удалённые зрители с датой — чтобы удаление дошло до других
+    /// устройств, а не вернулось оттуда.
+    static var deleted: [String: Date] {
+        get {
+            UserDefaults.standard.data(forKey: "deletedProfiles")
+                .flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "deletedProfiles") }
+    }
+
     static var active: String {
         get { UserDefaults.standard.string(forKey: activeKey) ?? ViewerProfile.main }
         set { UserDefaults.standard.set(newValue, forKey: activeKey) }

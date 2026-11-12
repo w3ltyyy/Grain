@@ -83,7 +83,10 @@ struct SearchScreen: View {
             .onChange(of: recentRaw) { _, value in
                 UserDefaults.standard.set(value, forKey: ProfileStorage.key("recentSearches", for: model.activeProfile))
             }
-            .popsOnSwipeBack { if !path.isEmpty { withAnimation(Motion.spring) { path.removeLast() } } }
+            .popsOnSwipeBack {
+                guard !path.isEmpty else { return }
+                withAnimation(Motion.spring) { _ = path.removeLast() }
+            }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .debugSearch)) { note in
                 query = note.object as? String ?? ""

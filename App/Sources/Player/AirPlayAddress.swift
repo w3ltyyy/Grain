@@ -39,7 +39,7 @@ enum AirPlay {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             if getnameinfo(entry.ifa_addr, socklen_t(entry.ifa_addr.pointee.sa_len),
                            &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
-                return String(cString: host)
+                return String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
             }
         }
         return nil

@@ -57,6 +57,9 @@ final class AppModel {
     /// Переключиться на другого зрителя: его история, список и озвучки.
     func switchProfile(to id: String) {
         guard id != activeProfile, profiles.contains(where: { $0.id == id }) else { return }
+        // Фильм прежнего зрителя закрывается: иначе его позиция записалась
+        // бы в историю нового.
+        if player.isActive { player.close() }
         sync.schedule(after: .seconds(1))
         activeProfile = id
         ProfileStorage.active = id
@@ -89,6 +92,22 @@ final class AppModel {
         profiles.removeAll { $0.id == id }
         ProfileStorage.saveList(profiles)
         ProfileStorage.erase(id)
+        ProfileStorage.deleted[id] = Date()
+        sync.schedule()
+    }
+
+    /// Зрителей удалили на другом устройстве — удаляем и здесь. Смотрит
+    /// сейчас удалённый — возвращаемся к основному.
+    func absorbDeletedProfiles(_ deleted: [String: Date]) {
+        var known = ProfileStorage.deleted
+        known.merge(deleted) { max($0, $1) }
+        ProfileStorage.deleted = known
+        for id in known.keys where id != ViewerProfile.main && profiles.contains(where: { $0.id == id }) {
+            if id == activeProfile { switchProfile(to: ViewerProfile.main) }
+            profiles.removeAll { $0.id == id }
+            ProfileStorage.erase(id)
+        }
+        ProfileStorage.saveList(profiles)
     }
 
     // MARK: - Знакомство
@@ -205,7 +224,8 @@ final class AppModel {
     /// Библиотеки с другого устройства вливаются в свои. Зритель, которого
     /// здесь ещё нет, появляется.
     func absorb(_ others: [String: LibrarySync.Profile]) {
-        for (id, other) in others {
+        let deleted = ProfileStorage.deleted
+        for (id, other) in others where deleted[id] == nil {
             if !profiles.contains(where: { $0.id == id }) {
                 profiles.append(ViewerProfile(id: id, name: other.name ?? "Зритель", tint: other.tint ?? profiles.count))
                 ProfileStorage.saveList(profiles)

@@ -236,7 +236,13 @@ struct TitleScreen: View {
         }
     }
 
-    private static var heroHeight: CGFloat { GPlatform.isMac ? 640 : 590 }
+    nonisolated private static var heroHeight: CGFloat {
+        #if os(macOS)
+        640
+        #else
+        590
+        #endif
+    }
 
     private var eyebrow: String {
         item.kind == .movie ? "Фильм" : "Сериал"

@@ -23,6 +23,8 @@ final class LibrarySync {
         var deviceName: String
         var savedAt: Date
         var profiles: [String: Profile]
+        /// Удалённые зрители. В файлах первых версий нет.
+        var deletedProfiles: [String: Date]?
     }
 
     /// Библиотека одного зрителя.
@@ -137,13 +139,35 @@ final class LibrarySync {
     }
 
     /// Уходим в фон — записываем своё, чтобы другое устройство увидело.
+    /// На iPhone просим у системы немного времени: иначе приложение могли
+    /// усыпить раньше, чем файл допишется.
     func appWillResignActive() {
         heartbeat?.cancel()
         heartbeat = nil
         guard isEnabled else { return }
         pending?.cancel()
+        #if os(iOS)
+        backgroundToken = UIApplication.shared.beginBackgroundTask(withName: "grain-sync") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+        Task {
+            await syncNow()
+            endBackgroundTask()
+        }
+        #else
         Task { await syncNow() }
+        #endif
     }
+
+    #if os(iOS)
+    @ObservationIgnored private var backgroundToken = UIBackgroundTaskIdentifier.invalid
+
+    private func endBackgroundTask() {
+        guard backgroundToken != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundToken)
+        backgroundToken = .invalid
+    }
+    #endif
 
     // MARK: - Синхронизация
 
@@ -164,13 +188,17 @@ final class LibrarySync {
             GrainLog.sync.error("Синхронизация: \(error.localizedDescription, privacy: .public)")
             return
         case .success(let others):
-            for snapshot in others { model.absorb(snapshot.profiles) }
+            for snapshot in others {
+                if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
+                model.absorb(snapshot.profiles)
+            }
             otherDevices = others.map(\.deviceName)
         }
 
         let snapshot = Snapshot(
             device: Self.deviceID, deviceName: Self.deviceName, savedAt: Date(),
-            profiles: model.syncProfiles
+            profiles: model.syncProfiles,
+            deletedProfiles: ProfileStorage.deleted
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         if let error = await Task.detached(operation: { Self.write(data, to: folder.appendingPathComponent(own), folder: folder) }).value {

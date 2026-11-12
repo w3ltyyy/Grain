@@ -63,7 +63,8 @@ struct ProfileScreen: View {
                     .closableSheet(width: 520, height: 520)
             }
             .popsOnSwipeBack {
-                if !model.profilePath.isEmpty { withAnimation(Motion.spring) { model.profilePath.removeLast() } }
+                guard !model.profilePath.isEmpty else { return }
+                withAnimation(Motion.spring) { _ = model.profilePath.removeLast() }
             }
             .confirmationDialog("Очистить историю?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Очистить", role: .destructive) {

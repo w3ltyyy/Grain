@@ -25,12 +25,16 @@ final class NativePlayback: NSObject {
     var onTime: ((TimeInterval, TimeInterval) -> Void)?
     var onTracks: (([PlayerTrack], Int32?, [PlayerTrack], Int32?) -> Void)?
     var onAspect: ((CGFloat) -> Void)?
+    /// Зритель вернул окошко «картинки в картинке» в приложение.
+    var onRestore: (() -> Void)?
 
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
     private var endObserver: NSObjectProtocol?
     private var audioOptions: [AVMediaSelectionOption] = []
     private var subtitleOptions: [AVMediaSelectionOption] = []
+    private var audibleGroup: AVMediaSelectionGroup?
+    private var legibleGroup: AVMediaSelectionGroup?
     private var pictureInPicture: AVPictureInPictureController?
 
     /// Можно ли сыграть файл системным плеером с полным HDR.
@@ -109,6 +113,8 @@ final class NativePlayback: NSObject {
         let asset = item.asset
         let audible = try? await asset.loadMediaSelectionGroup(for: .audible)
         let legible = try? await asset.loadMediaSelectionGroup(for: .legible)
+        audibleGroup = audible
+        legibleGroup = legible
         audioOptions = audible?.options ?? []
         subtitleOptions = legible?.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) } ?? []
         let audio = audioOptions.enumerated().map { PlayerTrack(id: Int32($0.offset), name: Self.name($0.element)) }
@@ -130,11 +136,11 @@ final class NativePlayback: NSObject {
         let selection = item.currentMediaSelection
         var currentAudio: Int32?
         var currentSubtitle: Int32?
-        if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
+        if let group = audibleGroup,
            let chosen = selection.selectedMediaOption(in: group) {
             currentAudio = audioOptions.firstIndex(of: chosen).map(Int32.init)
         }
-        if let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible),
+        if let group = legibleGroup,
            let chosen = selection.selectedMediaOption(in: group) {
             currentSubtitle = subtitleOptions.firstIndex(of: chosen).map(Int32.init)
         }
@@ -167,14 +173,14 @@ final class NativePlayback: NSObject {
 
     func selectAudio(_ id: Int32) {
         guard let item = player.currentItem, audioOptions.indices.contains(Int(id)),
-              let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { return }
+              let group = audibleGroup else { return }
         item.select(audioOptions[Int(id)], in: group)
         publishTracks()
     }
 
     func selectSubtitle(_ id: Int32?) {
         guard let item = player.currentItem,
-              let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) else { return }
+              let group = legibleGroup else { return }
         item.select(id.flatMap { subtitleOptions.indices.contains(Int($0)) ? subtitleOptions[Int($0)] : nil }, in: group)
         publishTracks()
     }
@@ -189,6 +195,7 @@ final class NativePlayback: NSObject {
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         if pictureInPicture == nil {
             pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+            pictureInPicture?.delegate = self
         }
         #if os(iOS)
         pictureInPicture?.canStartPictureInPictureAutomaticallyFromInline = autoStart
@@ -211,6 +218,19 @@ final class NativePlayback: NSObject {
         endObserver = nil
         audioOptions = []
         subtitleOptions = []
+        audibleGroup = nil
+        legibleGroup = nil
+    }
+}
+
+extension NativePlayback: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureController(
+        _ controller: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completion: @escaping (Bool) -> Void
+    ) {
+        // Система зовёт делегата на главном потоке.
+        MainActor.assumeIsolated { self.onRestore?() }
+        completion(true)
     }
 }
 
