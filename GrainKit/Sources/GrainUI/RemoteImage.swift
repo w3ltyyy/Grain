@@ -40,9 +40,15 @@ public struct RemoteImage: View {
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                         .transition(.opacity)
+                        // Заполняющий кадр выходит за рамку, и обрезка прячет
+                        // это только на глаз: нажатия ловились и за рамкой —
+                        // карточка «Лучшее совпадение» открывалась от щелчка
+                        // по фильтрам над ней.
+                        .allowsHitTesting(false)
                 }
             }
             .clipped()
+            .contentShape(Rectangle())
             .task(id: url) { await load() }
     }
 

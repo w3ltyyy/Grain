@@ -38,6 +38,7 @@ struct TitleScreen: View {
     @State private var destination: Route?
     @State private var autoplayed = false
     @State private var logo: URL?
+    @Environment(\.colorScheme) private var colorScheme
     /// Оценки Кинопоиска и IMDb — приходят чуть позже карточки.
     @State private var externalRatings: ExternalRatings.Ratings?
     @State private var drift = false
@@ -67,6 +68,10 @@ struct TitleScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 hero
+                if colorScheme == .light {
+                    LinearGradient(colors: [.black.opacity(0.92), GColor.ground], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 64)
+                }
                 VStack(alignment: .leading, spacing: GSpace.section) {
                     // Описание — колонкой читаемой ширины, а не во всю
                     // ширину окна. Кнопки — на кадре, в шапке.
@@ -174,8 +179,11 @@ struct TitleScreen: View {
                             .init(color: .black.opacity(0.5), location: 0),
                             .init(color: .clear, location: 0.22),
                             .init(color: .clear, location: 0.4),
-                            .init(color: GColor.ground.opacity(0.6), location: 0.68),
-                            .init(color: GColor.ground, location: 1),
+                            // Текст на кадре белый в любой теме, поэтому низ
+                            // кадра тёмный всегда; в светлой теме переход к
+                            // белой странице — отдельной полосой под кадром.
+                            .init(color: .black.opacity(0.6), location: 0.68),
+                            .init(color: colorScheme == .light ? .black.opacity(0.92) : GColor.ground, location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
                     )

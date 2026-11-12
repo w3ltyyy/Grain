@@ -18,6 +18,9 @@ struct HomeShowcase: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.tabIsActive) private var tabIsActive
+    /// Тема страницы: сама витрина всегда тёмная, но книзу должна
+    /// переходить в фон страницы — в светлой теме он белый.
+    @Environment(\.colorScheme) private var pageScheme
     @AppStorage("heroTrailers") private var heroTrailers = true
 
     @State private var index = 0
@@ -152,9 +155,12 @@ struct HomeShowcase: View {
                     .init(color: .black.opacity(0.55), location: 0),
                     .init(color: .clear, location: 0.2),
                     .init(color: .clear, location: 0.36),
-                    .init(color: GColor.ground.opacity(0.55), location: 0.62),
-                    .init(color: GColor.ground.opacity(0.9), location: 0.86),
-                    .init(color: GColor.ground, location: 1),
+                    .init(color: .black.opacity(0.55), location: 0.62),
+                    .init(color: .black.opacity(0.9), location: 0.86),
+                    // Под подписью кадр тёмный в любой теме, и только ниже
+                    // полосок плавно переходит в фон страницы.
+                    .init(color: .black, location: GPlatform.isMac ? 0.93 : 0.955),
+                    .init(color: pageScheme == .light ? .white : .black, location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
             )

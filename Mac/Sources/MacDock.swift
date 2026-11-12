@@ -69,6 +69,9 @@ struct MacDock: View {
         }
         .overlay { Capsule().strokeBorder(GColor.hairlineStrong) }
         .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+        // Панель — тёмный предмет поверх кадра и в светлой теме: подписи
+        // на ней тоже светлые.
+        .environment(\.colorScheme, .dark)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: model.selectedTab)
         .animation(GMotion.spring, value: model.player.isActive)
         .animation(GMotion.spring, value: items)
