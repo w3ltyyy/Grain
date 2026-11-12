@@ -18,6 +18,12 @@ struct HomeShowcase: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.tabIsActive) private var tabIsActive
+    #if os(macOS)
+    /// Окно активно. Работаете в другом приложении — витрина стоит.
+    @Environment(\.appearsActive) private var windowActive
+    #endif
+    /// Витрина в кадре ленты, а не прокручена за край.
+    @State private var onScreen = true
     /// Тема страницы: сама витрина всегда тёмная, но книзу должна
     /// переходить в фон страницы — в светлой теме он белый.
     @Environment(\.colorScheme) private var pageScheme
@@ -51,8 +57,17 @@ struct HomeShowcase: View {
     private let inset: CGFloat = 48
     #endif
 
-    /// Витрина на экране: показана и её вкладка открыта.
-    private var visible: Bool { appeared && tabIsActive }
+    /// Витрина на экране: показана, её вкладка открыта, лента не
+    /// прокручена мимо, а на Mac ещё и окно активно. Раньше прокрученная
+    /// за край витрина продолжала считать кадры и играть трейлер: Grain
+    /// держал треть ядра, а WindowServer — ещё столько же.
+    private var visible: Bool {
+        #if os(macOS)
+        appeared && tabIsActive && onScreen && windowActive
+        #else
+        appeared && tabIsActive && onScreen
+        #endif
+    }
 
     /// Сколько держится кадр. С трейлером — дольше: его стоит досмотреть.
     private var dwell: TimeInterval { trailerPlaying ? 34 : 8 }
@@ -94,6 +109,7 @@ struct HomeShowcase: View {
             shownAt = Date()
         }
         .onDisappear { appeared = false }
+        .onScrollVisibilityChange(threshold: 0.15) { onScreen = $0 }
         .onChange(of: visible) { _, now in
             if now { shownAt = Date() }
         }
@@ -301,24 +317,19 @@ struct HomeShowcase: View {
     private var segments: some View {
         // Скрытая витрина — без часов вовсе: часы на паузе всё равно
         // пересобирали полоски, и невидимая главная грела процессор.
-        if visible {
-            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                segmentBar(fraction: min(1, max(0, context.date.timeIntervalSince(shownAt) / dwell)))
-            }
-        } else {
-            segmentBar(fraction: 0)
-        }
+        segmentBar
     }
 
-    private func segmentBar(fraction: Double) -> some View {
+    private var segmentBar: some View {
             HStack(spacing: 5) {
                 ForEach(items.indices, id: \.self) { position in
                     Button { go(to: position) } label: {
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.24))
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.24))
+                            if position < index {
                                 Capsule().fill(.white)
-                                    .frame(width: proxy.size.width * (position < index ? 1 : position == index ? fraction : 0))
+                            } else if position == index {
+                                currentFill
                             }
                         }
                         .frame(width: position == index ? 34 : 18, height: 3)
@@ -330,6 +341,21 @@ struct HomeShowcase: View {
                 }
             }
             .animation(GMotion.spring, value: index)
+    }
+
+    /// Наполнение текущей полоски. Часы — только у неё: раньше они каждый
+    /// кадр пересобирали весь ряд полосок.
+    @ViewBuilder
+    private var currentFill: some View {
+        if visible {
+            TimelineView(.animation(minimumInterval: 1 / 20)) { context in
+                let fraction = min(1, max(0, context.date.timeIntervalSince(shownAt) / dwell))
+                Capsule().fill(.white)
+                    .scaleEffect(x: fraction, anchor: .leading)
+            }
+        } else {
+            Capsule().fill(.white).scaleEffect(x: 0.001, anchor: .leading)
+        }
     }
 
     // MARK: - Mac

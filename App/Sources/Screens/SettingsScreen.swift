@@ -366,7 +366,7 @@ struct SettingsScreen: View {
                 }
             }
             .gCard(padding: GSpace.m)
-            Text("Сервер, совместимый с JacRed. Ключ хранится в связке ключей.")
+            Text("Сервер, совместимый с JacRed. Ключ, если нужен, хранится только на этом устройстве.")
                 .font(.gCaption)
                 .foregroundStyle(GColor.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
