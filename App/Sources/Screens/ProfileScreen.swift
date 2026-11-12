@@ -18,6 +18,8 @@ struct ProfileScreen: View {
 
     @State private var editingName = false
     @State private var confirmClear = false
+    /// Популярное — для стены, пока у зрителя нет ни истории, ни рекомендаций.
+    @State private var trendingWall: [MediaSummary] = []
 
     var body: some View {
         @Bindable var model = model
@@ -66,6 +68,10 @@ struct ProfileScreen: View {
                 guard !model.profilePath.isEmpty else { return }
                 withAnimation(Motion.spring) { _ = model.profilePath.removeLast() }
             }
+            .task {
+                guard trendingWall.isEmpty, model.recommendations.forYou.isEmpty else { return }
+                trendingWall = (try? await model.catalog.trending()) ?? []
+            }
             .confirmationDialog("Очистить историю?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Очистить", role: .destructive) {
                     withAnimation(Motion.spring) {
@@ -87,6 +93,7 @@ struct ProfileScreen: View {
         let pool = model.history.recentTitles.compactMap(\.item)
             + model.watchlist.items
             + model.recommendations.forYou.map(\.item)
+            + trendingWall
         return pool.filter { $0.posterPath != nil && seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
             .prefix(24).map { $0 }
     }
@@ -281,7 +288,8 @@ struct ProfileScreen: View {
             .filter { seen.insert($0).inserted }
         if !genres.isEmpty {
             VStack(alignment: .leading, spacing: GSpace.m) {
-                Text("Чаще всего смотрите").gEyebrowStyle()
+                // Пока смотреть нечего, жанры — из знакомства: «чаще всего» было бы неправдой.
+                Text(model.history.recentTitles.isEmpty ? "Любимые жанры" : "Чаще всего смотрите").gEyebrowStyle()
                 FlowLayout(spacing: GSpace.s) {
                     ForEach(genres, id: \.self) { index in
                         GChip(GenreChoice.all[index].name, symbol: GenreChoice.all[index].symbol) {
