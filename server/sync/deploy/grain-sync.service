@@ -1,0 +1,32 @@
+[Unit]
+Description=Grain sync server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/grain-sync/grain-sync -addr 127.0.0.1:8095 -db /var/lib/grain-sync/sync.db
+Restart=always
+RestartSec=2
+
+# Отдельный пользователь без прав; видна только своя папка с базой.
+DynamicUser=yes
+StateDirectory=grain-sync
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=256M
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

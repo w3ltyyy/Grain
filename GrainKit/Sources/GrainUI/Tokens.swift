@@ -136,19 +136,16 @@ public enum GSpace {
     #endif
 }
 
+/// Мягкие скругления — см. Design/DESIGN.md: постеры и кадры — `l`,
+/// карточки — `card`, мелкое — `m`, кнопки — капсула.
 public enum GRadius {
-    public static let xs: CGFloat = 4
-    public static let s: CGFloat = 6
-    public static let m: CGFloat = 10
-    public static let l: CGFloat = 14
-    public static let xl: CGFloat = 20
-    public static let xxl: CGFloat = 28
-
-    #if os(iOS)
-    public static let card: CGFloat = 10
-    #else
-    public static let card: CGFloat = 12
-    #endif
+    public static let xs: CGFloat = 5
+    public static let s: CGFloat = 8
+    public static let m: CGFloat = 12
+    public static let l: CGFloat = 16
+    public static let xl: CGFloat = 22
+    public static let xxl: CGFloat = 30
+    public static let card: CGFloat = 16
 }
 
 /// Размеры карточек. На Mac крупнее: окно больше и смотрят с расстояния.
