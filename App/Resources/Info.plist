@@ -57,6 +57,8 @@
 	<array>
 		<string>_googlecast._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера нужна, чтобы отсканировать QR-код и связать iPhone с другим устройством.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.</string>
 	<key>TMDBReadToken</key>

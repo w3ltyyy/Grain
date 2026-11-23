@@ -330,9 +330,18 @@ final class AppModel {
         pendingRoute = route
     }
 
+    /// Приглашение связать устройства из ссылки — ждёт подтверждения.
+    var pendingPairing: PendingPairing?
+
     /// Ссылка `grain://continue?key=tv:123` из виджета «Продолжить просмотр».
     func handle(_ url: URL) -> Bool {
         guard url.scheme == "grain" else { return false }
+        if url.host == "pair" {
+            if let (space, name) = SyncSpace.fromPairingLink(url), space != sync.space {
+                pendingPairing = PendingPairing(space: space, deviceName: name)
+            }
+            return true
+        }
         if url.host == "title" || url.host == "watch" {
             openCatalogLink(url)
             return true

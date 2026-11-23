@@ -75,6 +75,7 @@ targets:
             CFBundleURLSchemes: [grain]
             CFBundleTypeRole: Viewer
         NSLocalNetworkUsageDescription: Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.
+        NSCameraUsageDescription: Камера нужна, чтобы отсканировать QR-код и связать iPhone с другим устройством.
         # Chromecast и другие приёмники объявляют себя через Bonjour.
         NSBonjourServices: [_googlecast._tcp]
     settings:

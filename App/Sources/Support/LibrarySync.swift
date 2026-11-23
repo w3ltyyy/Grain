@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CryptoKit
 import GrainLibrary
 #if os(iOS)
 import UIKit
@@ -8,14 +9,14 @@ import AppKit
 #endif
 
 /// Синхронизация истории, «Буду смотреть» и выбора озвучек между
-/// устройствами — через папку в iCloud Drive.
+/// устройствами.
 ///
-/// Настоящий iCloud требует подписи платным аккаунтом разработчика, а
-/// папку в iCloud Drive можно выбрать и так: зритель один раз указывает
-/// её на каждом устройстве. Каждое устройство пишет туда свой файл
-/// `Grain-<устройство>.json` — так два устройства никогда не пишут в один
-/// файл одновременно, — читает файлы остальных и сливает: по каждой
-/// записи побеждает более свежая, удаления переносятся вместе с датой.
+/// Два способа, слияние одно. Основной — связка по QR или коду через
+/// свой сервер (`server/sync`): снимки шифруются ключом, который есть только
+/// на устройствах. Запасной — папка в iCloud Drive: каждое устройство пишет
+/// туда свой файл `Grain-<устройство>.json`. В обоих случаях устройство
+/// читает снимки остальных и сливает: по каждой записи побеждает более
+/// свежая, удаления переносятся вместе с датой.
 @MainActor
 @Observable
 final class LibrarySync {
@@ -44,13 +45,16 @@ final class LibrarySync {
     @ObservationIgnored weak var model: AppModel?
 
     private(set) var folderName: String?
+    /// Пространство связанных устройств (QR или код).
+    private(set) var space: SyncSpace?
     private(set) var lastSync: Date?
     private(set) var lastError: String?
     /// Сколько ещё устройств пишет в папку.
     private(set) var otherDevices: [String] = []
     private(set) var isSyncing = false
 
-    var isEnabled: Bool { folderName != nil }
+    var isEnabled: Bool { folderName != nil || space != nil }
+    var isLinked: Bool { space != nil }
 
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
@@ -73,7 +77,83 @@ final class LibrarySync {
     }
 
     init() {
-        folderName = (try? resolveFolder())?.lastPathComponent
+        space = SyncSpace.load()
+        if space == nil { folderName = (try? resolveFolder())?.lastPathComponent }
+        otherDevices = knownDevices.values.sorted()
+    }
+
+    // MARK: - Связанные устройства
+
+    private let server = SyncServer(session: AppNetwork.session)
+
+    /// Последняя версия, которую видели на сервере: дальше забираем только новое.
+    private var cursor: Int64 {
+        get { Int64(UserDefaults.standard.integer(forKey: "syncCursor")) }
+        set { UserDefaults.standard.set(Int(newValue), forKey: "syncCursor") }
+    }
+
+    /// Другие устройства пространства: идентификатор → имя.
+    private var knownDevices: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "syncDevices") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "syncDevices") }
+    }
+
+    /// Отпечаток последнего отправленного снимка: без изменений не отправляем.
+    private var uploadedHash: String? {
+        get { UserDefaults.standard.string(forKey: "syncUploadedHash") }
+        set { UserDefaults.standard.set(newValue, forKey: "syncUploadedHash") }
+    }
+
+    /// Устройство вошло в пространство: своё новое или чужое по QR/коду.
+    /// Папка iCloud при этом отключается — способ один.
+    func link(_ space: SyncSpace) {
+        disconnect()
+        space.save()
+        self.space = space
+        cursor = 0
+        knownDevices = [:]
+        uploadedHash = nil
+        otherDevices = []
+        lastError = nil
+        Task { await syncNow() }
+    }
+
+    /// Пространство для показа QR: есть — то же, нет — новое.
+    func ensureSpace() -> SyncSpace {
+        if let space { return space }
+        let fresh = SyncSpace.generate()
+        link(fresh)
+        return fresh
+    }
+
+    /// Отвязать это устройство: его снимок удаляется с сервера, остальные
+    /// устройства продолжают синхронизироваться между собой.
+    func unlink() {
+        guard let space else { return }
+        let device = Self.deviceID
+        let server = self.server
+        Task { try? await server.remove(space: space.id, device: device) }
+        SyncSpace.forget()
+        self.space = nil
+        cursor = 0
+        knownDevices = [:]
+        uploadedHash = nil
+        otherDevices = []
+        lastSync = nil
+        lastError = nil
+    }
+
+    /// Опубликовать пропуск для восьмисимвольного кода.
+    func publishCode(_ code: String) async throws {
+        let space = ensureSpace()
+        try await server.publish(code: code, space: space, deviceName: Self.deviceName)
+    }
+
+    /// Войти по коду с другого устройства. Возвращает имя того устройства.
+    func redeem(code: String) async throws -> String? {
+        let (space, name) = try await server.redeem(code: code)
+        link(space)
+        return name
     }
 
     // MARK: - Папка
@@ -96,6 +176,7 @@ final class LibrarySync {
 
     func disconnect() {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
+        guard folderName != nil else { return }
         folderName = nil
         lastSync = nil
         otherDevices = []
@@ -175,6 +256,12 @@ final class LibrarySync {
 
     func syncNow() async {
         guard let model, !isSyncing else { return }
+        if let space {
+            isSyncing = true
+            defer { isSyncing = false }
+            await syncWithServer(space, model: model)
+            return
+        }
         guard let folder = try? resolveFolder() else {
             if isEnabled { lastError = "Нет доступа к папке — выберите её заново." }
             return
@@ -209,6 +296,54 @@ final class LibrarySync {
         }
         lastError = nil
         lastSync = Date()
+    }
+
+    /// Обмен с сервером: забрать изменившиеся снимки других устройств,
+    /// слить, отправить свой — только если библиотека изменилась.
+    private func syncWithServer(_ space: SyncSpace, model: AppModel) async {
+        let own = Self.deviceID
+        do {
+            let since = cursor
+            let reply = try await server.snapshots(space: space.id, since: since)
+            var devices = since == 0 ? [:] : knownDevices
+            for remote in reply.snapshots where remote.device != own {
+                guard let plain = try? space.open(remote.blob),
+                      let snapshot = try? JSONDecoder().decode(Snapshot.self, from: plain)
+                else { continue }
+                if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
+                model.absorb(snapshot.profiles)
+                devices[remote.device] = snapshot.deviceName
+            }
+            knownDevices = devices
+            otherDevices = devices.values.sorted()
+            cursor = reply.version
+
+            let profiles = model.syncProfiles
+            let deleted = ProfileStorage.deleted
+            let hash = Self.fingerprint(profiles: profiles, deleted: deleted)
+            if hash != uploadedHash {
+                let snapshot = Snapshot(device: own, deviceName: Self.deviceName, savedAt: Date(),
+                                        profiles: profiles, deletedProfiles: deleted)
+                let sealed = try space.seal(try JSONEncoder().encode(snapshot))
+                try await server.upload(space: space.id, device: own, sealed: sealed)
+                uploadedHash = hash
+            }
+            lastError = nil
+            lastSync = Date()
+        } catch {
+            lastError = error.localizedDescription
+            GrainLog.sync.error("Синхронизация с сервером: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Отпечаток содержимого без даты снимка: одинаковая библиотека —
+    /// одинаковый отпечаток, и лишняя отправка не нужна.
+    private static func fingerprint(profiles: [String: Profile], deleted: [String: Date]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        struct Content: Encodable { let profiles: [String: Profile]; let deleted: [String: Date] }
+        let data = (try? encoder.encode(Content(profiles: profiles, deleted: deleted))) ?? Data()
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Файлы
@@ -265,11 +400,101 @@ final class LibrarySync {
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @State private var picking = false
+    @State private var pairing: PairingScreen.Mode?
+    @State private var confirmUnlink = false
 
     private var sync: LibrarySync { model.sync }
 
     var body: some View {
-        GListGroup(GPlatform.isMac ? nil : "Синхронизация", footer: footer) {
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            linked
+            if !sync.isLinked { folderGroup }
+        }
+        .sheet(item: $pairing) { mode in
+            PairingScreen(mode: mode)
+                .presentationDragIndicator(.visible)
+                .closableSheet(width: 520, height: 760)
+        }
+        .confirmationDialog("Отвязать это устройство?", isPresented: $confirmUnlink, titleVisibility: .visible) {
+            Button("Отвязать", role: .destructive) { sync.unlink() }
+        } message: {
+            Text("Библиотека на этом устройстве останется, но перестанет обновляться с других.")
+        }
+    }
+
+    // MARK: Связанные устройства
+
+    @ViewBuilder
+    private var linked: some View {
+        if sync.isLinked {
+            GListGroup(GPlatform.isMac ? nil : "Синхронизация", footer: "Снимки библиотеки шифруются на устройстве — сервер их прочитать не может.") {
+                GListRow("Связано", symbol: "checkmark.circle") {
+                    Text(sync.otherDevices.isEmpty ? "Только это устройство" : sync.otherDevices.joined(separator: ", "))
+                        .font(.gCallout).foregroundStyle(GColor.textSecondary).lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
+                GListRow("Состояние", symbol: sync.lastError == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle") {
+                    HStack(spacing: GSpace.m) {
+                        if sync.isSyncing {
+                            GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
+                        } else {
+                            Text(status).font(.gCallout)
+                                .foregroundStyle(sync.lastError == nil ? GColor.textSecondary : GColor.warning)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        GButton("Сейчас", variant: .secondary, size: .small) { Task { await sync.syncNow() } }
+                            .disabled(sync.isSyncing)
+                    }
+                }
+                GListRow("Устройства", symbol: "plus.circle") {
+                    HStack(spacing: GSpace.s) {
+                        GButton("Отвязать", variant: .destructive, size: .small) { confirmUnlink = true }
+                        GButton("Добавить", variant: .primary, size: .small) { pairing = .show }
+                    }
+                }
+            }
+        } else {
+            GListGroup(GPlatform.isMac ? nil : "Синхронизация") {
+                VStack(alignment: .leading, spacing: GSpace.l) {
+                    HStack(alignment: .top, spacing: GSpace.m) {
+                        Image(systemName: "qrcode")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(GColor.textSecondary)
+                            .frame(width: 36, height: 36)
+                            .background(GColor.raised, in: .rect(cornerRadius: GRadius.s, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Связать устройства")
+                                .font(.gBody.weight(.semibold))
+                                .foregroundStyle(GColor.textPrimary)
+                            Text("История, «Буду смотреть» и озвучки станут общими на Mac и iPhone. Шифруется на устройстве.")
+                                .font(.gCaption)
+                                .foregroundStyle(GColor.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    HStack(spacing: GSpace.s) {
+                        GButton("У меня есть код", variant: .secondary, size: .small, fullWidth: true) {
+                            #if os(iOS)
+                            pairing = .scan
+                            #else
+                            pairing = .enter
+                            #endif
+                        }
+                        GButton("Показать код", symbol: "qrcode", variant: .primary, size: .small, fullWidth: true) {
+                            pairing = .show
+                        }
+                    }
+                }
+                .padding(GSpace.l)
+            }
+        }
+    }
+
+    // MARK: Папка iCloud — запасной способ
+
+    private var folderGroup: some View {
+        GListGroup(GPlatform.isMac ? "Или через папку" : "Или через папку", footer: footer) {
             if let folder = sync.folderName {
                 GListRow("Папка", symbol: "folder") {
                     Text(folder).font(.gCallout).foregroundStyle(GColor.textSecondary).lineLimit(1)

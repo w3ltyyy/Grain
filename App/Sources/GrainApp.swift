@@ -76,6 +76,7 @@ struct GrainApp: App {
                     if model.handle(url) { return }
                     model.openedMagnet = TorrentCandidate.fromMagnet(url)
                 }
+                .modifier(PairingLinkPrompt(model: model))
                 // Движок стартует сразу: пока зритель листает главную, Go-рантайм
                 // и DHT уже прогреваются, и фильм запускается быстрее.
                 .task {

@@ -27,7 +27,7 @@ enum Keychain {
         ]
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
+              let data = item as? Data else { return SecretFile.read()[account] }
         return String(data: data, encoding: .utf8)
         #endif
     }
@@ -44,19 +44,30 @@ enum Keychain {
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(base as CFDictionary)
-        guard let value, !value.isEmpty else { return }
+
+        var secrets = SecretFile.read()
+        secrets[account] = nil
+        guard let value, !value.isEmpty else {
+            SecretFile.write(secrets)
+            return
+        }
 
         var attributes = base
         attributes[kSecValueData as String] = Data(value.utf8)
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(attributes as CFDictionary, nil)
+        // Связка ключей отказала (например, у сборки без подписи) — секрет
+        // не теряется молча, а ложится в закрытый файл приложения.
+        if SecItemAdd(attributes as CFDictionary, nil) != errSecSuccess {
+            secrets[account] = value
+        }
+        SecretFile.write(secrets)
         #endif
     }
 }
 
-#if os(macOS)
-/// `~/Library/Application Support/Grain/secrets.plist` с правами 600:
-/// читать и менять может только владелец.
+/// `Application Support/…/secrets.plist` с правами 600: читать и менять
+/// может только владелец. На Mac — основное хранилище, на iPhone — запасное,
+/// если связка ключей недоступна.
 private enum SecretFile {
     private static let url = AppFolder.root.appendingPathComponent("secrets.plist")
 
@@ -88,4 +99,3 @@ private enum SecretFile {
         try? handle.write(contentsOf: data)
     }
 }
-#endif
