@@ -13,6 +13,10 @@ import GrainPlayer
 final class AppModel {
 
     static let defaultIndexerAddress = "https://tracker.example"
+    /// Публичные серверы JacRed — запасные к адресу из настроек.
+    static let publicIndexers = ["https://tracker.example", "https://tracker.example"]
+    /// Какой сервер JacRed ответил последним.
+    private let indexerRoute = IndexerRoute()
 
     /// Адрес индексатора держится в настройках, а не в коде: такие
     /// сервисы переезжают, и смена домена не должна требовать сборки.
@@ -454,12 +458,29 @@ final class AppModel {
         try? data.write(to: url, options: .atomic)
     }
 
-    /// Поиск раздач: JacRed, а если он не ответил или ничего не нашёл —
-    /// база Rutor во встроенном движке.
+    /// Поиск раздач: сервер из настроек и публичные зеркала JacRed — с
+    /// того, что ответил в прошлый раз, — а если не ответил никто, база
+    /// Rutor во встроенном движке.
     var searchIndexer: any Indexer {
-        var chain: [any Indexer] = [indexer]
+        let configured = indexerAddress.trimmingCharacters(in: .whitespaces)
+        var addresses = [configured]
+        addresses += Self.publicIndexers.filter { Self.sameServer($0, configured) == false }
+        let mirrors: [any Indexer] = addresses.compactMap { address in
+            guard let url = URL(string: address), url.host != nil else { return nil }
+            return JacRedIndexer(
+                baseURL: url,
+                apiKey: address == configured && !indexerKey.isEmpty ? indexerKey : nil,
+                session: AppNetwork.session,
+                timeout: 15, attempts: 2
+            )
+        }
+        var chain: [any Indexer] = [MirroredIndexer(mirrors, route: indexerRoute)]
         if let client { chain.append(RutorEngineIndexer(engineURL: client.baseURL)) }
         return FallbackIndexer(chain)
+    }
+
+    private static func sameServer(_ a: String, _ b: String) -> Bool {
+        URL(string: a)?.host?.lowercased() == URL(string: b)?.host?.lowercased()
     }
 
     var indexer: JacRedIndexer {

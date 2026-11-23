@@ -280,6 +280,7 @@ public struct GrainUICatalog: View {
                     }
                     .padding(.vertical, 6)
                 }
+                .horizontalScrollRegion()
                 .scrollClipDisabled()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: GSpace.l) {
@@ -288,6 +289,7 @@ public struct GrainUICatalog: View {
                     }
                     .padding(.vertical, 6)
                 }
+                .horizontalScrollRegion()
                 .scrollClipDisabled()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: GSpace.xl) {
@@ -298,6 +300,7 @@ public struct GrainUICatalog: View {
                     }
                     .padding(.vertical, 6)
                 }
+                .horizontalScrollRegion()
                 .scrollClipDisabled()
             }
         }

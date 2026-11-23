@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import GrainPlayer
 import GrainLibrary
+import GrainMetadata
 
 /// Воспроизведение на уровне всего приложения.
 ///
@@ -45,6 +46,9 @@ final class PlayerCenter {
     private(set) var resumeBanner: TimeInterval?
     /// Выученное о сериале: заставка и титры.
     private(set) var timings = ShowTimings()
+    /// Метки этой серии из TheIntroDB, если они там есть.
+    private(set) var databaseSegments: EpisodeSegments?
+    @ObservationIgnored private var segmentsTask: Task<Void, Never>?
     /// Сколько байт следующей серии уже скачано заранее.
     private(set) var nextBuffered: Int64 = 0
     /// Спасение застрявшей раздачи — плашка в плеере.
@@ -144,7 +148,9 @@ final class PlayerCenter {
         resumeBanner = nil
         seekBurst = nil
         timings = request.titleKey.flatMap { model?.timings(for: $0) } ?? ShowTimings()
+        databaseSegments = nil
         self.request = request
+        loadDatabaseSegments(for: request)
         video.pictureInPicture.startsAutomatically = Self.autoPictureInPicture
         GrainLog.playback.info("Плеер: «\(request.title, privacy: .public)», \(request.url.isFileURL ? "файл" : "поток"), HDR-движок: \(request.prefersNative)")
         video.load(
@@ -453,11 +459,37 @@ final class PlayerCenter {
     // MARK: - Заставка и титры
 
     /// Где в этой серии заставка, краткое содержание и титры: по главам
-    /// файла, а без них — по выученному у сериала.
+    /// файла, по общей базе меток, а без них — по выученному у сериала.
     var segments: Segments {
         let chapters = video.chapters.map { Chapter(name: $0.name, start: $0.start, duration: $0.duration) }
         let learned = request?.isEpisode == true ? timings : ShowTimings()
-        return SegmentGuide.segments(chapters: chapters, duration: video.duration, timings: learned)
+        return SegmentGuide.segments(chapters: chapters, duration: video.duration, timings: learned,
+                                     database: databaseSegments)
+    }
+
+    /// Метки из TheIntroDB — когда серия пошла и известна её длительность:
+    /// по ней база выбирает подходящее издание.
+    private func loadDatabaseSegments(for request: PlaybackRequest) {
+        segmentsTask?.cancel()
+        guard let item = request.item, item.kind == .tv,
+              let season = request.season, let episode = request.episode else { return }
+        segmentsTask = Task { [weak self] in
+            for _ in 0..<60 where !Task.isCancelled {
+                if let duration = self?.video.duration, duration > 0 { break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard !Task.isCancelled else { return }
+            let duration = self?.video.duration
+            let found = await IntroDBClient.shared.segments(
+                tmdbID: item.id, season: season, episode: episode,
+                duration: duration.flatMap { $0 > 0 ? $0 : nil }
+            )
+            guard !Task.isCancelled, let self, self.request?.url == request.url else { return }
+            self.databaseSegments = found
+            if found != nil {
+                GrainLog.playback.info("Метки серии из TheIntroDB: S\(season)E\(episode)")
+            }
+        }
     }
 
     /// Кнопка «Пропустить…», если сейчас есть что пропускать.

@@ -1,4 +1,5 @@
 import Foundation
+import GrainMetadata
 
 /// Что приложение выучило о сериале: где заставка и сколько длятся титры.
 ///
@@ -69,7 +70,8 @@ public struct Chapter: Sendable, Hashable {
 
 /// Где в серии заставка, краткое содержание и титры.
 public struct Segments: Sendable, Hashable {
-    public enum Source: Sendable, Hashable { case chapter, learned }
+    /// Глава файла, общая база меток (TheIntroDB) или выученное по зрителю.
+    public enum Source: Sendable, Hashable { case chapter, database, learned }
 
     public var intro: ClosedRange<TimeInterval>?
     public var introSource: Source?
@@ -83,8 +85,9 @@ public struct Segments: Sendable, Hashable {
 /// Решает, когда показывать «Пропустить…» и «Следующая серия».
 ///
 /// Точнее всего — главы файла: «Opening», «Recap», «Credits» дают ровные
-/// границы. Без глав — выученное у этого сериала. Без того и другого
-/// заставку не пропускаем вовсе: прыжок наугад хуже, чем ничего.
+/// границы. Без глав — общая база меток TheIntroDB, потом выученное у этого
+/// сериала. Без всего этого заставку не пропускаем вовсе: прыжок наугад
+/// хуже, чем ничего.
 public enum SegmentGuide {
 
     enum Kind { case intro, recap, credits }
@@ -102,7 +105,8 @@ public enum SegmentGuide {
     }
 
     public static func segments(
-        chapters: [Chapter], duration: TimeInterval, timings: ShowTimings
+        chapters: [Chapter], duration: TimeInterval, timings: ShowTimings,
+        database: EpisodeSegments? = nil
     ) -> Segments {
         var segments = Segments()
         for chapter in chapters where chapter.duration > 5 {
@@ -120,6 +124,18 @@ public enum SegmentGuide {
                 }
             default:
                 break
+            }
+        }
+        if let database {
+            if segments.intro == nil, let intro = database.intro {
+                segments.intro = intro
+                segments.introSource = .database
+            }
+            if segments.recap == nil { segments.recap = database.recap }
+            if segments.creditsStart == nil, let credits = database.creditsStart,
+               duration <= 0 || credits < duration - 5 {
+                segments.creditsStart = credits
+                segments.creditsSource = .database
             }
         }
         if segments.intro == nil, let start = timings.introStart, let end = timings.introEnd, end > start {
@@ -140,7 +156,7 @@ public enum SegmentGuide {
         }
         guard let intro = segments.intro else { return nil }
         // Выученная заставка от серии к серии чуть гуляет — окно шире.
-        let lead: TimeInterval = segments.introSource == .chapter ? 1 : 20
+        let lead: TimeInterval = segments.introSource == .learned ? 20 : 1
         if time >= intro.lowerBound - lead, time < intro.upperBound - 3 {
             return ("Пропустить заставку", intro.upperBound)
         }
@@ -160,11 +176,14 @@ public enum SegmentGuide {
         let remaining = duration - time
         if remaining <= 12 { return .countdown }
         if let credits = segments.creditsStart {
-            // Титры известны: кнопка чуть раньше, отсчёт — с первых титров.
+            // Титры известны точно: отсчёт — с первых титров, без подсказки
+            // заранее. Выученные гуляют на секунды — подсказка за 20 секунд.
             if time >= credits { return .countdown }
-            return time >= credits - 45 ? .hint : .hidden
+            let lead: TimeInterval = segments.creditsSource == .learned ? 20 : 0
+            return lead > 0 && time >= credits - lead ? .hint : .hidden
         }
-        let hintLead = min(120, max(45, duration * 0.03))
-        return remaining <= hintLead ? .hint : .hidden
+        // Где титры, неизвестно — кнопка только в последние полминуты.
+        // Раньше она появлялась за 45–120 секунд, посреди последней сцены.
+        return remaining <= 30 ? .hint : .hidden
     }
 }

@@ -763,6 +763,7 @@ struct TitleScreen: View {
                         }
                     }
                 }
+                .horizontalScrollRegion()
                 .scrollClipDisabled()
 
                 if season == nil {
@@ -856,6 +857,7 @@ struct TitleScreen: View {
                     }
                 }
             }
+            .horizontalScrollRegion()
             .scrollClipDisabled()
         }
     }
@@ -873,6 +875,7 @@ struct TitleScreen: View {
                     }
                 }
             }
+            .horizontalScrollRegion()
             .scrollClipDisabled()
         }
     }

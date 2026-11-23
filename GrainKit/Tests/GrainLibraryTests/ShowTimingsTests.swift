@@ -1,5 +1,5 @@
 import XCTest
-import GrainMetadata
+@testable import GrainMetadata
 @testable import GrainLibrary
 
 final class ShowTimingsTests: XCTestCase {
@@ -20,7 +20,8 @@ final class ShowTimingsTests: XCTestCase {
 
         XCTAssertNil(SegmentGuide.skip(at: 100, in: segments), "холодное вступление — не заставка")
         XCTAssertEqual(SegmentGuide.skip(at: 190, in: segments)?.target, 240)
-        XCTAssertEqual(SegmentGuide.nextPhase(at: 2600, duration: episode, segments: segments), .hint)
+        // Титры известны точно — никаких подсказок посреди последней сцены.
+        XCTAssertEqual(SegmentGuide.nextPhase(at: 2600, duration: episode, segments: segments), .hidden)
         XCTAssertEqual(SegmentGuide.nextPhase(at: 2650, duration: episode, segments: segments), .countdown)
     }
 
@@ -38,8 +39,9 @@ final class ShowTimingsTests: XCTestCase {
         let segments = SegmentGuide.segments(chapters: [], duration: episode, timings: ShowTimings())
         XCTAssertNil(SegmentGuide.skip(at: 30, in: segments))
         XCTAssertNil(segments.creditsStart)
-        // Без знания о титрах — только кнопка, отсчёт лишь в самом конце.
-        XCTAssertEqual(SegmentGuide.nextPhase(at: episode - 60, duration: episode, segments: segments), .hint)
+        // Без знания о титрах — кнопка только в последние полминуты.
+        XCTAssertEqual(SegmentGuide.nextPhase(at: episode - 60, duration: episode, segments: segments), .hidden)
+        XCTAssertEqual(SegmentGuide.nextPhase(at: episode - 25, duration: episode, segments: segments), .hint)
         XCTAssertEqual(SegmentGuide.nextPhase(at: episode - 8, duration: episode, segments: segments), .countdown)
         XCTAssertEqual(SegmentGuide.nextPhase(at: 600, duration: episode, segments: segments), .hidden)
     }
@@ -84,5 +86,33 @@ final class ShowTimingsTests: XCTestCase {
         list.toggle(item)
         XCTAssertFalse(list.toggle(item))
         XCTAssertTrue(list.items.isEmpty)
+    }
+
+    /// Метки TheIntroDB: точнее выученного, но главы файла важнее.
+    func testDatabaseSegmentsBetweenChaptersAndLearned() {
+        let database = EpisodeSegments(intro: 228...246, recap: nil, creditsStart: 2700)
+        var timings = ShowTimings()
+        timings.learnIntro(from: 100, to: 160)
+        let segments = SegmentGuide.segments(chapters: [], duration: episode, timings: timings, database: database)
+        XCTAssertEqual(segments.intro, 228...246)
+        XCTAssertEqual(segments.introSource, .database)
+        XCTAssertNil(SegmentGuide.skip(at: 220, in: segments), "кнопка не раньше самой заставки")
+        XCTAssertEqual(SegmentGuide.skip(at: 229, in: segments)?.target, 246)
+        XCTAssertEqual(SegmentGuide.nextPhase(at: 2690, duration: episode, segments: segments), .hidden)
+        XCTAssertEqual(SegmentGuide.nextPhase(at: 2701, duration: episode, segments: segments), .countdown)
+
+        let chapters = [Chapter(name: "Opening", start: 60, duration: 50)]
+        let withChapters = SegmentGuide.segments(chapters: chapters, duration: episode, timings: timings, database: database)
+        XCTAssertEqual(withChapters.intro, 60...110)
+    }
+
+    func testIntroDBResponseParsing() throws {
+        let json = #"{"intro":[{"start_ms":null,"end_ms":35914}],"recap":[{"start_ms":34000,"end_ms":106000}],"credits":[{"start_ms":1309186,"end_ms":null}],"preview":[{"start_ms":0,"end_ms":0}]}"#
+        let parsed = try XCTUnwrap(IntroDBClient.parse(Data(json.utf8), duration: 1340))
+        XCTAssertEqual(parsed.intro, 0...35.914)
+        XCTAssertEqual(parsed.recap, 34...106)
+        XCTAssertEqual(parsed.creditsStart, 1309.186)
+        // Титры с другого, более длинного издания — мимо нашего файла.
+        XCTAssertNil(IntroDBClient.parse(Data(json.utf8), duration: 1300)?.creditsStart)
     }
 }

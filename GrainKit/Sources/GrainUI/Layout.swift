@@ -75,6 +75,7 @@ public struct GShelf<Content: View>: View {
                 .padding(.horizontal, GSpace.gutter)
                 .padding(.vertical, 6)
             }
+            .horizontalScrollRegion()
             .scrollTargetBehavior(.viewAligned)
             .scrollClipDisabled()
             .padding(.vertical, -6)

@@ -49,6 +49,8 @@ final class SwipeRouter {
     }
 
     private var regions: [UUID: Region] = [:]
+    /// Полки, которые листаются вбок: над ними жест — их, а не «назад».
+    private var shelves: [UUID: CGRect] = [:]
     private var monitor: Any?
     /// Чей сейчас жест: области, «назад» или ничей.
     private enum Owner { case region(UUID), back, none }
@@ -64,6 +66,7 @@ final class SwipeRouter {
 
     func install() {
         guard monitor == nil else { return }
+        HorizontalScrollRegions.report = { [weak self] id, frame in self?.shelves[id] = frame }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             let consumed = MainActor.assumeIsolated { self?.handle(event) ?? false }
             return consumed ? nil : event
@@ -105,6 +108,10 @@ final class SwipeRouter {
         if let hit = regions.first(where: { $0.value.enabled && $0.value.frame.contains(flipped) }) {
             return .region(hit.key)
         }
+        // Полки сами сообщают свои рамки: горизонтальный ScrollView SwiftUI
+        // проверка по NSScrollView находила не всегда, и быстрый свайп по
+        // актёрам срабатывал как «назад».
+        if shelves.values.contains(where: { $0.contains(flipped) }) { return .none }
         return Self.overHorizontalScroll(point, in: content) ? .none : .back
     }
 

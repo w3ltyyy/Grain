@@ -18,7 +18,16 @@ public struct JacRedIndexer: Indexer, Sendable {
     private let parser = ReleaseParser()
     private let deduplicator = Deduplicator()
 
-    public init(baseURL: URL, apiKey: String? = nil, session: URLSession = .shared) {
+    /// Сколько ждать ответа и сколько раз пробовать. У одиночного сервера —
+    /// терпеливо; у зеркала из списка — коротко: мёртвый сервер не должен
+    /// держать поиск минуту, когда рядом есть живой.
+    private let timeout: TimeInterval
+    private let attempts: Int
+
+    public init(baseURL: URL, apiKey: String? = nil, session: URLSession = .shared,
+                timeout: TimeInterval = 30, attempts: Int = 3) {
+        self.timeout = timeout
+        self.attempts = attempts
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.session = session
@@ -117,7 +126,7 @@ public struct JacRedIndexer: Indexer, Sendable {
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 30
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await load(request)
@@ -137,7 +146,7 @@ public struct JacRedIndexer: Indexer, Sendable {
     /// рвётся не по вине сервера: iOS пытается переиспользовать соединение,
     /// которое уже умерло, пока приложение было свёрнуто, или сеть на
     /// секунду пропала при смене вышки. Второй попытки обычно хватает.
-    private func load(_ request: URLRequest, attempts: Int = 3) async throws -> (Data, URLResponse) {
+    private func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
         var lastError: Error?
         for attempt in 0..<attempts {
             do {
