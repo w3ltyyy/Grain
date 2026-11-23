@@ -51,6 +51,7 @@ enum MacDebug {
         case "scroll": NotificationCenter.default.post(name: CatalogScreen.scrollNote, object: parts[1])
         case "theme": UserDefaults.standard.set(parts[1], forKey: "appearance")
         case "tab": model.selectedTab = parts[1]
+        case "settings": NotificationCenter.default.post(name: .debugSettingsTile, object: parts[1] == "none" ? nil : parts[1])
         case "url": if let url = URL(string: parts[1]) { _ = model.handle(url) }
         case "magnet": if let url = URL(string: parts[1]) { model.openedMagnet = TorrentCandidate.fromMagnet(url) }
         case "player":
