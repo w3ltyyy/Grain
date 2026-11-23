@@ -3,6 +3,8 @@ import SwiftUI
 import GrainLibrary
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 /// Синхронизация истории, «Буду смотреть» и выбора озвучек между
@@ -288,20 +290,69 @@ struct SyncSettings: View {
                 }
                 GListRow("Другая папка", symbol: "arrow.triangle.2.circlepath") {
                     HStack(spacing: GSpace.s) {
-                        GButton("Выбрать", variant: .secondary, size: .small) { picking = true }
+                        GButton("Выбрать", variant: .secondary, size: .small) { choose() }
                         GButton("Отключить", variant: .destructive, size: .small) { sync.disconnect() }
                     }
                 }
             } else {
                 GListRow("Папка в iCloud Drive", symbol: "icloud") {
-                    GButton("Выбрать", variant: .primary, size: .small) { picking = true }
+                    HStack(spacing: GSpace.s) {
+                        #if os(macOS)
+                        // Одним нажатием: папка «Grain» в iCloud Drive создаётся
+                        // сама — на iPhone выберите её же.
+                        if let drive = Self.iCloudDrive {
+                            GButton("Другая…", variant: .secondary, size: .small) { choose() }
+                            GButton("Подключить", variant: .primary, size: .small) { connectDefault(drive) }
+                        } else {
+                            GButton("Выбрать", variant: .primary, size: .small) { choose() }
+                        }
+                        #else
+                        GButton("Выбрать", variant: .primary, size: .small) { choose() }
+                        #endif
+                    }
                 }
             }
         }
+        #if os(iOS)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { sync.connect(url) }
         }
+        #endif
     }
+
+    private func choose() {
+        #if os(macOS)
+        // Своё окно выбора вместо `fileImporter`: в нём «Открыть» на папке
+        // заходило внутрь неё, а не выбирало её.
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Выбрать"
+        panel.message = "Папка для синхронизации — одна и та же на Mac и iPhone"
+        panel.directoryURL = Self.iCloudDrive
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        sync.connect(url)
+        #else
+        picking = true
+        #endif
+    }
+
+    #if os(macOS)
+    /// iCloud Drive на этом Mac, если вход в iCloud выполнен и Drive включён.
+    static var iCloudDrive: URL? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private func connectDefault(_ drive: URL) {
+        let folder = drive.appendingPathComponent("Grain", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        sync.connect(folder)
+    }
+    #endif
 
     private var status: String {
         if let error = sync.lastError { return error }
@@ -312,6 +363,10 @@ struct SyncSettings: View {
     }
 
     private var footer: String {
-        "Одна и та же папка на Mac и iPhone — и история, список и озвучки станут общими."
+        #if os(macOS)
+        "Папка «Grain» в iCloud Drive — на iPhone выберите её же, и история, список и озвучки станут общими."
+        #else
+        "Та же папка, что на Mac (обычно iCloud Drive → Grain), — и история, список и озвучки станут общими."
+        #endif
     }
 }
