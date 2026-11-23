@@ -4,7 +4,7 @@
 #   server/sync/deploy.sh
 #
 # Сервис: /opt/grain-sync/grain-sync, база: /var/lib/grain-sync/sync.db,
-# наружу — через Caddy: https://tmdb.heartqwwa.lol/sync/v1/…
+# наружу — через Caddy: https://grsync.heartqwwa.lol/sync/v1/…
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 HOST="${GRAIN_SERVER:-root@server.example}"

@@ -150,7 +150,7 @@ enum PairingCode {
 
 /// Клиент сервера синхронизации (`server/sync`).
 struct SyncServer: Sendable {
-    static let base = URL(string: "https://tmdb.heartqwwa.lol/sync/v1/")!
+    static let base = URL(string: "https://grsync.heartqwwa.lol/sync/v1/")!
 
     let session: URLSession
 
