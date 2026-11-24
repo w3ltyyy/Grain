@@ -117,7 +117,9 @@ struct PlayerScreen: View {
                         }
                         // Пауза затянулась — показываем, что происходит с
                         // раздачей, и даём уйти на другую не дожидаясь.
-                        if let info = center.stallInfo {
+                        // При показанном управлении скорость — в кольце на
+                        // кнопке; здесь только когда кнопок нет.
+                        if let info = center.stallInfo, !controlsVisible || locked {
                             Text(info)
                                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(.white.opacity(0.9))
@@ -126,6 +128,8 @@ struct PlayerScreen: View {
                                 .playerChrome(.capsule)
                                 .allowsHitTesting(false)
                                 .transition(.opacity)
+                        }
+                        if center.stallInfo != nil {
                             if center.canFindAnotherSource, center.rescue == nil {
                                 Button {
                                     center.findAnotherSource()
@@ -675,9 +679,23 @@ struct PlayerScreen: View {
             Button { video.togglePlay(); scheduleHide() } label: {
                 ZStack {
                     if isLoading {
-                        // Ждём данные — кнопка становится кольцом ожидания.
+                        // Ждём данные — кнопка становится кольцом ожидания,
+                        // в середине — с какой скоростью качается.
                         Circle().fill(PlayerChrome.fill)
-                        LoadingArc().frame(width: 40, height: 40)
+                        LoadingArc().frame(width: 74, height: 74)
+                        if let speed = center.stallSpeed {
+                            VStack(spacing: 0) {
+                                Text(Self.speedNumber(speed))
+                                    .font(.system(size: 19, weight: .bold).monospacedDigit())
+                                    .contentTransition(.numericText(value: speed))
+                                Text("МБ/с")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.6))
+                            }
+                            .foregroundStyle(.white)
+                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                            .animation(.smooth, value: speed)
+                        }
                     } else {
                         Circle().fill(.white)
                         Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
@@ -703,6 +721,13 @@ struct PlayerScreen: View {
     }
 
     private var isLoading: Bool { video.status == .opening || video.status == .buffering }
+
+    /// «2,4» — мегабайты в секунду одной цифрой после запятой.
+    static func speedNumber(_ bytes: Double) -> String {
+        let mb = bytes / 1_048_576
+        return (mb >= 10 ? String(format: "%.0f", mb) : String(format: "%.1f", mb))
+            .replacingOccurrences(of: ".", with: ",")
+    }
 
     private var bottomBar: some View {
         VStack(spacing: 2) {

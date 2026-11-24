@@ -55,6 +55,8 @@ final class PlayerCenter {
     private(set) var rescue: Rescue?
     /// Пока картинка стоит: скорость и пиры — «оно грузится или умерло?».
     private(set) var stallInfo: String?
+    /// Скорость раздачи, пока видео ждёт данные, — в кольце на кнопке паузы.
+    private(set) var stallSpeed: Double?
     /// Серия перематывается: откуда началась перемотка и где она сейчас.
     /// Короткие перемотки подряд — одна: так пропускают заставку вручную.
     @ObservationIgnored private var seekBurst: (from: TimeInterval, to: TimeInterval, at: Date)?
@@ -256,6 +258,7 @@ final class PlayerCenter {
         nextBuffered = 0
         stalledSince = nil
         stallInfo = nil
+        stallSpeed = nil
         if rescue == .searching { rescue = nil }
     }
 
@@ -274,6 +277,7 @@ final class PlayerCenter {
         guard stalled else {
             stalledSince = nil
             if stallInfo != nil { stallInfo = nil }
+            if stallSpeed != nil { stallSpeed = nil }
             if rescue == .searching {
                 // Ожила сама — искать другую незачем.
                 rescueTask?.cancel()
@@ -289,9 +293,11 @@ final class PlayerCenter {
         // Что с раздачей — когда пауза уже заметна. Запрос к движку на
         // петле дешёвый, а скорость нужна и для решения ниже.
         var speed: Double?
-        if waited >= 3, let hash = request.torrentHash,
+        // Секунда — и скорость уже видна в кольце на кнопке паузы.
+        if waited >= 1, let hash = request.torrentHash,
            let state = try? await model?.engineClient().torrent(hash: hash) {
             speed = state.downloadSpeed
+            stallSpeed = state.downloadSpeed
             let mbps = state.downloadSpeed / 1_048_576
             stallInfo = String(format: "%.1f МБ/с", mbps) + " · " + Plural.peers(state.activePeers)
         }
