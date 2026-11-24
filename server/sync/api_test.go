@@ -121,6 +121,32 @@ func TestDeviceLimitAndDelete(t *testing.T) {
 	}
 }
 
+// Отвязанное устройство пропадает из списка устройств даже для того, кто
+// забирает только новое: иначе остальные показывали бы его вечно.
+func TestDeletedDeviceLeavesDeviceList(t *testing.T) {
+	_, server := newTestAPI(t, defaultLimits())
+	spaceURL := server.URL + "/sync/v1/spaces/" + space
+	do(t, "PUT", spaceURL+"/devices/mac-0001", []byte("a"))
+	do(t, "PUT", spaceURL+"/devices/iphone-01", []byte("b"))
+	var first spaceJSON
+	_, data := do(t, "GET", spaceURL, nil)
+	if err := json.Unmarshal(data, &first); err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Devices) != 2 {
+		t.Fatalf("devices: %v", first.Devices)
+	}
+	do(t, "DELETE", spaceURL+"/devices/mac-0001", nil)
+	var after spaceJSON
+	_, data = do(t, "GET", spaceURL+"?since="+itoa(first.Version), nil)
+	if err := json.Unmarshal(data, &after); err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Snapshots) != 0 || len(after.Devices) != 1 || after.Devices[0] != "iphone-01" {
+		t.Fatalf("after delete: snapshots %d, devices %v", len(after.Snapshots), after.Devices)
+	}
+}
+
 func TestPairingIsOneTimeAndExpires(t *testing.T) {
 	api, server := newTestAPI(t, defaultLimits())
 	url := server.URL + "/sync/v1/pairings/" + lookup

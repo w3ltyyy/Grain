@@ -32,6 +32,10 @@ type Store interface {
 	// Snapshots — снимки пространства с версией больше since и наибольшая
 	// версия в пространстве.
 	Snapshots(ctx context.Context, space string, since int64) ([]Snapshot, int64, error)
+	// Devices — устройства, чьи снимки сейчас лежат в пространстве. По
+	// этому списку клиенты узнают об отвязанных: удалённый снимок в выдаче
+	// «новее since» не появится никогда.
+	Devices(ctx context.Context, space string) ([]string, error)
 	DeleteSnapshot(ctx context.Context, space, device string) error
 
 	PutPairing(ctx context.Context, lookup string, payload []byte, expires time.Time) error
@@ -145,6 +149,23 @@ func (s *sqliteStore) Snapshots(ctx context.Context, space string, since int64) 
 		return nil, 0, err
 	}
 	return list, latest.Int64, nil
+}
+
+func (s *sqliteStore) Devices(ctx context.Context, space string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT device FROM snapshots WHERE space = ? ORDER BY device`, space)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	devices := []string{}
+	for rows.Next() {
+		var device string
+		if err := rows.Scan(&device); err != nil {
+			return nil, err
+		}
+		devices = append(devices, device)
+	}
+	return devices, rows.Err()
 }
 
 func (s *sqliteStore) DeleteSnapshot(ctx context.Context, space, device string) error {

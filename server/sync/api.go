@@ -87,6 +87,8 @@ type snapshotJSON struct {
 type spaceJSON struct {
 	Version   int64          `json:"version"`
 	Snapshots []snapshotJSON `json:"snapshots"`
+	// Все устройства пространства сейчас — и те, чьи снимки не менялись.
+	Devices []string `json:"devices"`
 }
 
 func (a *API) getSpace(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +111,12 @@ func (a *API) getSpace(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "snapshots", err)
 		return
 	}
-	out := spaceJSON{Version: latest, Snapshots: make([]snapshotJSON, 0, len(list))}
+	devices, err := a.store.Devices(r.Context(), space)
+	if err != nil {
+		a.fail(w, "devices", err)
+		return
+	}
+	out := spaceJSON{Version: latest, Snapshots: make([]snapshotJSON, 0, len(list)), Devices: devices}
 	for _, snap := range list {
 		out.Snapshots = append(out.Snapshots, snapshotJSON{
 			Device: snap.Device, Version: snap.Version, UpdatedAt: snap.UpdatedAt.Unix(), Blob: snap.Blob,
