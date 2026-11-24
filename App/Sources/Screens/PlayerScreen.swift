@@ -37,6 +37,12 @@ struct PlayerScreen: View {
     @State private var showsSettings = false
     @State private var showsCast = false
     @State private var mismatchDismissed = false
+    /// Панель поверх видео: озвучка и субтитры или «ещё».
+    @State private var panel: PlayerPanelKind?
+    /// Кадр подготовки поверх видео, пока оно не пошло.
+    @State private var curtain = true
+    /// Насколько плеер утянут пальцем вниз — к сворачиванию.
+    @State private var dismissDrag: CGFloat = 0
 
     private var center: PlayerCenter { model.player }
     private var video: VideoPlayerModel { center.video }
@@ -76,7 +82,10 @@ struct PlayerScreen: View {
                 VideoSurface(model: video)
                     .ignoresSafeArea()
                     .scaleEffect(filled ? fillScale(in: screen) : 1)
+                    // Открыта панель — кадр отступает назад.
+                    .scaleEffect(panel == nil ? 1 : 0.96)
                     .animation(.spring(response: 0.45, dampingFraction: 0.85), value: filled)
+                    .animation(GMotion.grow, value: panel)
                     // Поверхность VLC — UIView и забирает касания себе, до
                     // жестов плеера они бы не доходили.
                     .allowsHitTesting(false)
@@ -84,6 +93,14 @@ struct PlayerScreen: View {
                 VolumeHost()
                     .frame(width: 1, height: 1)
                     .allowsHitTesting(false)
+
+                if curtain {
+                    PlayerCurtain(url: model.images.url(
+                        request.item?.backdropPath ?? request.item?.posterPath, .backdropLarge
+                    ))
+                    // Уходит наездом в кадр: будто камера въезжает в фильм.
+                    .transition(.opacity.combined(with: .scale(scale: 1.12)))
+                }
 
                 gestureLayer(size: proxy.size)
 
@@ -146,6 +163,19 @@ struct PlayerScreen: View {
                     lockOverlay
                 }
 
+                if let panel, controlsVisible, !locked {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+                        .contentShape(.rect)
+                        .onTapGesture { closePanel() }
+                        .transition(.opacity)
+                    panelView(panel, request: request, size: proxy.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, 14 + 44 + 10)
+                        .padding(.trailing, 22)
+                        .padding(.bottom, 24)
+                }
+
                 if let offer = center.skipOffer, !locked {
                     skipButton(offer.label)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -182,7 +212,7 @@ struct PlayerScreen: View {
                             }
                         }
                         .padding(14)
-                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                        .playerChrome(.rect(cornerRadius: 16, style: .continuous))
                         .environment(\.colorScheme, .dark)
                         .padding(.horizontal, 20)
                         .padding(.top, controlsVisible ? 80 : 30)
@@ -207,7 +237,7 @@ struct PlayerScreen: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
-                            .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                            .playerChrome(.rect(cornerRadius: 16, style: .continuous))
                             .environment(\.colorScheme, .dark)
                             .padding(.horizontal, 20)
                             .padding(.top, 70)
@@ -236,6 +266,10 @@ struct PlayerScreen: View {
             // раздуть раскладку и растянуть кадр — в горизонтальном
             // положении так и было.
             .frame(width: proxy.size.width, height: proxy.size.height)
+            // Тянут вниз — плеер едет за пальцем и чуть уменьшается. Без
+            // обрезки: слои выходят за безопасную зону, и она резала бы их.
+            .scaleEffect(1 - min(dismissDrag, 500) / 2500, anchor: .top)
+            .offset(y: dismissDrag)
             .overlay {
                 if let skipBurst {
                     skipIndicator(skipBurst, size: proxy.size)
@@ -247,6 +281,7 @@ struct PlayerScreen: View {
             .animation(Motion.spring, value: center.rescue)
             .animation(Motion.spring, value: center.skipOffer?.label)
             .animation(Motion.spring, value: locked)
+            .animation(GMotion.grow, value: panel)
         }
         .statusBarHidden(!controlsVisible || locked)
         .persistentSystemOverlays(.hidden)
@@ -256,7 +291,14 @@ struct PlayerScreen: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: locked)
         .onAppear {
             initialBrightness = Brightness.level
+            // Развернули из мини-плеера — видео уже идёт, занавес не нужен.
+            curtain = !(video.status == .playing || video.status == .paused)
             scheduleHide()
+        }
+        .onChange(of: video.status) { _, status in
+            if curtain, status == .playing || status == .paused || status == .failed {
+                withAnimation(GMotion.cinematic) { curtain = false }
+            }
         }
         .onDisappear {
             countdownTask?.cancel()
@@ -274,13 +316,13 @@ struct PlayerScreen: View {
         .sheet(isPresented: $showsSettings) {
             PlaybackSettingsSheet()
                 .presentationDetents([.medium, .large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(PlayerChrome.panel)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showsCast) {
             CastSheet()
                 .presentationDetents([.medium])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(PlayerChrome.panel)
                 .preferredColorScheme(.dark)
         }
     }
@@ -328,15 +370,18 @@ struct PlayerScreen: View {
         return max(aspect / screen, screen / aspect)
     }
 
-    /// Вертикальный свайп: левая половина — яркость, правая — громкость.
-    /// Свайп вниз от верхнего края сворачивает плеер. Горизонтальные
-    /// движения и касания у нижнего края, где живут системные жесты, не
-    /// трогаются.
+    /// Вертикальный свайп: у левого края — яркость, у правого — громкость.
+    /// Вниз от верхнего края или по середине — плеер едет за пальцем и
+    /// сворачивается; отпустил рано — возвращается. Горизонтальные движения
+    /// и касания у нижнего края, где живут системные жесты, не трогаются.
     private func adjustGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 14)
             .onChanged { drag in
-                guard !locked else { return }
-                if drag.startLocation.y < size.height * 0.18 { return }
+                guard !locked, panel == nil else { return }
+                if adjustStart == nil, isDismissDrag(drag, in: size) {
+                    dismissDrag = max(0, drag.translation.height)
+                    return
+                }
                 if adjustStart == nil {
                     let vertical = abs(drag.translation.height) > abs(drag.translation.width) * 1.3
                     let y = drag.startLocation.y
@@ -357,8 +402,16 @@ struct PlayerScreen: View {
                 withAnimation(.easeOut(duration: 0.15)) { adjust = current }
             }
             .onEnded { drag in
-                if !locked, drag.startLocation.y < size.height * 0.18, drag.translation.height > 70 {
-                    center.minimize()
+                if dismissDrag > 0 {
+                    if drag.translation.height > 120 || drag.predictedEndTranslation.height > 320 {
+                        center.minimize()
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(500))
+                            dismissDrag = 0
+                        }
+                    } else {
+                        withAnimation(GMotion.grow) { dismissDrag = 0 }
+                    }
                 }
                 adjustStart = nil
                 adjustHide = Task {
@@ -367,6 +420,16 @@ struct PlayerScreen: View {
                     withAnimation(.easeOut(duration: 0.3)) { adjust = nil }
                 }
             }
+    }
+
+    /// Свайп вниз сворачивает, если начат у верхнего края или по середине
+    /// экрана: края заняты яркостью и громкостью.
+    private func isDismissDrag(_ drag: DragGesture.Value, in size: CGSize) -> Bool {
+        if dismissDrag > 0 { return true }
+        let downward = drag.translation.height > abs(drag.translation.width) * 1.3
+        guard downward else { return false }
+        let x = drag.startLocation.x / max(1, size.width)
+        return drag.startLocation.y < size.height * 0.18 || (x > 0.3 && x < 0.7)
     }
 
     private func skip(forward: Bool) {
@@ -446,7 +509,7 @@ struct PlayerScreen: View {
             .foregroundStyle(.white)
             .padding(.vertical, 16)
             .frame(width: 52)
-            .background(.ultraThinMaterial, in: .capsule)
+            .playerChrome(.capsule)
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 28)
             if adjust.kind == .brightness { Spacer() }
@@ -511,11 +574,11 @@ struct PlayerScreen: View {
     }
 
     private var minimizeButton: some View {
-        GIconButton("chevron.down", variant: .glass, help: "Свернуть") { center.minimize() }
+        ChromeButton(symbol: "chevron.down", help: "Свернуть") { center.minimize() }
     }
 
     private var closeButton: some View {
-        GIconButton("xmark", variant: .glass, help: "Закрыть") { center.close() }
+        ChromeButton(symbol: "xmark", help: "Закрыть") { center.close() }
     }
 
     private func titleBlock(_ request: PlaybackRequest) -> some View {
@@ -533,150 +596,102 @@ struct PlayerScreen: View {
         }
     }
 
+    /// Озвучка с субтитрами и «ещё» — каждая открывает свою панель,
+    /// вырастающую из кнопки. Телевизор — отдельной кнопкой, только пока
+    /// видео на нём: тогда его надо видеть.
     private var actionButtons: some View {
-        HStack(spacing: 2) {
-            if PictureInPicture.isSupported, video.castingTo == nil {
-                Button { center.startPictureInPicture() } label: {
-                    Image(systemName: "pip.enter")
-                        .frame(width: 38, height: 40)
-                }
-                .disabled(!video.canPictureInPicture)
+        HStack(spacing: 10) {
+            if video.castingTo != nil {
+                ChromeButton(symbol: "tv.inset.filled", help: "Телевизор") { showsCast = true }
+                    .symbolEffect(.pulse)
             }
-            Button { showsCast = true } label: {
-                Image(systemName: video.castingTo == nil ? "tv" : "tv.inset.filled")
-                    .foregroundStyle(.white)
-                    .symbolEffect(.pulse, isActive: video.castingTo != nil)
-                    .frame(width: 38, height: 40)
+            ChromeButton(symbol: "captions.bubble", active: panel == .tracks, help: "Озвучка и субтитры") {
+                togglePanel(.tracks)
             }
-            tracksMenu
-            moreMenu
+            ChromeButton(symbol: "ellipsis", active: panel == .more, help: "Ещё") {
+                togglePanel(.more)
+            }
         }
-        .font(.system(size: 15, weight: .semibold))
-        .padding(.horizontal, 4)
-        .background(.ultraThinMaterial, in: .capsule)
-        .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
-        .environment(\.colorScheme, .dark)
     }
 
-    /// Скорость, кадр, блокировка, звук и субтитры — всё, что нужно редко.
-    private var moreMenu: some View {
-        Menu {
-            Button {
-                filled.toggle()
-            } label: {
-                Label(filled ? "Вписать кадр" : "Кадр во весь экран",
-                      systemImage: filled ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            }
-            Menu {
-                ForEach([0.75, 1.0, 1.25, 1.5, 2.0] as [Float], id: \.self) { value in
-                    Button {
-                        video.setRate(value)
-                    } label: {
-                        let title = value == 1 ? "Обычная" : String(format: "%g×", value)
-                        if value == video.rate {
-                            Label(title, systemImage: "checkmark")
-                        } else {
-                            Text(title)
-                        }
-                    }
-                }
-            } label: {
-                Label("Скорость · \(video.rate == 1 ? "обычная" : String(format: "%g×", video.rate))",
-                      systemImage: "gauge.with.dots.needle.67percent")
-            }
-            Button { showsSettings = true } label: {
-                Label("Субтитры и звук", systemImage: "slider.horizontal.3")
-            }
-            Button { lock() } label: {
-                Label("Заблокировать экран", systemImage: "lock.fill")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 38, height: 40)
-        }
-        .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+    private func togglePanel(_ kind: PlayerPanelKind) {
+        hideTask?.cancel()
+        withAnimation(GMotion.grow) { panel = panel == kind ? nil : kind }
     }
 
-    private var tracksMenu: some View {
-        Menu {
-            let audio = video.audioTracks.filter { $0.id >= 0 }
-            if !audio.isEmpty {
-                Section("Озвучка") {
-                    ForEach(audio) { track in
-                        Button {
-                            video.selectAudio(track)
-                        } label: {
-                            if track.id == video.currentAudio {
-                                Label(track.name, systemImage: "checkmark")
-                            } else {
-                                Text(track.name)
-                            }
-                        }
-                    }
-                }
-            }
-            Section("Субтитры") {
-                Button {
-                    video.selectSubtitle(nil)
-                } label: {
-                    if video.currentSubtitle == nil {
-                        Label("Выключены", systemImage: "checkmark")
-                    } else {
-                        Text("Выключены")
-                    }
-                }
-                ForEach(video.subtitleTracks) { track in
-                    Button {
-                        video.selectSubtitle(track)
-                    } label: {
-                        if track.id == video.currentSubtitle {
-                            Label(track.name, systemImage: "checkmark")
-                        } else {
-                            Text(track.name)
-                        }
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "captions.bubble")
-                .frame(width: 38, height: 40)
-        }
-        // Обычный onTapGesture перехватил бы тап, и меню бы не открылось.
-        // Одновременный жест только откладывает скрытие управления.
-        .simultaneousGesture(TapGesture().onEnded { hideTask?.cancel() })
+    private func closePanel() {
+        withAnimation(GMotion.grow) { panel = nil }
+        scheduleHide()
     }
 
+    /// Панель растёт из своей кнопки: правый край панели — у кнопки
+    /// «Закрыть», точка роста — центр нажатой кнопки.
+    @ViewBuilder
+    private func panelView(_ kind: PlayerPanelKind, request: PlaybackRequest, size: CGSize) -> some View {
+        let width = min(320, size.width - 44)
+        // От правого края до центра кнопки: «Закрыть», промежуток, «Ещё»…
+        let fromTrailing: CGFloat = kind == .more ? 44 + 10 + 22 : 44 + 10 + 44 + 10 + 22
+        let anchor = UnitPoint(x: max(0, (width - fromTrailing) / width), y: -0.04)
+        let maxHeight = max(200, size.height - 14 - 44 - 10 - 24)
+        switch kind {
+        case .tracks:
+            PlayerPanel(anchor: anchor, width: width, maxHeight: maxHeight) {
+                TracksPanel(video: video) {
+                    closePanel()
+                    showsSettings = true
+                }
+            }
+        case .more:
+            PlayerPanel(anchor: anchor, width: width, maxHeight: maxHeight) {
+                MorePanel(
+                    video: video, filled: $filled,
+                    lock: { closePanel(); lock() },
+                    pictureInPicture: PictureInPicture.isSupported && video.castingTo == nil && video.canPictureInPicture
+                        ? { closePanel(); center.startPictureInPicture() } : nil,
+                    cast: { closePanel(); showsCast = true }
+                )
+            }
+        }
+    }
+
+    /// Крупно и уверенно: пауза — большой белый круг, перемотка — по бокам.
     private var centerButtons: some View {
-        HStack(spacing: 48) {
+        HStack(spacing: 40) {
             Button { skip(forward: false); scheduleHide() } label: {
                 Image(systemName: "gobackward.10")
-                    .font(.system(size: 28, weight: .medium))
-                    .frame(width: 56, height: 56)
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 64, height: 64)
+                    .playerChrome(Circle())
             }
+            .buttonStyle(.pressable(scale: 0.88))
             Button { video.togglePlay(); scheduleHide() } label: {
                 Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundStyle(Color(white: 0.07))
                     .contentTransition(.symbolEffect(.replace.downUp))
-                    .frame(width: 84, height: 84)
-                    .background(.ultraThinMaterial, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.18)) }
-                    .environment(\.colorScheme, .dark)
+                    .frame(width: 88, height: 88)
+                    .background(.white, in: .circle)
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
             }
             .buttonStyle(.pressable(scale: 0.9))
+            .sensoryFeedback(.impact(weight: .medium), trigger: video.status == .playing)
             Button { skip(forward: true); scheduleHide() } label: {
                 Image(systemName: "goforward.10")
-                    .font(.system(size: 28, weight: .medium))
-                    .frame(width: 56, height: 56)
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 64, height: 64)
+                    .playerChrome(Circle())
             }
+            .buttonStyle(.pressable(scale: 0.88))
         }
-        .opacity(video.status == .opening ? 0 : 1)
+        .opacity(video.status == .opening || curtain ? 0 : 1)
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 8) {
-            Scrubber(
+        VStack(spacing: 2) {
+            PlayerScrubber(
                 value: scrubbing ?? video.time,
                 duration: video.duration,
+                origin: video.time,
                 onChange: { scrubbing = $0; hideTask?.cancel() },
                 onCommit: {
                     if let target = scrubbing {
@@ -687,15 +702,14 @@ struct PlayerScreen: View {
                     scheduleHide()
                 }
             )
-            .frame(height: 28)
 
             HStack {
                 Text(Self.format(scrubbing ?? video.time))
                 Spacer()
                 Text("−" + Self.format(max(0, video.duration - (scrubbing ?? video.time))))
             }
-            .font(.system(size: 12, weight: .medium).monospacedDigit())
-            .foregroundStyle(GColor.onImageSecondary)
+            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.8))
         }
     }
 
@@ -754,17 +768,17 @@ struct PlayerScreen: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: .capsule)
+                        .playerChrome(.capsule)
                 }
                 Spacer()
                 AirPlayRoutePicker()
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: .circle)
+                    .playerChrome(.circle)
                 Button { center.minimize() } label: {
                     Image(systemName: "chevron.down")
                         .font(.headline)
                         .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: .circle)
+                        .playerChrome(.circle)
                 }
             }
             .foregroundStyle(.white)
@@ -801,7 +815,7 @@ struct PlayerScreen: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: .capsule)
+                        .playerChrome(.capsule)
                         .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(.pressable)
@@ -863,7 +877,7 @@ struct PlayerScreen: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: .capsule)
+                        .playerChrome(.capsule)
                         .overlay { Capsule().strokeBorder(.white.opacity(0.22)) }
                         .environment(\.colorScheme, .dark)
                 }
@@ -902,7 +916,7 @@ struct PlayerScreen: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
-                    .background(.ultraThinMaterial, in: .capsule)
+                    .playerChrome(.capsule)
                     .overlay { Capsule().strokeBorder(.white.opacity(0.15)) }
                     .environment(\.colorScheme, .dark)
                 }
@@ -959,7 +973,7 @@ struct PlayerScreen: View {
                 .padding(.leading, 18)
                 .padding(.trailing, 12)
                 .padding(.vertical, 12)
-                .background(.ultraThinMaterial, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
+                .playerChrome(.rect(cornerRadius: GRadius.xl, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous)
                         .strokeBorder(.white.opacity(0.16))
@@ -1001,7 +1015,7 @@ struct PlayerScreen: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: .capsule)
+            .playerChrome(.capsule)
             .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 20)
@@ -1071,7 +1085,7 @@ struct PlayerScreen: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(.ultraThinMaterial, in: .capsule)
+            .playerChrome(.capsule)
             .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             .environment(\.colorScheme, .dark)
             .padding(.bottom, controlsVisible ? 120 : 40)
@@ -1082,6 +1096,7 @@ struct PlayerScreen: View {
     // MARK: - Видимость
 
     private func toggleControls() {
+        if panel != nil { closePanel(); return }
         withAnimation(.easeInOut(duration: 0.2)) { controlsVisible.toggle() }
         scheduleHide()
     }
@@ -1092,79 +1107,15 @@ struct PlayerScreen: View {
         guard video.status == .playing else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, scrubbing == nil else { return }
+            guard !Task.isCancelled, scrubbing == nil, panel == nil else { return }
             withAnimation(.easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
 
-    static func format(_ seconds: TimeInterval) -> String {
-        let total = Int(max(0, seconds).rounded(.down))
-        let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60)
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
+    static func format(_ seconds: TimeInterval) -> String { PlayerTime.format(seconds) }
 }
 
 // MARK: - Части
-
-/// Полоса перемотки. Тонкая, пока её не трогают; под пальцем толстеет,
-/// а над бегунком всплывает время, куда попадёшь.
-private struct Scrubber: View {
-    let value: Double
-    let duration: Double
-    let onChange: (Double) -> Void
-    let onCommit: () -> Void
-
-    @State private var dragging = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let fraction = duration > 0 ? max(0, min(1, value / duration)) : 0
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.white.opacity(0.22))
-                    .frame(height: dragging ? 7 : 3)
-                Capsule()
-                    .fill(.white)
-                    .frame(width: max(0, width * fraction), height: dragging ? 7 : 3)
-                Circle()
-                    .fill(.white)
-                    .frame(width: dragging ? 20 : 12, height: dragging ? 20 : 12)
-                    .shadow(color: .black.opacity(0.35), radius: 4)
-                    .offset(x: width * fraction - (dragging ? 10 : 6))
-                if dragging {
-                    Text(PlayerScreen.format(value))
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: .capsule)
-                        .environment(\.colorScheme, .dark)
-                        .fixedSize()
-                        .offset(
-                            x: min(max(0, width * fraction - 30), width - 60),
-                            y: -34
-                        )
-                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .bottom)))
-                }
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        if !dragging { withAnimation(Motion.snappy) { dragging = true } }
-                        let x = max(0, min(width, drag.location.x))
-                        onChange(duration * x / max(1, width))
-                    }
-                    .onEnded { _ in
-                        withAnimation(Motion.snappy) { dragging = false }
-                        onCommit()
-                    }
-            )
-        }
-        .sensoryFeedback(.selection, trigger: dragging)
-    }
-}
 
 /// Вращающаяся белая дуга — ожидание данных.
 private struct LoadingArc: View {

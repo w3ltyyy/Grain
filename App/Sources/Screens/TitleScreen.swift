@@ -167,7 +167,7 @@ struct TitleScreen: View {
             StillViewer(stills: stills, anchor: $stillAnchor, current: $viewingStill,
                         images: model.images, namespace: stillsSpace)
         }
-        .tabBarVisible(viewingStill == nil)
+        .tabBarHidden(viewingStill != nil)
         // Кнопка «назад» навигации висит над всем — в просмотрщике она лишняя.
         .navigationBarBackButtonHidden(viewingStill != nil)
         .background(GColor.ground)
@@ -436,10 +436,18 @@ struct TitleScreen: View {
                             Task { await startWatching(target: defaultTarget, forceSheet: false) }
                         }
                     } label: {
-                        GButtonLabel(
-                            title: watch == .searching ? "Ищем раздачи…" : watchTitle,
-                            symbol: "play.fill", size: size, isLoading: watch == .searching
-                        )
+                        // Не влезает «Продолжить с 1:36» рядом с тремя
+                        // кнопками — остаётся «С 1:36», а не «Продолжи…».
+                        ViewThatFits(in: .horizontal) {
+                            GButtonLabel(
+                                title: watch == .searching ? "Ищем раздачи…" : watchTitle,
+                                symbol: "play.fill", size: size, isLoading: watch == .searching
+                            )
+                            GButtonLabel(
+                                title: watch == .searching ? "Ищем…" : watchShortTitle,
+                                symbol: "play.fill", size: size, isLoading: watch == .searching
+                            )
+                        }
                         .frame(maxWidth: GPlatform.isMac ? nil : .infinity)
                         .contentTransition(.opacity)
                     }
@@ -659,6 +667,16 @@ struct TitleScreen: View {
         }
         guard show != nil, let target = defaultTarget else { return "Смотреть" }
         return "Смотреть S\(target.season)E\(target.episode)"
+    }
+
+    /// Короткая подпись, когда полная не влезает.
+    private var watchShortTitle: String {
+        if let resume = resumable {
+            if let season = resume.season, let episode = resume.episode { return "S\(season)E\(episode)" }
+            return "С \(Self.clock(resume.position))"
+        }
+        guard show != nil, let target = defaultTarget else { return "Смотреть" }
+        return "S\(target.season)E\(target.episode)"
     }
 
     /// Последнее недосмотренное в этом тайтле — его и продолжаем.

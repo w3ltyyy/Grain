@@ -59,6 +59,17 @@ extension View {
         #endif
     }
 
+    /// Спрятать панель вкладок, пока `hidden`; иначе решает экран глубже.
+    /// `tabBarVisible(true)` перебил бы его: карточка с ним показывала
+    /// панель поверх экрана подготовки.
+    func tabBarHidden(_ hidden: Bool) -> some View {
+        #if os(iOS)
+        toolbar(hidden ? .hidden : .automatic, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
     /// Панель вкладок iPhone. На Mac вкладок нет — своя панель внизу окна.
     func tabBarVisible(_ visible: Bool) -> some View {
         #if os(iOS)

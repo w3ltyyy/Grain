@@ -15,7 +15,13 @@ struct PlayerHost: ViewModifier {
 
             if center.isActive, center.mode == .full {
                 PlayerScreen()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // Входит из кадра подготовки: тот же кадр проступает
+                    // поверх и уходит наездом в видео. Уходит — вниз, к
+                    // мини-плееру.
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.97)),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
                     .zIndex(1)
             }
         }

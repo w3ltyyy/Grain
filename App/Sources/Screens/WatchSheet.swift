@@ -31,7 +31,10 @@ struct WatchSheet: View {
     /// Раскрыты ли перевод, качество и раздачи.
     @State private var expanded: Bool
     @State private var detent: PresentationDetent
+    /// Основной цвет кадра — для кнопки «Смотреть», как в карточке.
+    @State private var filmColor: Color?
     @Namespace private var tierPill
+    @Namespace private var voicePill
 
     init(
         title: String,
@@ -78,12 +81,22 @@ struct WatchSheet: View {
         return list
     }
 
-    private static let compact = PresentationDetent.height(336)
+    private static let compact = PresentationDetent.height(420)
+
+    /// Кадр сверху — когда лист открыт сам по себе. Вложенный в другой лист
+    /// (под панелью навигации) он обходится строкой с названием.
+    private var showsFrame: Bool { sizesItself && item?.backdropPath != nil }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header
+            VStack(alignment: .leading, spacing: 26) {
+                if showsFrame {
+                    frameHeader
+                        .padding(.horizontal, -(GSpace.l + 4))
+                        .padding(.top, -(GSpace.xl + 2))
+                } else {
+                    header
+                }
                 if let notice {
                     Label(notice, systemImage: "exclamationmark.circle")
                         .font(.gCallout)
@@ -109,6 +122,11 @@ struct WatchSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollDisabled(!expanded)
+        .background(GColor.surface)
+        .task(id: item?.id) {
+            let url = model.images.url(item?.backdropPath, .backdropLarge)
+            if let color = await FilmColor.of(url) { withAnimation(GMotion.cinematic) { filmColor = color } }
+        }
         // Кнопка закреплена внизу: «Смотреть» под пальцем в любом состоянии.
         .safeAreaInset(edge: .bottom) { dock }
         .sensoryFeedback(.selection, trigger: voiceKey)
@@ -144,7 +162,6 @@ struct WatchSheet: View {
                     .frame(width: 46, height: 69)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text("Как смотреть").gEyebrowStyle()
                 Text(title)
                     .font(.system(size: 20, weight: .bold))
                     .tracking(-0.3)
@@ -158,6 +175,44 @@ struct WatchSheet: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    /// Кадр фильма во всю ширину листа, название — на нём. Лист начинается
+    /// с того же кадра, что и карточка, а не с анкеты.
+    private var frameHeader: some View {
+        CatalogImage(url: model.images.url(item?.backdropPath, .backdropLarge))
+            .frame(height: GPlatform.isMac ? 150 : 172)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.25), location: 0),
+                        .init(color: .black.opacity(0.05), location: 0.35),
+                        .init(color: GColor.surface.opacity(0.85), location: 0.82),
+                        .init(color: GColor.surface, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 24, weight: .bold))
+                        .tracking(-0.5)
+                        .foregroundStyle(GColor.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if let target {
+                        Text("Сезон \(target.season) · Серия \(target.episode)")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GColor.textSecondary)
+                    }
+                }
+                .padding(.horizontal, GSpace.l + 4)
+                .padding(.bottom, 2)
+            }
+            .overlay { FilmGrain().opacity(0.25).allowsHitTesting(false) }
     }
 
     // MARK: - Свёрнутый вид
@@ -204,7 +259,7 @@ struct WatchSheet: View {
     private var voices: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                SectionLabel(text: "Озвучка")
+                heading("Озвучка")
                 if options.voices.count > 6 {
                     GButton(showsAllVoices ? "Свернуть" : "Все \(options.voices.count)", variant: .ghost, size: .small) {
                         withAnimation(Motion.spring) { showsAllVoices.toggle() }
@@ -212,17 +267,24 @@ struct WatchSheet: View {
                     .fixedSize()
                 }
             }
-            VStack(spacing: 0) {
+            // Без линий и рамки: выбранный перевод отмечен плашкой, которая
+            // переезжает за пальцем.
+            VStack(spacing: 2) {
                 ForEach(Array(visibleVoices.enumerated()), id: \.element.id) { index, item in
                     voiceRow(item, isBest: index == 0)
-                    if index < visibleVoices.count - 1 { GDivider(inset: 14) }
                 }
             }
-            .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
-            }
+            .padding(.horizontal, -10)
         }
+    }
+
+    /// Заголовок раздела — словом, а не капслоком.
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 17, weight: .semibold))
+            .tracking(-0.2)
+            .foregroundStyle(GColor.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Перевод строкой: название, до какого качества и сколько сидов.
@@ -236,26 +298,29 @@ struct WatchSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(item.identity.label)
-                            .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                            .font(.system(size: 16, weight: selected ? .semibold : .medium))
                             .foregroundStyle(GColor.textPrimary)
                             .lineLimit(1)
                         if isBest { GBadge("Лучший").accessibilityLabel("Лучший выбор") }
                     }
                     Text(voiceSubtitle(item))
-                        .font(.gCaption.monospacedDigit())
-                        .foregroundStyle(GColor.textTertiary)
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
-                SignalBars(level: peak.map { SourceHealth.level(seeders: $0.peakSeeders, health: $0.health) } ?? 0)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(GColor.textPrimary)
-                    .opacity(selected ? 1 : 0)
-                    .frame(width: 16)
+                SignalBars(level: peak.map { SourceHealth.level(seeders: $0.peakSeeders, health: $0.health) } ?? 0, size: 14)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(minHeight: 52)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: GRadius.m + 2, style: .continuous)
+                        .fill(GColor.raised)
+                        .matchedGeometryEffect(id: "voice", in: voicePill)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.pressable(scale: 0.98))
@@ -281,7 +346,7 @@ struct WatchSheet: View {
             let shown = showsAllReleases ? Array(all.prefix(12)) : Array(all.prefix(3))
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    SectionLabel(text: "Раздачи · \(chosen.tier.label)")
+                    heading("Раздачи \(chosen.tier.label)")
                     if all.count > 3 {
                         GButton(showsAllReleases ? "Свернуть" : "Все \(all.count)", variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { showsAllReleases.toggle() }
@@ -289,27 +354,20 @@ struct WatchSheet: View {
                         .fixedSize()
                     }
                 }
-                VStack(spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.element.infoHash) { index, candidate in
+                VStack(spacing: 6) {
+                    ForEach(shown, id: \.infoHash) { candidate in
                         Button {
                             onStart(voice, chosen.starting(with: candidate))
                         } label: {
                             releaseRow(candidate, isDefault: candidate.infoHash == chosen.best.infoHash)
+                                .background(GColor.raised, in: .rect(cornerRadius: GRadius.m + 2, style: .continuous))
                         }
                         .buttonStyle(.pressable(scale: 0.98))
-                        if index < shown.count - 1 {
-                            GDivider(inset: 50)
-                        }
                     }
                 }
-                .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                        .strokeBorder(GColor.hairline)
-                }
-                Text("Нажмите на раздачу, чтобы запустить именно её. Остальные откроются вместе с ней как запасные — если она застрянет, Grain перейдёт на живую.")
-                    .font(.gCaption)
-                    .foregroundStyle(GColor.textTertiary)
+                Text("Нажмите, чтобы запустить именно эту. Остальные станут запасными.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
             }
         }
     }
@@ -324,21 +382,23 @@ struct WatchSheet: View {
                     .foregroundStyle(GColor.textPrimary)
                     .lineLimit(1)
                 Text(releaseDetails(candidate))
-                    .font(.gCaption.monospacedDigit())
-                    .foregroundStyle(GColor.textTertiary)
+                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(GColor.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
             if isDefault {
                 GBadge("Основная")
             } else {
-                Image(systemName: "play.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(GColor.textTertiary)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .frame(width: 32, height: 32)
+                    .background(GColor.surface, in: .circle)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .contentShape(.rect)
     }
 
@@ -413,19 +473,21 @@ struct WatchSheet: View {
         .padding(.horizontal, GSpace.l + 4)
         .padding(.top, GSpace.m + 2)
         .padding(.bottom, GSpace.s + 2)
+        // Плотный низ, растворяющийся вверх: список уходит под кнопку без
+        // линии и стекла.
         .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(GColor.hairline).frame(height: 1)
-                }
-                .ignoresSafeArea()
+            LinearGradient(
+                stops: [.init(color: GColor.surface.opacity(0), location: 0), .init(color: GColor.surface, location: 0.28)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .padding(.top, -24)
+            .ignoresSafeArea()
         }
     }
 
     private var qualitySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Качество")
+            heading("Качество")
             quality
         }
     }
@@ -441,9 +503,9 @@ struct WatchSheet: View {
                     Button {
                         withAnimation(Motion.spring) { tier = item.tier }
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Text(item.tier.label)
-                                .font(.subheadline.weight(.bold))
+                                .font(.system(size: 16, weight: .bold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             HStack(spacing: 4) {
@@ -452,14 +514,14 @@ struct WatchSheet: View {
                                     size: 9, tint: selected ? GColor.onPrimary : nil
                                 )
                                 Text(episodeSize(item.best))
-                                    .font(.caption2.monospacedDigit())
+                                    .font(.system(size: 12, weight: .medium).monospacedDigit())
                                     .lineLimit(1)
                             }
                             .opacity(0.85)
                         }
                         .foregroundStyle(selected ? GColor.onPrimary : GColor.textPrimary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 11)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
@@ -467,10 +529,7 @@ struct WatchSheet: View {
                                     .matchedGeometryEffect(id: "tier", in: tierPill)
                             } else {
                                 RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
-                                    .fill(GColor.surface)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
-                                    }
+                                    .fill(GColor.raised)
                             }
                         }
                     }
@@ -501,10 +560,10 @@ struct WatchSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "play.fill")
-                    .font(.headline)
+                    .font(.system(size: 17, weight: .bold))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Смотреть")
-                        .font(.headline)
+                        .font(.system(size: 17, weight: .semibold))
                     if expanded, let voice, let chosen = selectedTier {
                         Text("\(voice.identity.label) · \(chosen.tier.label)")
                             .font(.caption.weight(.medium))
@@ -516,21 +575,16 @@ struct WatchSheet: View {
                 if expanded {
                     Spacer(minLength: 0)
                     if let chosen = selectedTier {
-                        SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: GColor.onPrimary)
+                        SignalBars(level: SourceHealth.level(chosen.best), size: 16, tint: Color(white: 0.07))
                     }
                 }
             }
-            .foregroundStyle(GColor.onPrimary)
-            .padding(.horizontal, 18)
-            .padding(.vertical, expanded ? 12 : 15)
+            .padding(.vertical, expanded ? 8 : 6)
             .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                    .fill(GColor.primaryFill)
-                    .opacity(selectedTier == nil ? 0.35 : 1)
-            }
         }
-        .buttonStyle(.pressable(scale: 0.97))
+        // Цвета фильма — как «Смотреть» в карточке.
+        .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
+        .opacity(selectedTier == nil ? 0.4 : 1)
         .disabled(selectedTier == nil)
     }
 }
@@ -601,8 +655,8 @@ private struct SelfSizing: ViewModifier {
             content
                 .presentationDetents([compact, .large], selection: $detent)
                 .presentationDragIndicator(.visible)
-                .presentationBackground(.ultraThinMaterial)
-                .closableSheet(width: 560, height: expanded ? 740 : 330)
+                .presentationBackground(GColor.surface)
+                .closableSheet(width: 560, height: expanded ? 740 : 440)
         } else {
             content
         }

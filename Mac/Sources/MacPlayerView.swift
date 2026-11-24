@@ -24,6 +24,12 @@ struct MacPlayerView: View {
     /// выезжают меню и заголовок окна, и щелчки в ней достаются ей, а не
     /// кнопкам плеера. Панель в этом режиме опускается ниже полосы.
     @State private var isFullScreen = false
+    /// Панель поверх видео: озвучка с субтитрами (сверху) или скорость (снизу).
+    @State private var panel: MacPanel?
+    /// Кадр подготовки поверх видео, пока оно не пошло.
+    @State private var curtain = true
+
+    private enum MacPanel: Equatable { case tracks, rate }
     @FocusState private var focused: Bool
 
     private var center: PlayerCenter { model.player }
@@ -43,13 +49,23 @@ struct MacPlayerView: View {
             PictureInPictureLayer(pip: video.pictureInPicture)
                 .allowsHitTesting(false)
             VideoSurface(model: video)
+                .scaleEffect(panel == nil ? 1 : 0.97)
+                .animation(GMotion.grow, value: panel)
                 .allowsHitTesting(false)
 
-            // Щелчки по кадру: один — пауза, два — на весь экран.
+            if curtain {
+                PlayerCurtain(url: model.images.url(
+                    center.request?.item?.backdropPath ?? center.request?.item?.posterPath, .backdropLarge
+                ))
+                .transition(.opacity.combined(with: .scale(scale: 1.12)))
+            }
+
+            // Щелчки по кадру: один — пауза, два — на весь экран. При
+            // открытой панели щелчок мимо неё только закрывает её.
             Color.clear
                 .contentShape(.rect)
-                .onTapGesture(count: 2) { toggleFullScreen() }
-                .onTapGesture { togglePlay() }
+                .onTapGesture(count: 2) { if panel == nil { toggleFullScreen() } }
+                .onTapGesture { panel == nil ? togglePlay() : closePanel() }
 
             if video.status == .opening || video.status == .buffering, center.switchingTo == nil {
                 waiting
@@ -68,6 +84,10 @@ struct MacPlayerView: View {
                 .opacity(controlsVisible ? 1 : 0)
                 .allowsHitTesting(controlsVisible)
 
+            if let panel, controlsVisible {
+                panelView(panel)
+            }
+
             overlays
 
             if video.pictureInPicture.isActive || video.pictureInPicture.isStarting {
@@ -84,7 +104,13 @@ struct MacPlayerView: View {
         .focused($focused)
         .onAppear {
             focused = true
+            curtain = !(video.status == .playing || video.status == .paused)
             reveal()
+        }
+        .onChange(of: video.status) { _, status in
+            if curtain, status == .playing || status == .paused || status == .failed {
+                withAnimation(GMotion.cinematic) { curtain = false }
+            }
         }
         .onDisappear {
             hideTask?.cancel()
@@ -118,6 +144,7 @@ struct MacPlayerView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: nextPhase)
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: center.rescue)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: flash)
+        .animation(GMotion.grow, value: panel)
         .sheet(isPresented: $showsSettings) {
             PlaybackSettingsSheet()
                 .environment(model)
@@ -146,7 +173,7 @@ struct MacPlayerView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            roundButton("chevron.down", help: "Свернуть плеер") { center.minimize() }
+            ChromeButton(symbol: "chevron.down", size: 40, help: "Свернуть плеер") { center.minimize() }
             if let request = center.request {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(request.title)
@@ -163,19 +190,18 @@ struct MacPlayerView: View {
                 }
             }
             Spacer(minLength: 12)
-            HStack(spacing: 2) {
-                tracksMenu
+            HStack(spacing: 8) {
+                ChromeButton(symbol: "captions.bubble", size: 40, active: panel == .tracks,
+                             help: "Озвучка и субтитры") { togglePanel(.tracks) }
                 if PictureInPicture.isSupported {
-                    capsuleButton("pip.enter", help: "Картинка в картинке") { center.startPictureInPicture() }
+                    ChromeButton(symbol: "pip.enter", size: 40, help: "Картинка в картинке") { center.startPictureInPicture() }
                         .disabled(!video.canPictureInPicture)
+                        .opacity(video.canPictureInPicture ? 1 : 0.45)
                 }
-                capsuleButton("slider.horizontal.3", help: "Субтитры и звук") { showsSettings = true }
-                capsuleButton("arrow.up.left.and.arrow.down.right", help: "На весь экран (F)") { toggleFullScreen() }
+                ChromeButton(symbol: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                             size: 40, help: "На весь экран (F)") { toggleFullScreen() }
+                ChromeButton(symbol: "xmark", size: 40, help: "Закрыть плеер") { center.close() }
             }
-            .padding(.horizontal, 4)
-            .background(.ultraThinMaterial, in: .capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
-            roundButton("xmark", help: "Закрыть плеер") { center.close() }
         }
     }
 
@@ -195,27 +221,28 @@ struct MacPlayerView: View {
                     reveal()
                 }
             )
-            .frame(height: 22)
+            .frame(height: 30)
 
             HStack(spacing: 18) {
                 HStack(spacing: 6) {
                     plainButton("gobackward.10", size: 18, help: "Назад на 10 секунд (←)") { skip(-10) }
                     Button { togglePlay() } label: {
                         Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: 22, weight: .bold))
                             .contentTransition(.symbolEffect(.replace))
-                            .foregroundStyle(.black)
-                            .frame(width: 46, height: 46)
+                            .foregroundStyle(Color(white: 0.07))
+                            .frame(width: 52, height: 52)
                             .background(.white, in: .circle)
+                            .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable(scale: 0.9))
                     .help("Пауза (пробел)")
                     plainButton("goforward.10", size: 18, help: "Вперёд на 10 секунд (→)") { skip(10) }
                 }
 
                 (Text(Self.format(scrubbing ?? video.time)).foregroundStyle(.white)
-                    + Text("  /  \(Self.format(video.duration))").foregroundStyle(GColor.onImageSecondary))
-                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    + Text("  /  \(Self.format(video.duration))").foregroundStyle(.white.opacity(0.6)))
+                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
                     .contentTransition(.numericText())
 
                 Spacer(minLength: 8)
@@ -240,61 +267,65 @@ struct MacPlayerView: View {
         }
     }
 
-    private var tracksMenu: some View {
-        Menu {
-            let audio = video.audioTracks.filter { $0.id >= 0 }
-            if !audio.isEmpty {
-                Section("Озвучка") {
-                    ForEach(audio) { track in
-                        Toggle(track.name, isOn: Binding(
-                            get: { track.id == video.currentAudio },
-                            set: { _ in video.selectAudio(track) }
-                        ))
-                    }
-                }
-            }
-            Section("Субтитры") {
-                Toggle("Выключены", isOn: Binding(
-                    get: { video.currentSubtitle == nil },
-                    set: { _ in video.selectSubtitle(nil) }
-                ))
-                ForEach(video.subtitleTracks) { track in
-                    Toggle(track.name, isOn: Binding(
-                        get: { track.id == video.currentSubtitle },
-                        set: { _ in video.selectSubtitle(track) }
-                    ))
-                }
-            }
-        } label: {
-            Image(systemName: "captions.bubble")
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 34, height: 34)
+    /// Скорость — кнопкой с текущим значением; выбор вырастает панелью
+    /// над ней.
+    private var rateMenu: some View {
+        Button { togglePanel(.rate) } label: {
+            Text(video.rate == 1 ? "1×" : String(format: "%g×", video.rate))
+                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .foregroundStyle(panel == .rate ? Color(white: 0.07) : .white)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 34)
+                .background(panel == .rate ? AnyShapeStyle(Color.white) : AnyShapeStyle(PlayerChrome.fill), in: .capsule)
+                .overlay { Capsule().strokeBorder(panel == .rate ? .clear : PlayerChrome.stroke) }
+                .contentShape(.capsule)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help("Озвучка и субтитры")
+        .buttonStyle(.pressable(scale: 0.92))
+        .help("Скорость")
     }
 
-    private var rateMenu: some View {
-        Menu {
-            ForEach([0.75, 1.0, 1.25, 1.5, 2.0] as [Float], id: \.self) { value in
-                Toggle(value == 1 ? "Обычная" : String(format: "%g×", value), isOn: Binding(
-                    get: { video.rate == value },
-                    set: { _ in video.setRate(value) }
-                ))
+    private func togglePanel(_ kind: MacPanel) {
+        withAnimation(GMotion.grow) { panel = panel == kind ? nil : kind }
+        reveal(keep: true)
+    }
+
+    private func closePanel() {
+        withAnimation(GMotion.grow) { panel = nil }
+        reveal()
+    }
+
+    /// Озвучка растёт вниз из своей кнопки в верхней панели, скорость —
+    /// вверх из своей в нижней.
+    @ViewBuilder
+    private func panelView(_ kind: MacPanel) -> some View {
+        switch kind {
+        case .tracks:
+            // Кнопка озвучки — первая в ряду из четырёх (или трёх без
+            // «картинки в картинке») по 40 pt через 8.
+            let buttons: CGFloat = PictureInPicture.isSupported ? 4 : 3
+            let fromTrailing = 24 + (buttons - 1) * 48 + 20
+            PlayerPanel(anchor: UnitPoint(x: max(0, (340 - fromTrailing) / 340), y: -0.04), width: 340, maxHeight: 460) {
+                TracksPanel(video: video) {
+                    closePanel()
+                    showsSettings = true
+                }
             }
-        } label: {
-            Text(video.rate == 1 ? "1×" : String(format: "%g×", video.rate))
-                .font(.callout.weight(.semibold).monospacedDigit())
-                .frame(minWidth: 34)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.top, (isFullScreen ? 44 : 18) + 40 + 10)
+            .padding(.trailing, 24)
+        case .rate:
+            PlayerPanel(anchor: UnitPoint(x: 0.5, y: 1.06), width: 300) {
+                VStack(alignment: .leading, spacing: 6) {
+                    PanelHeading(text: "Скорость")
+                    RateRow(video: video)
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.bottom, 20 + 52 + 12)
+            .padding(.trailing, 24 + 110)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help("Скорость")
     }
 
     private var volumeControl: some View {
@@ -388,7 +419,7 @@ struct MacPlayerView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 11)
-                .background(.ultraThinMaterial, in: .capsule)
+                .playerChrome(.capsule)
                 .environment(\.colorScheme, .dark)
             }
         }
@@ -454,7 +485,7 @@ struct MacPlayerView: View {
         .padding(.leading, 20)
         .padding(.trailing, 14)
         .padding(.vertical, 14)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+        .playerChrome(.rect(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.16))
         }
@@ -524,7 +555,7 @@ struct MacPlayerView: View {
         }
         .foregroundStyle(.white)
         .padding(32)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+        .playerChrome(.rect(cornerRadius: 22, style: .continuous))
         .environment(\.colorScheme, .dark)
     }
 
@@ -577,7 +608,7 @@ struct MacPlayerView: View {
         .foregroundStyle(.white)
         .frame(minWidth: 96, minHeight: 96)
         .padding(.horizontal, 14)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+        .playerChrome(.rect(cornerRadius: 22, style: .continuous))
         .environment(\.colorScheme, .dark)
     }
 
@@ -597,7 +628,7 @@ struct MacPlayerView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 11)
         .frame(maxWidth: 560)
-        .background(.ultraThinMaterial, in: .capsule)
+        .playerChrome(.capsule)
         .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
         .transition(.move(edge: .top).combined(with: .opacity))
         .environment(\.colorScheme, .dark)
@@ -610,7 +641,7 @@ struct MacPlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 11)
-                .background(.ultraThinMaterial, in: .capsule)
+                .playerChrome(.capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(accent ? 0.4 : 0.15)) }
                 .environment(\.colorScheme, .dark)
         }
@@ -659,6 +690,7 @@ struct MacPlayerView: View {
         case .downArrow:
             changeVolume(by: -10)
         case .escape:
+            if panel != nil { closePanel(); return .handled }
             if isFullScreen { toggleFullScreen() } else { center.minimize() }
         default:
             switch press.characters.lowercased() {
@@ -739,7 +771,7 @@ struct MacPlayerView: View {
         guard !keep else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, video.status == .playing, scrubbing == nil else { return }
+            guard !Task.isCancelled, video.status == .playing, scrubbing == nil, panel == nil else { return }
             controlsVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -749,12 +781,7 @@ struct MacPlayerView: View {
         (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil)
     }
 
-    static func format(_ seconds: TimeInterval) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = Int(seconds)
-        let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60)
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
+    static func format(_ seconds: TimeInterval) -> String { PlayerTime.format(seconds) }
 }
 
 // MARK: - Кнопка под курсором
@@ -808,20 +835,20 @@ private struct MacScrubber: View {
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(.white.opacity(0.22))
-                    .frame(height: active ? 7 : 4)
+                    .frame(height: active ? 10 : 5)
                 if let hover, !dragging {
                     Capsule()
                         .fill(.white.opacity(0.18))
-                        .frame(width: hover, height: active ? 7 : 4)
+                        .frame(width: hover, height: active ? 10 : 5)
                 }
                 Capsule()
                     .fill(.white)
-                    .frame(width: max(0, width * fraction), height: active ? 7 : 4)
+                    .frame(width: max(0, width * fraction), height: active ? 10 : 5)
                 ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
                     if duration > 0 {
                         Rectangle()
                             .fill(.black.opacity(0.7))
-                            .frame(width: 2, height: active ? 7 : 4)
+                            .frame(width: 2, height: active ? 10 : 5)
                             .offset(x: width * chapter.start / duration - 1)
                     }
                 }
@@ -863,12 +890,12 @@ private struct MacScrubber: View {
         let chapter = chapters.last { $0.start <= time }?.name
         let label = [MacPlayerView.format(time), chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return Text(label)
-            .font(.caption.weight(.semibold).monospacedDigit())
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(.ultraThinMaterial, in: .capsule)
-            .environment(\.colorScheme, .dark)
+            .font(.system(size: 13, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .playerChrome(.capsule)
             .fixedSize()
-            .offset(x: min(max(0, x - 40), width - 90), y: -26)
+            .offset(x: min(max(0, x - 40), width - 100), y: -34)
     }
 }
