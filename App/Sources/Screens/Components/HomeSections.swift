@@ -120,7 +120,7 @@ struct CategoryTile: View {
         .clipShape(.rect(cornerRadius: GRadius.card, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: GRadius.card, style: .continuous)
-                .strokeBorder(isSelected ? .white.opacity(0.95) : .white.opacity(0.1), lineWidth: isSelected ? 2 : 1)
+                .strokeBorder(isSelected ? .white.opacity(0.95) : .clear, lineWidth: isSelected ? 2.5 : 0)
         }
         .hoverLift()
         .environment(\.colorScheme, .dark)

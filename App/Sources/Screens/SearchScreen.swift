@@ -157,15 +157,29 @@ struct SearchScreen: View {
                 .padding(.horizontal, GSpace.gutter)
             }
             if !trending.isEmpty {
+                // Чарт недели: три строки с номером и постером, листается
+                // вбок колонками. Нажатие сразу открывает фильм — не нужно
+                // искать то, что и так видно.
                 VStack(alignment: .leading, spacing: GSpace.m) {
-                    GSectionHeader("Часто ищут", subtitle: "Тренды этой недели")
-                    FlowLayout(spacing: GSpace.s) {
-                        ForEach(trending.prefix(10)) { item in
-                            GChip(item.title, symbol: "arrow.up.right") { query = item.title }
+                    GSectionHeader("Сейчас ищут", subtitle: "Тренды этой недели")
+                        .padding(.horizontal, GSpace.gutter)
+                    ScrollView(.horizontal) {
+                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(GPlatform.isMac ? 84 : 76), spacing: GSpace.s), count: 3),
+                                  spacing: GSpace.l) {
+                            ForEach(Array(trending.prefix(12).enumerated()), id: \.element.id) { index, item in
+                                NavigationLink(value: Route.title(item)) {
+                                    ChartRow(rank: index + 1, item: item, images: model.images)
+                                }
+                                .buttonStyle(.pressable(scale: 0.97))
+                            }
                         }
+                        .scrollTargetLayout()
+                        .padding(.horizontal, GSpace.gutter)
                     }
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.viewAligned)
+                    .horizontalScrollRegion()
                 }
-                .padding(.horizontal, GSpace.gutter)
             }
             VStack(alignment: .leading, spacing: GSpace.m) {
                 GSectionHeader("Жанры", subtitle: "Популярное в каждом жанре")
@@ -247,9 +261,6 @@ struct SearchScreen: View {
                 .frame(height: GPlatform.isMac ? 300 : 230)
                 .frame(maxWidth: .infinity)
                 .clipShape(.rect(cornerRadius: GRadius.xl, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous).strokeBorder(.white.opacity(0.08))
-                }
                 .environment(\.colorScheme, .dark)
                 .matchedTransitionSource(id: source, in: zoom)
                 .hoverLift(1.01)
@@ -375,5 +386,37 @@ struct SearchScreen: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// Строка чарта: крупный номер, постер, название и год с типом.
+private struct ChartRow: View {
+    let rank: Int
+    let item: MediaSummary
+    let images: TMDBImages
+
+    var body: some View {
+        HStack(spacing: GSpace.m) {
+            Text("\(rank)")
+                .font(.system(size: 26, weight: .bold).monospacedDigit())
+                .foregroundStyle(GColor.textSecondary)
+                .frame(width: 34, alignment: .trailing)
+            RemoteImage(url: images.url(item.posterPath, .posterSmall))
+                .frame(width: GPlatform.isMac ? 52 : 48, height: GPlatform.isMac ? 78 : 72)
+                .clipShape(.rect(cornerRadius: GRadius.s, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(2)
+                Text([item.year.map(String.init), item.kind == .movie ? "Фильм" : "Сериал"]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: GPlatform.isMac ? 340 : 300, alignment: .leading)
+        .contentShape(.rect)
     }
 }

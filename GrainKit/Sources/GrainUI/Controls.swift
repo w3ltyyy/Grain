@@ -85,18 +85,17 @@ public struct GSegmented<Option: Hashable>: View {
                             Image(systemName: name).font(.system(size: 11, weight: .semibold))
                         }
                         Text(title(option))
-                            .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                            .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize()
                     }
-                    .foregroundStyle(selected ? GColor.textPrimary : GColor.textSecondary)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 6)
+                    .foregroundStyle(selected ? GColor.onPrimary : GColor.textSecondary)
+                    .padding(.horizontal, 15)
+                    .frame(minHeight: GPlatform.isMac ? 28 : 34)
                     .background {
                         if selected {
                             Capsule()
-                                .fill(GColor.raised)
-                                .overlay { Capsule().strokeBorder(GColor.hairlineStrong) }
+                                .fill(GColor.primaryFill)
                                 .matchedGeometryEffect(id: "pill", in: pill)
                         }
                     }
@@ -106,8 +105,8 @@ public struct GSegmented<Option: Hashable>: View {
             }
         }
         .padding(3)
-        .background(GColor.surface, in: .capsule)
-        .overlay { Capsule().strokeBorder(GColor.hairline) }
+        // Без рамки: дорожка — графит, выбранное — светлая капсула.
+        .background(GColor.raised, in: .capsule)
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
@@ -249,12 +248,12 @@ public struct GTextField: View {
         HStack(spacing: GSpace.s) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(focused ? GColor.textPrimary : GColor.textTertiary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(focused ? GColor.textPrimary : GColor.textSecondary)
             }
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(.gBody)
+                .font(.system(size: GPlatform.isMac ? 15 : 16, weight: .medium))
                 #if os(iOS)
                 .submitLabel(.search)
                 #endif
@@ -264,20 +263,17 @@ public struct GTextField: View {
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(GColor.textTertiary)
+                        .font(.system(size: 17))
+                        .foregroundStyle(GColor.textSecondary)
                 }
                 .buttonStyle(.plain)
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
-        .padding(.horizontal, GSpace.m)
-        .frame(height: GPlatform.isMac ? 38 : 44)
-        .background(GColor.surface, in: .rect(cornerRadius: GRadius.m, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: GRadius.m, style: .continuous)
-                .strokeBorder(focused ? GColor.hairlineStrong : GColor.hairline, lineWidth: focused ? 1.5 : 1)
-        }
+        .padding(.horizontal, GSpace.l)
+        .frame(height: GPlatform.isMac ? 42 : 50)
+        // Капсула без рамки, как кнопки; в фокусе заливка светлеет.
+        .background(focused ? GColor.textPrimary.opacity(0.13) : GColor.raised, in: .capsule)
         .animation(GMotion.fade, value: focused)
         .animation(GMotion.snappy, value: text.isEmpty)
         .contentShape(.rect)
@@ -312,9 +308,9 @@ public struct GSearchField: View {
                     Text("⌘F")
                         .font(.system(size: 11, weight: .medium).monospaced())
                         .foregroundStyle(GColor.textTertiary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(GColor.hairlineStrong) }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(GColor.surface, in: .capsule)
                         .padding(.trailing, GSpace.m)
                         .allowsHitTesting(false)
                 }

@@ -29,10 +29,9 @@ struct ProfileScreen: View {
                 LazyVStack(alignment: .leading, spacing: GSpace.xl + 2) {
                     header
                     continueRow.pageColumn()
-                    yearCard
+                    board
                         .padding(.horizontal, GSpace.gutter)
                         .pageColumn()
-                    watchlistRow.pageColumn()
                     diary.pageColumn()
                 }
                 .padding(.bottom, GSpace.xxxl)
@@ -137,7 +136,6 @@ struct ProfileScreen: View {
                     .lineLimit(2)
                     .padding(.top, -GSpace.s)
 
-                if hasStats { stats.transition(.opacity) }
             }
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, GSpace.gutter + 4)
@@ -205,6 +203,264 @@ struct ProfileScreen: View {
 
     private var yearRecap: WatchRecap {
         WatchRecap(history: model.history, year: Calendar.current.component(.year, from: Date()))
+    }
+
+    /// Профиль плитками, как пульт настроек: в каждой одно значение крупно и
+    /// картинка к нему. Информации много, но она разложена по ячейкам, а не
+    /// идёт сплошным текстом.
+    @ViewBuilder
+    private var board: some View {
+        let recap = yearRecap
+        let finished = model.history.finishedCount
+        let weeks = Self.weeklyHours(model.history)
+        let hasWeeks = weeks.contains { $0 > 0 }
+        let genre = favoriteGenres.first
+        if model.history.recentTitles.isEmpty && model.watchlist.items.isEmpty {
+            starterTile
+        } else {
+            let gap: CGFloat = GSpace.m
+            VStack(spacing: gap) {
+                if GPlatform.isMac {
+                    HStack(alignment: .top, spacing: gap) {
+                        if !recap.isEmpty { yearTile(recap).frame(maxWidth: .infinity) }
+                        if !model.watchlist.items.isEmpty { watchlistTile.frame(maxWidth: .infinity) }
+                    }
+                    HStack(alignment: .top, spacing: gap) {
+                        moviesTile(finished.movies)
+                        episodesTile(finished.episodes)
+                        if hasWeeks { weekTile(weeks) }
+                        if let genre { genreTile(genre) }
+                    }
+                } else {
+                    if !recap.isEmpty { yearTile(recap) }
+                    HStack(alignment: .top, spacing: gap) {
+                        moviesTile(finished.movies)
+                        episodesTile(finished.episodes)
+                    }
+                    if hasWeeks || genre != nil {
+                        HStack(alignment: .top, spacing: gap) {
+                            if hasWeeks { weekTile(weeks) }
+                            if let genre { genreTile(genre) }
+                        }
+                    }
+                    if !model.watchlist.items.isEmpty { watchlistTile }
+                }
+            }
+        }
+    }
+
+    /// Плитка профиля: подпись словом сверху, значение — снизу.
+    private func tile<Content: View>(_ label: String, minHeight: CGFloat = 132,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: GSpace.s) {
+            Text(label)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(GColor.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            content()
+        }
+        .padding(GSpace.l)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .background(GColor.surface, in: .rect(cornerRadius: 26, style: .continuous))
+    }
+
+    private func bigNumber(_ value: String, _ unit: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(value)
+                .font(.system(size: 34, weight: .bold).monospacedDigit())
+                .tracking(-1)
+                .contentTransition(.numericText())
+            if let unit {
+                Text(unit)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GColor.textSecondary)
+            }
+        }
+        .foregroundStyle(GColor.textPrimary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func yearTile(_ recap: WatchRecap) -> some View {
+        Button { showingRecap = true } label: {
+            HStack(alignment: .center, spacing: GSpace.m) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text("Ваш \(String(recap.year))")
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GColor.textSecondary)
+                    Spacer(minLength: GSpace.s)
+                    Text(YearRecapCard.duration(recap.seconds))
+                        .font(.system(size: GPlatform.isMac ? 40 : 36, weight: .bold).monospacedDigit())
+                        .tracking(-1)
+                        .foregroundStyle(GColor.textPrimary)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                    Text("кино за год")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                }
+                Spacer(minLength: 0)
+                posterFan(recap.topTitles.prefix(3).map(\.item))
+            }
+            .padding(GSpace.l)
+            .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
+            .background(GColor.surface, in: .rect(cornerRadius: 26, style: .continuous))
+            .contentShape(.rect)
+            .panelSource("recap")
+        }
+        .buttonStyle(.pressable(scale: 0.98))
+    }
+
+    /// Досмотренные фильмы: число и их постеры стопкой.
+    private func moviesTile(_ count: Int) -> some View {
+        let posters = model.history.recentTitles.filter { $0.isFinished && $0.episode == nil }
+            .compactMap(\.item).prefix(3)
+        // Досмотренных пока нет — показываем начатые, а не грустный ноль.
+        let started = model.history.recentTitles.filter { !$0.isFinished && $0.episode == nil }.count
+        let shown = count > 0 ? count : started
+        let caption = count > 0 ? Plural.form(count, "досмотрен", "досмотрено", "досмотрено")
+            : started > 0 ? "смотрю сейчас" : "пока нет"
+        let stack = count > 0 ? Array(posters)
+            : Array(model.history.recentTitles.filter { $0.episode == nil }.compactMap(\.item).prefix(3))
+        return tile("Фильмы") {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    bigNumber(shown > 0 ? "\(shown)" : "—")
+                    Text(caption)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                }
+                Spacer(minLength: 0)
+                posterStack(stack)
+            }
+        }
+    }
+
+    /// Серии: сколько досмотрено и из скольких сериалов.
+    private func episodesTile(_ count: Int) -> some View {
+        let shows = Set(model.history.entries.values.filter { $0.episode != nil }.map(\.titleKey)).count
+        let posters = model.history.recentTitles.filter { $0.episode != nil }.compactMap(\.item).prefix(3)
+        return tile("Серии") {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    bigNumber(count > 0 || shows > 0 ? "\(count)" : "—")
+                    Text(shows > 0 ? "из \(shows) \(Plural.form(shows, "сериала", "сериалов", "сериалов"))" : "пока нет")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                }
+                Spacer(minLength: 0)
+                posterStack(Array(posters))
+            }
+        }
+    }
+
+    private func weekTile(_ weeks: [Double]) -> some View {
+        let peak = max(weeks.max() ?? 1, 0.5)
+        return tile("Эта неделя") {
+            VStack(alignment: .leading, spacing: GSpace.s) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(index == weeks.count - 1 ? AnyShapeStyle(GColor.textPrimary)
+                                  : AnyShapeStyle(GColor.textPrimary.opacity(value > 0 ? 0.28 : 0.1)))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(6, 34 * value / peak))
+                    }
+                }
+                .frame(height: 34, alignment: .bottom)
+                bigNumber(Self.hoursLabel(weeks.last ?? 0))
+            }
+        }
+    }
+
+    private func genreTile(_ index: Int) -> some View {
+        let genre = GenreChoice.all[index]
+        return Button { model.profilePath.append(.genre(index)) } label: {
+            tile("Любимый жанр") {
+                VStack(alignment: .leading, spacing: GSpace.s) {
+                    Image(systemName: genre.symbol)
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Text(genre.name)
+                        .font(.system(size: 22, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(GColor.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+        }
+        .buttonStyle(.pressable(scale: 0.97))
+    }
+
+    /// «Буду смотреть» плиткой с постерами в ряд — каждый открывает карточку.
+    private var watchlistTile: some View {
+        let items = model.watchlist.items
+        return VStack(alignment: .leading, spacing: GSpace.m) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Буду смотреть")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GColor.textSecondary)
+                Text("\(items.count)")
+                    .font(.system(size: 14, weight: .bold).monospacedDigit())
+                    .foregroundStyle(GColor.textPrimary)
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: GSpace.s) {
+                    ForEach(items) { item in
+                        NavigationLink(value: Route.title(item)) {
+                            RemoteImage(url: model.images.url(item.posterPath, .posterSmall))
+                                .frame(width: 76, height: 114)
+                                .clipShape(.rect(cornerRadius: GRadius.m, style: .continuous))
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .horizontalScrollRegion()
+        }
+        .padding(GSpace.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GColor.surface, in: .rect(cornerRadius: 26, style: .continuous))
+    }
+
+    /// Новый зритель — одна плитка вместо пустых нулей.
+    private var starterTile: some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text("Здесь соберётся ваш год в кино")
+                .font(.system(size: 20, weight: .bold))
+                .tracking(-0.4)
+                .foregroundStyle(GColor.textPrimary)
+            Text("Фильмы, серии, любимые жанры и неделя за неделей.")
+                .font(.system(size: 15))
+                .foregroundStyle(GColor.textSecondary)
+            GButton("Найти фильм", symbol: "magnifyingglass", variant: .secondary) {
+                model.selectedTab = "search"
+            }
+        }
+        .padding(GSpace.l + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GColor.surface, in: .rect(cornerRadius: 26, style: .continuous))
+    }
+
+    /// Три постера стопкой — маленькие, в углу плитки.
+    private func posterStack(_ items: [MediaSummary]) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            ForEach(Array(items.enumerated().reversed()), id: \.element.id) { index, item in
+                RemoteImage(url: model.images.url(item.posterPath, .posterSmall))
+                    .frame(width: 34, height: 51)
+                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                    .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                    .offset(x: CGFloat(-index) * 14, y: CGFloat(-index) * 4)
+            }
+        }
+        .frame(width: 34 + 28, height: 59, alignment: .bottomTrailing)
+        .accessibilityHidden(true)
     }
 
     /// Год одной карточкой: часы крупно, чем чаще всего, недели маленькими
