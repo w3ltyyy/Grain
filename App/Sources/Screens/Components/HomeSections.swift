@@ -45,7 +45,7 @@ struct GenreRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GShelf("Жанры", subtitle: "Популярное в каждом жанре", spacing: GSpace.m) {
+        GShelf("Жанры", spacing: GSpace.m) {
             ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
                 NavigationLink(value: Route.genre(index)) {
                     CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint, artKey: "genre-\(genre.name)-\(kind.rawValue)") {
@@ -170,7 +170,7 @@ struct TopTenRow: View {
     var onShowAll: (() -> Void)? = nil
 
     var body: some View {
-        GShelf("Топ-10 сегодня", subtitle: "Что смотрят прямо сейчас", spacing: GSpace.xl, action: onShowAll) {
+        GShelf("Топ-10 сегодня", spacing: GSpace.xl, action: onShowAll) {
             ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { index, item in
                 let source = "top-\(item.kind.rawValue)-\(item.id)"
                 NavigationLink(value: Route.title(item, zoom: source)) {
@@ -234,7 +234,7 @@ struct SpotlightCard: View {
     var body: some View {
         let source = "spotlight-\(item.kind.rawValue)-\(item.id)"
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Фильм вечера", subtitle: "Каждый день — новый, из лучших")
+            GSectionHeader("Фильм вечера")
             ZStack(alignment: .bottomLeading) {
                 RemoteImage(url: images.url(item.backdropPath, .backdropLarge))
                     .scaleEffect(drift ? 1.08 : 1, anchor: .trailing)
@@ -317,7 +317,7 @@ struct ForYouShelf: View {
     var body: some View {
         let items = model.recommendations.forYou
         if !items.isEmpty {
-            GShelf("Для вас", subtitle: "По тому, что вы смотрели и отложили") {
+            GShelf("Для вас") {
                 ForEach(items) { recommendation in
                     let item = recommendation.item
                     let source = "foryou-\(item.kind.rawValue)-\(item.id)"

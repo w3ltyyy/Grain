@@ -67,7 +67,7 @@ struct DownloadsScreen: View {
             }
             // Пусто, но список «Буду смотреть» есть — из него и предлагаем.
             if !model.watchlist.items.isEmpty {
-                GShelf("Взять в дорогу", subtitle: "Из «Буду смотреть»") {
+                GShelf("Взять в дорогу") {
                     ForEach(model.watchlist.items.prefix(12)) { item in
                         NavigationLink(value: Route.title(item)) {
                             PosterCard(item: item, images: model.images, width: GSize.posterSmall)

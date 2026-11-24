@@ -161,7 +161,7 @@ struct SearchScreen: View {
                 // вбок колонками. Нажатие сразу открывает фильм — не нужно
                 // искать то, что и так видно.
                 VStack(alignment: .leading, spacing: GSpace.m) {
-                    GSectionHeader("Сейчас ищут", subtitle: "Тренды этой недели")
+                    GSectionHeader("Сейчас ищут")
                         .padding(.horizontal, GSpace.gutter)
                     ScrollView(.horizontal) {
                         LazyHGrid(rows: Array(repeating: GridItem(.fixed(GPlatform.isMac ? 84 : 76), spacing: GSpace.s), count: 3),
@@ -182,7 +182,7 @@ struct SearchScreen: View {
                 }
             }
             VStack(alignment: .leading, spacing: GSpace.m) {
-                GSectionHeader("Жанры", subtitle: "Популярное в каждом жанре")
+                GSectionHeader("Жанры")
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 220 : 160), spacing: GSpace.m)],
                           spacing: GSpace.m) {
                     ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
@@ -272,7 +272,7 @@ struct SearchScreen: View {
     }
 
     private var people: some View {
-        GShelf("Люди", subtitle: "Актёры и режиссёры", spacing: GSpace.l) {
+        GShelf("Люди", spacing: GSpace.l) {
             ForEach(results.people) { person in
                 NavigationLink(value: Route.person(person.id)) {
                     VStack(spacing: GSpace.s) {

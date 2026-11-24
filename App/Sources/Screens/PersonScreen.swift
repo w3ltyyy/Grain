@@ -151,7 +151,7 @@ struct PersonScreen: View {
 
             let famous = Array(person.knownFor.prefix(10))
             if famous.count > 3 {
-                GShelf("Самое известное", subtitle: "По числу оценок зрителей") {
+                GShelf("Самое известное") {
                     ForEach(Array(famous.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: Route.title(item)) {
                             GRankCard(rank: index + 1, image: model.images.url(item.posterPath, .poster), title: item.title,

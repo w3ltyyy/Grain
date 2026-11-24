@@ -123,35 +123,13 @@ struct SettingsScreen: View {
 
     // MARK: - Шапка
 
+    /// Только заголовок: состояние видно на самих плитках.
     private var header: some View {
-        VStack(alignment: .leading, spacing: GSpace.s) {
-            Text("Настройки")
-                .font(.system(size: GPlatform.isMac ? 40 : 34, weight: .bold))
-                .tracking(-1)
-                .foregroundStyle(GColor.textPrimary)
-            // Строка состояния вместо подзаголовка: что сейчас происходит.
-            HStack(spacing: GSpace.s) {
-                StatusDot(state: health == .unreachable ? .warning : .ok)
-                Text(statusLine)
-                    .font(.gCallout)
-                    .foregroundStyle(GColor.textSecondary)
-                    .lineLimit(1)
-                    .contentTransition(.opacity)
-            }
-        }
-        .padding(.leading, GSpace.xs)
-    }
-
-    private var statusLine: String {
-        var parts = ["Grain \(Bundle.main.marketingVersion)"]
-        if model.sync.isLinked {
-            let others = model.sync.otherDevices.count
-            parts.append(others == 0 ? "связка ждёт устройство" : "связано \(others + 1) \(Plural.form(others + 1, "устройство", "устройства", "устройств"))")
-        } else if model.sync.isEnabled {
-            parts.append("синхронизация через папку")
-        }
-        if let cacheBytes { parts.append("кэш \(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))") }
-        return parts.joined(separator: " · ")
+        Text("Настройки")
+            .font(.system(size: GPlatform.isMac ? 40 : 34, weight: .bold))
+            .tracking(-1)
+            .foregroundStyle(GColor.textPrimary)
+            .padding(.leading, GSpace.xs)
     }
 
     // MARK: - Сетка

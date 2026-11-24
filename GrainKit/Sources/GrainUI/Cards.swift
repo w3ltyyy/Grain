@@ -140,10 +140,8 @@ public struct GBackdropCard: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 42, height: 42)
-                            .background(.ultraThinMaterial, in: .circle)
-                            .overlay { Circle().strokeBorder(.white.opacity(0.2)) }
-                            .environment(\.colorScheme, .dark)
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.5), in: .circle)
                             .opacity(hovering || !GPlatform.isMac ? 1 : 0)
                             .scaleEffect(hovering ? 1 : 0.9)
                     }

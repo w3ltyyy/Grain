@@ -80,9 +80,24 @@ struct KindSwitcher: View {
         HStack(spacing: GSpace.s) {
             GSegmented(HomeKind.allCases, selection: $kind) { $0.title }
             Spacer(minLength: 0)
-            GChip("Фильтры", symbol: "slider.horizontal.3", isSelected: activeFilters > 0,
-                  count: activeFilters > 0 ? activeFilters : nil, action: onFilters)
-                .accessibilityLabel("Фильтры")
+            // Не помещается с подписью (телефон) — остаётся значок с числом.
+            ViewThatFits(in: .horizontal) {
+                GChip("Фильтры", symbol: "slider.horizontal.3", isSelected: activeFilters > 0,
+                      count: activeFilters > 0 ? activeFilters : nil, action: onFilters)
+                GIconButton("slider.horizontal.3", variant: activeFilters > 0 ? .primary : .secondary,
+                            help: "Фильтры", action: onFilters)
+                    .overlay(alignment: .topTrailing) {
+                        if activeFilters > 0 {
+                            Text("\(activeFilters)")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .foregroundStyle(GColor.onPrimary)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(GColor.primaryFill, in: .circle)
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+            }
+            .accessibilityLabel("Фильтры")
         }
         .animation(GMotion.spring, value: activeFilters)
     }
@@ -97,7 +112,7 @@ struct MoodRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GShelf("Под настроение", subtitle: "Готовые подборки одним нажатием", spacing: GSpace.m) {
+        GShelf("Под настроение", spacing: GSpace.m) {
             ForEach(Mood.all) { mood in
                 Button { onSelect(mood) } label: {
                     CategoryTile(title: mood.name, symbol: mood.symbol, tint: mood.colors[0],

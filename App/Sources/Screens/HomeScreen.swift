@@ -204,7 +204,7 @@ struct HomeScreen: View {
             if kind != .movies {
                 if let row = rows.first(where: { $0.id == "shows" }) { shelf(row) }
                 if !airing.isEmpty {
-                    WideShelf(title: "Сейчас выходят", subtitle: "Новые серии на этой неделе", id: "airing",
+                    WideShelf(title: "Сейчас выходят", id: "airing",
                               items: airing.filter { $0.backdropPath != nil },
                               images: model.images, zoom: zoom, onShowAll: showAll(.airing))
                 }
@@ -215,7 +215,7 @@ struct HomeScreen: View {
             if kind != .shows {
                 if let row = rows.first(where: { $0.id == "movies" }) { shelf(row) }
                 if !nowPlaying.isEmpty {
-                    WideShelf(title: "Сейчас в кино", subtitle: "Только что вышли в прокат", id: "cinema",
+                    WideShelf(title: "Сейчас в кино", id: "cinema",
                               items: nowPlaying, images: model.images, zoom: zoom, onShowAll: showAll(.nowPlaying))
                 }
             }
@@ -225,10 +225,10 @@ struct HomeScreen: View {
             }
             if kind == .all, let similar = model.recommendations.similar {
                 shelf(Row(id: "similar", title: "Похоже на «\(similar.seed.title)»",
-                          subtitle: "Вы недавно смотрели", items: similar.items))
+                          items: similar.items))
             }
             if kind != .movies, !topShows.isEmpty {
-                shelf(Row(id: "topShows", title: "Лучшие сериалы", subtitle: "С самой высокой оценкой зрителей",
+                shelf(Row(id: "topShows", title: "Лучшие сериалы",
                           items: topShows, feed: .topShows))
             }
             if kind != .shows, let row = rows.first(where: { $0.id == "top" }) { shelf(row) }
@@ -256,12 +256,20 @@ struct HomeScreen: View {
             entry.progress.item.map { kind.allows($0.kind) } ?? (kind != .movies)
         }
         if !items.isEmpty {
-            GShelf("Продолжить просмотр", subtitle: "С того же места и с тем же переводом") {
+            GShelf("Продолжить просмотр") {
                 ForEach(items) { item in
                     NavigationLink(value: route(for: item)) {
                         ContinueCard(item: item, images: model.images)
                     }
                     .buttonStyle(.pressable)
+                    // Кадр — продолжить, значок в углу — карточка фильма.
+                    .overlay(alignment: .topTrailing) {
+                        if let catalog = item.progress.item {
+                            NavigationLink(value: Route.title(catalog)) { CardInfoBadge() }
+                                .buttonStyle(.pressable(scale: 0.88))
+                                .accessibilityLabel("Открыть «\(catalog.title)»")
+                        }
+                    }
                     .shelfTransition()
                     .contextMenu {
                         Button("Убрать из списка", systemImage: "eye.slash") {
@@ -281,7 +289,7 @@ struct HomeScreen: View {
     private var watchlistShelf: some View {
         let items = model.watchlist.items.filter { kind.allows($0.kind) }
         if !items.isEmpty {
-            GShelf("Буду смотреть", subtitle: "Отложенное на потом") {
+            GShelf("Буду смотреть") {
                 ForEach(items) { item in
                     let source = "watchlist-\(item.kind.rawValue)-\(item.id)"
                     NavigationLink(value: Route.title(item, zoom: source)) {
@@ -361,11 +369,11 @@ struct HomeScreen: View {
             let hot = try await trending
             let best = (try? await top) ?? []
             let loaded = [
-                Row(id: "shows", title: "Популярные сериалы", subtitle: "Их сейчас смотрят больше всего",
+                Row(id: "shows", title: "Популярные сериалы",
                     items: (try? await shows) ?? [], feed: .popularShows),
-                Row(id: "movies", title: "Популярные фильмы", subtitle: "Их сейчас смотрят больше всего",
+                Row(id: "movies", title: "Популярные фильмы",
                     items: (try? await movies) ?? [], feed: .popularMovies),
-                Row(id: "top", title: "Лучшие фильмы всех времён", subtitle: "Классика с высшими оценками",
+                Row(id: "top", title: "Лучшие фильмы всех времён",
                     items: best, feed: .topMovies),
             ].filter { !$0.items.isEmpty }
             let todayItems = (try? await today) ?? []

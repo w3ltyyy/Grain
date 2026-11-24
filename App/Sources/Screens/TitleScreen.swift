@@ -889,62 +889,82 @@ struct TitleScreen: View {
     // MARK: - Серии
 
     /// «8 серий · вышел в 2019».
-    private var seasonSubtitle: String? {
-        guard let season else { return nil }
-        let count = season.episodes.count
-        var parts = ["\(count) " + Plural.form(count, "серия", "серии", "серий")]
-        if let year = season.episodes.first?.airDate?.prefix(4) { parts.append("с \(year) года") }
-        return parts.joined(separator: " · ")
-    }
-
     @ViewBuilder
     private var episodes: some View {
         if let show {
             VStack(alignment: .leading, spacing: GSpace.m) {
-                GSectionHeader("Серии", subtitle: seasonSubtitle)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: GSpace.s) {
-                        ForEach(show.regularSeasons) { item in
-                            GChip("Сезон \(item.seasonNumber)", isSelected: item.seasonNumber == selectedSeason) {
-                                withAnimation(Motion.spring) { selectedSeason = item.seasonNumber }
+                Text("Серии")
+                    .font(.gSection)
+                    .foregroundStyle(GColor.textPrimary)
+                if show.regularSeasons.count > 1 {
+                    SeasonPicker(seasons: show.regularSeasons, selection: $selectedSeason) { number in
+                        seasonFinished(number, of: show)
+                    }
+                }
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: GSpace.m) {
+                            if season == nil {
+                                ForEach(0..<3, id: \.self) { _ in
+                                    SkeletonBlock(cornerRadius: GRadius.l)
+                                        .frame(width: EpisodeCard.width, height: EpisodeCard.width * 9 / 16)
+                                }
+                            }
+                            ForEach(season?.episodes ?? []) { episode in
+                                let progress = model.history.progress(
+                                    titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
+                                )
+                                Button {
+                                    // Серия не запускается вслепую: лист покажет,
+                                    // откуда она пойдёт, и даст всё поменять.
+                                    panelEpisodeID = episode.id
+                                    episodeSheet = episode
+                                } label: {
+                                    EpisodeCard(episode: episode, images: model.images, progress: progress,
+                                                isNext: episode.id == nextEpisodeID)
+                                        .panelSource("episode-\(episode.id)")
+                                }
+                                .buttonStyle(.pressable(scale: 0.97))
+                                .id(episode.id)
                             }
                         }
+                        .scrollTargetLayout()
+                        .padding(.horizontal, GSpace.gutter)
                     }
-                }
-                .horizontalScrollRegion()
-                .scrollClipDisabled()
-
-                if season == nil {
-                    ForEach(0..<3, id: \.self) { _ in
-                        SkeletonBlock(cornerRadius: GRadius.l).frame(height: 96)
-                    }
-                }
-                // На Mac серии — в две колонки: во всю ширину окна строка
-                // серии пустая на две трети.
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 460 : 300), spacing: GSpace.m, alignment: .top)],
-                          spacing: GSpace.m) {
-                    ForEach(season?.episodes ?? []) { episode in
-                        let progress = model.history.progress(
-                            titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
-                        )
-                        Button {
-                            // Серия не запускается вслепую: лист покажет, откуда
-                            // она пойдёт, и даст всё поменять.
-                            panelEpisodeID = episode.id
-                            episodeSheet = episode
-                        } label: {
-                            EpisodeCard(episode: episode, images: model.images, progress: progress)
-                                .panelSource("episode-\(episode.id)")
-                        }
-                        .buttonStyle(.pressable(scale: 0.98))
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .offset(y: 12)),
-                            removal: .opacity
-                        ))
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.viewAligned)
+                    .horizontalScrollRegion()
+                    .padding(.horizontal, -GSpace.gutter)
+                    // Лента сама встаёт на серию, которую смотреть дальше.
+                    .task(id: "\(selectedSeason)-\(season?.episodes.count ?? 0)") {
+                        guard let next = nextEpisodeID else { return }
+                        try? await Task.sleep(for: .milliseconds(150))
+                        withAnimation(GMotion.cinematic) { proxy.scrollTo(next, anchor: .leading) }
                     }
                 }
             }
         }
+    }
+
+    /// Первая не досмотренная серия сезона после последней начатой.
+    private var nextEpisodeID: Int? {
+        guard let episodes = season?.episodes, !episodes.isEmpty else { return nil }
+        let watched = episodes.filter {
+            model.history.progress(titleKey: titleKey, season: $0.seasonNumber, episode: $0.episodeNumber) != nil
+        }
+        guard let last = watched.last else { return nil }
+        let lastProgress = model.history.progress(titleKey: titleKey, season: last.seasonNumber, episode: last.episodeNumber)
+        if lastProgress?.isFinished == false { return last.id }
+        return episodes.first { $0.episodeNumber > last.episodeNumber }?.id
+    }
+
+    /// Все серии сезона досмотрены.
+    private func seasonFinished(_ number: Int, of show: ShowDetails) -> Bool {
+        guard let count = show.regularSeasons.first(where: { $0.seasonNumber == number })?.episodeCount, count > 0 else { return false }
+        let finished = model.history.entries.values.filter {
+            $0.titleKey == titleKey && $0.season == number && $0.isFinished
+        }.count
+        return finished >= count
     }
 
     // MARK: - Раздачи заранее
@@ -1014,7 +1034,7 @@ struct TitleScreen: View {
 
     private var similarRow: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Похожее", subtitle: "Если понравилось это")
+            GSectionHeader("Похожее")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: GSpace.l) {
                     ForEach(similar.prefix(15)) { other in

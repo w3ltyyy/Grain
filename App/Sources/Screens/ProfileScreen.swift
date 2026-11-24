@@ -664,7 +664,7 @@ struct ProfileScreen: View {
         let all = model.history.recentTitles
         let groups = Self.grouped(Array(all.prefix(diaryLimit)))
         VStack(alignment: .leading, spacing: GSpace.l) {
-            GSectionHeader("Дневник", subtitle: groups.isEmpty ? nil : "Всё, что открывали",
+            GSectionHeader("Дневник",
                            actionTitle: "Очистить", action: groups.isEmpty ? nil : { confirmClear = true })
             if groups.isEmpty { emptyDiary }
             ForEach(groups, id: \.title) { group in

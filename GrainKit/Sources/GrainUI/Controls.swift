@@ -133,7 +133,7 @@ public struct GChip: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
-                Text(title).font(.system(size: 14, weight: .semibold))
+                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 if let count {
                     Text("\(count)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -141,6 +141,7 @@ public struct GChip: View {
                 }
             }
             .foregroundStyle(isSelected ? GColor.onPrimary : GColor.textPrimary)
+            .fixedSize()
             .padding(.horizontal, 15)
             .frame(minHeight: GPlatform.isMac ? 32 : 36)
             // Без рамки: выбранный — светлый, остальные — плотный графит.

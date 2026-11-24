@@ -2,6 +2,19 @@ import SwiftUI
 import GrainLibrary
 import GrainMetadata
 
+/// Круглая кнопка в углу кадра: открыть карточку фильма, а не продолжить.
+struct CardInfoBadge: View {
+    var body: some View {
+        Image(systemName: "info")
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 32, height: 32)
+            .background(.black.opacity(0.5), in: .circle)
+            .padding(8)
+            .contentShape(.circle)
+    }
+}
+
 /// Карточка в ленте «Продолжить просмотр»: кадр с полоской
 /// просмотренного, под ним — название и сколько осталось.
 struct ContinueCard: View {

@@ -63,69 +63,76 @@ struct ActionTileLabel: View {
     }
 }
 
-/// Серия: кадр с прогрессом, номер, название, длительность и описание.
+/// Серия кадром 16:9 в ленте: номер на кадре, полоса просмотра, галочка у
+/// досмотренной; под кадром — название, длительность и две строки сюжета.
 struct EpisodeCard: View {
     let episode: Episode
     let images: TMDBImages
     var progress: WatchProgress?
+    var isNext = false
 
     private var isFinished: Bool { progress?.isFinished == true }
+    static var width: CGFloat { GPlatform.isMac ? 300 : 260 }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: GSpace.s) {
             CatalogImage(url: images.url(episode.stillPath, .still))
-                .frame(width: GPlatform.isMac ? 168 : 132, height: GPlatform.isMac ? 95 : 76)
-                .clipShape(.rect(cornerRadius: GRadius.m, style: .continuous))
+                .frame(width: Self.width, height: Self.width * 9 / 16)
                 .overlay {
-                    RoundedRectangle(cornerRadius: GRadius.m, style: .continuous).strokeBorder(GColor.hairline)
+                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                 }
-                .overlay {
-                    Image(systemName: isFinished ? "checkmark" : "play.fill")
-                        .font(.system(size: 13, weight: .bold))
+                .overlay(alignment: .bottomLeading) {
+                    Text("\(episode.episodeNumber)")
+                        .font(.system(size: 30, weight: .bold).monospacedDigit())
                         .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(.ultraThinMaterial, in: .circle)
-                        .environment(\.colorScheme, .dark)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, progress.map { !$0.isFinished && $0.fraction > 0.01 } == true ? 14 : 8)
                 }
                 .overlay(alignment: .bottom) {
                     if let progress, !progress.isFinished, progress.fraction > 0.01 {
-                        GProgressBar(progress.fraction, tint: .white, track: .white.opacity(0.25))
-                            .padding(.horizontal, 7)
-                            .padding(.bottom, 5)
+                        GProgressBar(progress.fraction, tint: .white, track: .white.opacity(0.3), height: 4)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
                     }
                 }
-                .opacity(isFinished ? 0.55 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if isFinished {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .black))
+                            .foregroundStyle(Color(white: 0.07))
+                            .frame(width: 26, height: 26)
+                            .background(.white, in: .circle)
+                            .padding(8)
+                    } else if isNext {
+                        Text("Дальше")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color(white: 0.07))
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(.white, in: .capsule)
+                            .padding(8)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: GRadius.l, style: .continuous))
+                .opacity(isFinished ? 0.6 : 1)
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: GSpace.s) {
-                    Text("\(episode.episodeNumber)")
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(GColor.textSecondary)
-                        .frame(minWidth: 18, alignment: .leading)
-                    Text(episode.name)
-                        .font(.gCardTitle)
-                        .foregroundStyle(GColor.textPrimary)
-                        .lineLimit(1)
-                }
+                Text(episode.name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
                 Text(meta)
-                    .font(.gCaption.monospacedDigit())
-                    .foregroundStyle(GColor.textTertiary)
-                if !episode.overview.isEmpty {
-                    Text(episode.overview)
-                        .font(.gCaption)
-                        .foregroundStyle(GColor.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundStyle(GColor.textSecondary)
+                    .lineLimit(1)
+                Text(episode.overview.isEmpty ? " " : episode.overview)
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+                    .lineLimit(2, reservesSpace: true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(GSpace.s + 2)
-        .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline)
-        }
-        .hoverLift(1.01)
+        .frame(width: Self.width, alignment: .leading)
+        .hoverLift(1.02)
         .contentShape(.rect)
     }
 
@@ -133,8 +140,8 @@ struct EpisodeCard: View {
         var parts: [String] = []
         if let runtime = episode.runtime, runtime > 0 { parts.append("\(runtime) мин") }
         if let date = episode.airDate, let formatted = Self.format(date) { parts.append(formatted) }
-        if let progress, !progress.isFinished, let left = progress.remaining as TimeInterval?, left > 60 {
-            parts.append("осталось \(Int(left / 60)) мин")
+        if let progress, !progress.isFinished, progress.remaining > 60 {
+            parts.append("осталось \(Int(progress.remaining / 60)) мин")
         }
         return parts.joined(separator: " · ")
     }
@@ -147,6 +154,50 @@ struct EpisodeCard: View {
         output.locale = Locale(identifier: "ru")
         output.dateFormat = "d MMM yyyy"
         return output.string(from: date)
+    }
+}
+
+/// Сезоны капсулами со светлой плашкой, которая переезжает; досмотренный
+/// сезон — с галочкой.
+struct SeasonPicker: View {
+    let seasons: [SeasonSummary]
+    @Binding var selection: Int
+    let finished: (Int) -> Bool
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: GSpace.s) {
+                    ForEach(seasons) { season in
+                        let selected = season.seasonNumber == selection
+                        Button {
+                            withAnimation(GMotion.snappy) { selection = season.seasonNumber }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if finished(season.seasonNumber) {
+                                    Image(systemName: "checkmark").font(.system(size: 11, weight: .black))
+                                }
+                                Text("Сезон \(season.seasonNumber)")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .fixedSize()
+                            }
+                            .foregroundStyle(selected ? GColor.onPrimary : GColor.textSecondary)
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: GPlatform.isMac ? 32 : 36)
+                            .background(selected ? GColor.primaryFill : GColor.raised, in: .capsule)
+                            .contentShape(.capsule)
+                        }
+                        .buttonStyle(.pressable(scale: 0.95))
+                        .id(season.seasonNumber)
+                    }
+                }
+                .padding(.horizontal, GSpace.gutter)
+            }
+            .padding(.horizontal, -GSpace.gutter)
+            .scrollIndicators(.hidden)
+            .horizontalScrollRegion()
+            .onAppear { proxy.scrollTo(selection, anchor: .center) }
+            .sensoryFeedback(.selection, trigger: selection)
+        }
     }
 }
 
