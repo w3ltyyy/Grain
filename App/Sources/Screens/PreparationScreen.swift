@@ -56,6 +56,9 @@ struct PreparationScreen: View {
     /// Показанный прогресс — только растёт: переход на другую раздачу или
     /// серию не откатывает полосу назад. Сбрасывается новой попыткой.
     @State private var shownProgress: Double = 0
+    /// Показанный шаг — тоже только вперёд: пиры то находятся, то
+    /// пропадают, и шаги не должны мигать назад.
+    @State private var shownStep = StartStep.source
     /// Основной цвет кадра — для «Смотреть сейчас».
     @State private var filmColor: Color?
 
@@ -81,7 +84,7 @@ struct PreparationScreen: View {
                 StartMeter(
                     title: statusTitle,
                     progress: isIndeterminate && shownProgress < 0.05 ? nil : shownProgress,
-                    step: currentStep,
+                    step: shownStep,
                     failed: isFailed,
                     finished: stage == .ready
                 )
@@ -128,10 +131,14 @@ struct PreparationScreen: View {
         .toolbar { downloadButton }
         .task(id: attempt) {
             shownProgress = 0
+            shownStep = .source
             await start()
         }
         .onChange(of: overallProgress) { _, now in
             if now > shownProgress { shownProgress = now }
+        }
+        .onChange(of: currentStep) { _, now in
+            if now.rawValue > shownStep.rawValue { withAnimation(GMotion.grow) { shownStep = now } }
         }
         .task(id: session.item?.id) {
             let url = model.images.url(session.item?.backdropPath, .backdropLarge)
@@ -496,7 +503,7 @@ struct PreparationScreen: View {
     private var statusTitle: String {
         switch stage {
         case .connecting: "Запускаем движок"
-        case .fetchingInfo: (torrent?.totalPeers ?? 0) > 0 ? "Получаем список файлов" : "Подключаемся к раздаче"
+        case .fetchingInfo: shownStep == .files ? "Получаем список файлов" : "Подключаемся к раздаче"
         case .buffering: "Загружаем начало"
         case .ready: "Начинаем"
         case .failed: "Не получилось"
