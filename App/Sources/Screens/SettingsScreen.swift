@@ -17,7 +17,6 @@ struct SettingsScreen: View {
     @AppStorage("shareOnWiFi") private var shareOnWiFi = true
     @AppStorage("autoDownloadNext") private var autoDownloadNext = false
     @AppStorage("episodeAlerts") private var episodeAlerts = false
-    @AppStorage("macNavigation") private var macNavigation = "dock"
 
     @State private var health: HealthState = .unknown
     @State private var cacheBytes: Int64?
@@ -180,12 +179,9 @@ struct SettingsScreen: View {
                 }
                 GridRow {
                     toggle("Экранки", "video", $model.preferences.allowScreeners, note: "Запись из кинозала")
-                    navigationTile.gridCellColumns(2)
                     storageTile
-                }
-                GridRow {
-                    updatesTile.gridCellColumns(2)
-                    aboutTile.gridCellColumns(2)
+                    updatesTile
+                    aboutTile
                 }
             } else {
                 GridRow { syncTile.gridCellColumns(2) }
@@ -425,26 +421,6 @@ struct SettingsScreen: View {
                 Text("Только прогресс и выбранное — цвет дают кадры")
                     .font(.gCaption)
                     .foregroundStyle(GColor.textTertiary)
-            }
-        }
-    }
-
-    /// Навигация Mac — две миниатюры окна: панель снизу или сбоку.
-    private var navigationTile: some View {
-        StaticTile {
-            VStack(alignment: .leading, spacing: GSpace.m) {
-                TileEyebrow("Навигация", symbol: "dock.rectangle")
-                HStack(spacing: GSpace.m) {
-                    ForEach(["dock", "sidebar"], id: \.self) { option in
-                        Button {
-                            withAnimation(GMotion.spring) { macNavigation = option }
-                        } label: {
-                            NavigationPreview(sidebar: option == "sidebar", selected: macNavigation == option)
-                        }
-                        .buttonStyle(.pressable(scale: 0.95))
-                        .accessibilityLabel(option == "dock" ? "Панель снизу" : "Боковая панель")
-                    }
-                }
             }
         }
     }
@@ -939,42 +915,6 @@ private struct ThemePreview: View {
             }
             .padding(7)
         }
-    }
-}
-
-/// Миниатюра окна Mac: панель снизу или боковая.
-private struct NavigationPreview: View {
-    let sidebar: Bool
-    let selected: Bool
-
-    var body: some View {
-        VStack(spacing: GSpace.s) {
-            ZStack {
-                Color(white: 0.06)
-                if sidebar {
-                    HStack(spacing: 0) {
-                        Rectangle().fill(Color(white: 0.14)).frame(width: 22)
-                        Spacer()
-                    }
-                } else {
-                    VStack {
-                        Spacer()
-                        Capsule().fill(Color(white: 0.2)).frame(width: 46, height: 8).padding(.bottom, 6)
-                    }
-                }
-            }
-            .frame(height: 62)
-            .clipShape(.rect(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(selected ? GColor.textPrimary : GColor.hairline, lineWidth: selected ? 2 : 1)
-            }
-            .scaleEffect(selected ? 1 : 0.94)
-            Text(sidebar ? "Сбоку" : "Снизу")
-                .font(.gCaption.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? GColor.textPrimary : GColor.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 

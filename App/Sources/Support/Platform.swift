@@ -48,7 +48,7 @@ extension View {
         #endif
     }
 
-    /// Панель вкладок iPhone. На Mac вкладок нет — боковая панель.
+    /// Панель вкладок iPhone. На Mac вкладок нет — своя панель внизу окна.
     func tabBarVisible(_ visible: Bool) -> some View {
         #if os(iOS)
         toolbar(visible ? .visible : .hidden, for: .tabBar)

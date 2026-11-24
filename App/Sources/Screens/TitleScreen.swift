@@ -411,7 +411,7 @@ struct TitleScreen: View {
             }
 
             if let resume = resumable, resume.duration > 0 {
-                GProgressBar(resume.fraction, height: 3)
+                GProgressBar(resume.fraction, height: 4)
                     .frame(maxWidth: GPlatform.isMac ? 300 : .infinity)
             }
 

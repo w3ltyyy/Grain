@@ -13,19 +13,22 @@ public enum GColor {
     /// Фон экрана.
     public static let ground = Color(light: 0xFFFFFF, dark: 0x000000)
     /// Карточки, поля, панели.
-    public static let surface = Color(light: 0xF5F5F7, dark: 0x0F0F11)
+    public static let surface = Color(light: 0xF3F3F5, dark: 0x121214)
     /// Поднятое над поверхностью: выбранный сегмент, кнопка второго плана.
-    public static let raised = Color(light: 0xEBEBEF, dark: 0x1A1A1D)
+    public static let raised = Color(light: 0xE6E6EA, dark: 0x1F1F22)
     /// Листы и всплывающие панели.
     public static let elevated = Color(light: 0xFFFFFF, dark: 0x161618)
 
-    /// Тонкая граница. Вместо теней: карточка отделена линией, а не пятном.
-    public static let hairline = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.08)
-    public static let hairlineStrong = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.16)
+    /// Граница — там, где без неё предмет теряется. Основное разделение —
+    /// ступенями `ground` → `surface` → `raised`, а не линиями (DESIGN.md).
+    public static let hairline = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.10)
+    public static let hairlineStrong = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.18)
 
     public static let textPrimary = Color(light: 0x1D1D1F, dark: 0xF5F5F7)
-    public static let textSecondary = Color(light: 0x6E6E73, dark: 0xA1A1A6)
-    public static let textTertiary = Color(light: 0xA1A1A6, dark: 0x6E6E73)
+    /// Второстепенное читается без усилия: бледный мелкий текст выглядел
+    /// «тонко» и дёшево.
+    public static let textSecondary = Color(light: 0x5F5F64, dark: 0xB0B0B5)
+    public static let textTertiary = Color(light: 0x8A8A8F, dark: 0x85858B)
 
     /// Главная кнопка — светлая на тёмном: видна на любом кадре.
     public static let primaryFill = Color(light: 0x1D1D1F, dark: 0xF5F5F7)
@@ -176,7 +179,7 @@ public extension Font {
     static let gBody = Font.system(size: 15)
     static let gCallout = Font.system(size: 14)
     static let gCaption = Font.system(size: 12)
-    static let gMicro = Font.system(size: 11)
+    static let gMicro = Font.system(size: 12)
     #else
     static let gDisplay = Font.system(size: 56, weight: .bold)
     static let gTitle = Font.system(size: 34, weight: .bold)
@@ -199,7 +202,7 @@ public extension View {
 
     /// Подпись прописными: «ФИЛЬМ», «СЕГОДНЯ».
     func gEyebrowStyle(_ color: Color = GColor.textTertiary) -> some View {
-        font(.system(size: 11, weight: .semibold))
+        font(.system(size: GPlatform.isMac ? 11.5 : 12, weight: .semibold))
             .tracking(0.8)
             .textCase(.uppercase)
             .foregroundStyle(color)
@@ -210,9 +213,18 @@ public extension View {
 
 /// Одна пружина на всё: когда карточки, кнопки и переходы двигаются
 /// по-разному, интерфейс кажется собранным из кусков.
+/// Два темпа (DESIGN.md): интерфейс — быстро и упруго, киномоменты — мягче.
 public enum GMotion {
     public static let spring = Animation.spring(response: 0.38, dampingFraction: 0.82)
     public static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.72)
     public static let gentle = Animation.spring(response: 0.6, dampingFraction: 0.9)
     public static let fade = Animation.easeOut(duration: 0.2)
+    /// Меню и панели, которые вырастают из кнопки: быстро, с маленьким перелётом.
+    public static let grow = Animation.spring(response: 0.34, dampingFraction: 0.74)
+    /// Киномоменты: вход в плеер, витрина, шапка карточки.
+    public static let cinematic = Animation.spring(response: 0.55, dampingFraction: 0.9)
+    /// Нажатие: вниз — мгновенно, чтобы палец сразу чувствовал отклик…
+    public static let pressDown = Animation.easeOut(duration: 0.08)
+    /// …отпустил — пружина с лёгким перелётом.
+    public static let pressUp = Animation.spring(response: 0.32, dampingFraction: 0.58)
 }

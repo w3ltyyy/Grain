@@ -210,7 +210,7 @@ struct PreparationScreen: View {
             }
             .animation(.easeOut(duration: 0.3), value: statusTitle)
             ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
-                .frame(height: 2)
+                .frame(height: 4)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(statusDetail)

@@ -154,7 +154,6 @@ struct ProgressBeam: View {
                     Capsule()
                         .fill(failed ? Palette.warn : .white.opacity(0.85))
                         .frame(width: max(3, width * max(0, min(1, progress))))
-                        .shadow(color: .white.opacity(failed ? 0 : 0.35), radius: 4)
                         .animation(.easeOut(duration: 0.5), value: progress)
                         .transition(.opacity)
                 }

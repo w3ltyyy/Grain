@@ -86,7 +86,7 @@ struct TasteOnboarding: View {
             ForEach(0..<2) { index in
                 Capsule()
                     .fill(.white.opacity(index <= step ? 0.9 : 0.15))
-                    .frame(width: index == step ? 28 : 14, height: 3)
+                    .frame(width: index == step ? 28 : 14, height: 5)
             }
         }
     }

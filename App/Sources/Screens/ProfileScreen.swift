@@ -467,7 +467,7 @@ struct ProfileScreen: View {
                         .font(.system(size: 14))
                         .foregroundStyle(GColor.positive)
                 } else {
-                    GProgressBar(entry.fraction, height: 3).frame(width: 44)
+                    GProgressBar(entry.fraction, height: 4).frame(width: 44)
                 }
                 GChevron()
             }

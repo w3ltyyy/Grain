@@ -206,7 +206,6 @@ struct RouletteCard: View {
         }
         .frame(width: 122, height: 182)
         .clipShape(.rect(cornerRadius: 14, style: .continuous))
-        .rotation3DEffect(.degrees(spinning ? 8 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
         .scaleEffect(landed != nil ? 1.04 : 1)
         .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
     }

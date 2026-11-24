@@ -102,14 +102,15 @@ public struct GRatingLabel: View {
 
 // MARK: - Прогресс
 
-/// Тонкая полоса просмотренного или загруженного.
+/// Полоса просмотренного или загруженного. Не тоньше 4 pt — нитка выглядела
+/// случайной линией.
 public struct GProgressBar: View {
     let fraction: Double
     var tint: Color = GColor.accent
     var track: Color = GColor.hairlineStrong
-    var height: CGFloat = 3
+    var height: CGFloat = 4
 
-    public init(_ fraction: Double, tint: Color = GColor.accent, track: Color = GColor.hairlineStrong, height: CGFloat = 3) {
+    public init(_ fraction: Double, tint: Color = GColor.accent, track: Color = GColor.hairlineStrong, height: CGFloat = 4) {
         self.fraction = fraction
         self.tint = tint
         self.track = track

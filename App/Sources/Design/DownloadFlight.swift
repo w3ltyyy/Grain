@@ -79,7 +79,7 @@ private struct FlyingIcon: View {
                 .frame(width: 46, height: 46)
                 .background(Palette.accentGradient, in: .circle)
                 .overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1) }
-                .shadow(color: Palette.accent.opacity(0.7), radius: 14)
+                .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
                 .modifier(ArcPath(progress: progress, lag: 0, from: from, to: target))
         }
         .onAppear {
@@ -125,17 +125,13 @@ private struct ArcPath: ViewModifier, Animatable {
     }
 }
 
-/// Волна в панели, когда иконка долетела: вспышка и два кольца.
+/// Волна в панели, когда иконка долетела: два кольца, без вспышки.
 private struct LandingRipple: View {
     let trigger: Int
     @State private var phase: CGFloat = 1
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Palette.accent.opacity(0.35 * (1 - phase)))
-                .frame(width: 54, height: 54)
-                .blur(radius: 10)
             ForEach([0, 0.18], id: \.self) { delay in
                 let local = max(0, min(1, (phase - delay) / (1 - delay)))
                 Circle()

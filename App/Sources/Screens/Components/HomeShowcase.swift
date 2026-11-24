@@ -332,7 +332,7 @@ struct HomeShowcase: View {
                                 currentFill
                             }
                         }
-                        .frame(width: position == index ? 34 : 18, height: 3)
+                        .frame(width: position == index ? 34 : 18, height: 4)
                         .padding(.vertical, 8)
                         .contentShape(.rect)
                     }

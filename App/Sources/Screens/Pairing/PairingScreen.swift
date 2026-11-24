@@ -119,7 +119,8 @@ struct PairingScreen: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .fill(.white)
-                    .shadow(color: .white.opacity(0.10), radius: 40)
+                    // Тень — чёрная, как от предмета; светлых ореолов нет (DESIGN.md).
+                    .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
                 if let space = sync.space {
                     QRCodeView(text: space.pairingLink(deviceName: LibrarySync.deviceName).absoluteString)
                         .padding(22)
@@ -128,7 +129,6 @@ struct PairingScreen: View {
                 }
             }
             .frame(width: GPlatform.isMac ? 286 : 268, height: GPlatform.isMac ? 286 : 268)
-            .modifier(Breathing())
 
             VStack(spacing: GSpace.m) {
                 CodePlate(code: code)
@@ -268,42 +268,16 @@ struct PairingScreen: View {
 
 // MARK: - Части
 
-/// Фон: чёрный зал, два мягких световых пятна медленно дрейфуют за кодом,
-/// поверх — неподвижное зерно плёнки.
+/// Фон: чёрный зал и неподвижное зерно плёнки. Световых пятен и
+/// «дышащей» рамки больше нет — свечения выдают шаблонный дизайн.
 private struct PairingBackdrop: View {
-    @State private var drift = false
-
     var body: some View {
         ZStack {
             GColor.ground
-            Circle()
-                .fill(RadialGradient(colors: [.white.opacity(0.11), .clear], center: .center, startRadius: 0, endRadius: 260))
-                .frame(width: 520, height: 520)
-                .offset(x: drift ? -70 : 60, y: drift ? -150 : -60)
-            Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.75).opacity(0.07), .clear], center: .center, startRadius: 0, endRadius: 300))
-                .frame(width: 600, height: 600)
-                .offset(x: drift ? 90 : -40, y: drift ? 220 : 120)
-            FilmGrain(animated: false).opacity(0.35)
+            FilmGrain(animated: false).opacity(0.3)
         }
         .ignoresSafeArea()
-        .looping($drift, .easeInOut(duration: 16).repeatForever(autoreverses: true))
         .allowsHitTesting(false)
-    }
-}
-
-/// Карточка кода чуть «дышит» светом, пока ждёт второе устройство.
-private struct Breathing: ViewModifier {
-    @State private var on = false
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .strokeBorder(.white.opacity(on ? 0.35 : 0.08), lineWidth: 1)
-                    .padding(-7)
-            }
-            .looping($on, .easeInOut(duration: 2.4).repeatForever(autoreverses: true))
     }
 }
 
@@ -384,7 +358,7 @@ private struct ExpiryLine: View {
                                 .animation(.linear(duration: 1), value: left)
                         }
                 }
-                .frame(width: 180, height: 2)
+                .frame(width: 180, height: 4)
                 Text("Код действует \(Int(left) / 60):\(String(format: "%02d", Int(left) % 60))")
                     .font(.gCaption.monospacedDigit())
                     .foregroundStyle(GColor.textTertiary)

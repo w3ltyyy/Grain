@@ -129,8 +129,8 @@ private struct MiniProgress: View {
         GeometryReader { proxy in
             Capsule()
                 .fill(Palette.accentGradient)
-                .frame(width: proxy.size.width * (video.duration > 0 ? video.time / video.duration : 0), height: 2)
+                .frame(width: proxy.size.width * (video.duration > 0 ? video.time / video.duration : 0), height: 4)
         }
-        .frame(height: 2)
+        .frame(height: 4)
     }
 }

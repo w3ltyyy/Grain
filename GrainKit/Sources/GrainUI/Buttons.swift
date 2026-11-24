@@ -100,17 +100,19 @@ public struct GButtonLabel: View {
 
     private var textSize: CGFloat {
         switch size {
-        case .small: 12.5
+        case .small: 13
         case .medium: GPlatform.isMac ? 13.5 : 14.5
         case .large: GPlatform.isMac ? 15 : 16
         }
     }
 
+    /// Значки плотные: тонкая иконка рядом с жирной подписью выглядела
+    /// недорисованной.
     private var iconSize: CGFloat {
         switch size {
-        case .small: 11
-        case .medium: 13
-        case .large: 15
+        case .small: 12.5
+        case .medium: 14.5
+        case .large: 17
         }
     }
 }
@@ -144,7 +146,7 @@ private struct GButtonBody: View {
 
     private var height: CGFloat {
         switch size {
-        case .small: 28
+        case .small: GPlatform.isMac ? 28 : 32
         case .medium: GSize.control
         case .large: GPlatform.isMac ? 44 : 50
         }
@@ -163,10 +165,16 @@ private struct GButtonBody: View {
             .background { background }
             .overlay { border }
             .contentShape(.rect(cornerRadius: radius, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.965 : 1)
-            .brightness(configuration.isPressed ? -0.05 : (hovering ? 0.04 : 0))
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .brightness(configuration.isPressed ? -0.06 : (hovering ? 0.04 : 0))
             .opacity(isEnabled ? 1 : 0.4)
-            .animation(GMotion.snappy, value: configuration.isPressed)
+            .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
+            #if os(iOS)
+            // Главные действия отзываются лёгким толчком — не каждое касание.
+            .sensoryFeedback(trigger: configuration.isPressed) { _, pressed in
+                pressed && (variant == .primary || variant == .accent) ? .impact(weight: .light, intensity: 0.7) : nil
+            }
+            #endif
             .animation(GMotion.fade, value: hovering)
             .onHover { hovering = $0 && isEnabled }
     }
@@ -257,7 +265,7 @@ public struct GIconButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size == .large ? 17 : (size == .medium ? 14 : 11), weight: .semibold))
+                .font(.system(size: size == .large ? 19 : (size == .medium ? 15.5 : 12.5), weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .symbolVariant(isOn ? .fill : .none)
         }
@@ -282,7 +290,8 @@ public struct PressableStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .brightness(configuration.isPressed ? -0.05 : 0)
-            .animation(GMotion.snappy, value: configuration.isPressed)
+            // Вниз — мгновенно, отпустил — пружина с лёгким перелётом.
+            .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
     }
 }
 
