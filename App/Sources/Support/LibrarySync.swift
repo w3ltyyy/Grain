@@ -28,6 +28,9 @@ final class LibrarySync {
         var profiles: [String: Profile]
         /// Удалённые зрители. В файлах первых версий нет.
         var deletedProfiles: [String: Date]?
+        /// Кто смотрит на этом устройстве — чтобы остальные могли показать
+        /// «Мама — на iPad». В файлах первых версий нет.
+        var activeProfile: String?
     }
 
     /// Библиотека одного зрителя.
@@ -35,6 +38,8 @@ final class LibrarySync {
         var name: String?
         /// Цвет кружка зрителя. В файлах первых версий его нет.
         var tint: Int?
+        /// Когда меняли имя или цвет — новее побеждает.
+        var renamedAt: Date?
         var history: WatchHistory
         var watchlist: Watchlist
         var memory: ChoiceMemory
@@ -52,6 +57,11 @@ final class LibrarySync {
     /// Сколько ещё устройств пишет в папку.
     private(set) var otherDevices: [String] = []
     private(set) var isSyncing = false
+    /// Кто смотрит на других устройствах: имя устройства → зритель.
+    private(set) var watchingElsewhere: [String: String] = [:]
+    /// Только что связались, а зрителей несколько — спросить, кто смотрит
+    /// на этом устройстве.
+    var asksWhoIsWatching = false
 
     var isEnabled: Bool { folderName != nil || space != nil }
     var isLinked: Bool { space != nil }
@@ -80,6 +90,10 @@ final class LibrarySync {
         space = SyncSpace.load()
         if space == nil { folderName = (try? resolveFolder())?.lastPathComponent }
         otherDevices = knownDevices.values.sorted()
+        let names = knownDevices
+        watchingElsewhere = Dictionary(uniqueKeysWithValues: knownWatching.compactMap { id, profile in
+            names[id].map { ($0, profile) }
+        })
     }
 
     // MARK: - Связанные устройства
@@ -98,6 +112,25 @@ final class LibrarySync {
         set { UserDefaults.standard.set(newValue, forKey: "syncDevices") }
     }
 
+    /// Кто смотрит на других устройствах: идентификатор устройства → зритель.
+    private var knownWatching: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "syncWatching") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "syncWatching") }
+    }
+
+    private static func askedWhoIsWatching(_ space: SyncSpace) -> Bool {
+        UserDefaults.standard.string(forKey: "syncAskedWho") == space.id
+    }
+
+    private static func markAskedWhoIsWatching(_ space: SyncSpace) {
+        UserDefaults.standard.set(space.id, forKey: "syncAskedWho")
+    }
+
+    /// На каких других устройствах смотрит этот зритель.
+    func devices(watching profile: String) -> [String] {
+        watchingElsewhere.filter { $0.value == profile }.map(\.key).sorted()
+    }
+
     /// Отпечаток последнего отправленного снимка: без изменений не отправляем.
     private var uploadedHash: String? {
         get { UserDefaults.standard.string(forKey: "syncUploadedHash") }
@@ -112,6 +145,8 @@ final class LibrarySync {
         self.space = space
         cursor = 0
         knownDevices = [:]
+        knownWatching = [:]
+        watchingElsewhere = [:]
         uploadedHash = nil
         otherDevices = []
         lastError = nil
@@ -144,6 +179,8 @@ final class LibrarySync {
         self.space = nil
         cursor = 0
         knownDevices = [:]
+        knownWatching = [:]
+        watchingElsewhere = [:]
         uploadedHash = nil
         otherDevices = []
         lastSync = nil
@@ -294,7 +331,8 @@ final class LibrarySync {
         let snapshot = Snapshot(
             device: Self.deviceID, deviceName: Self.deviceName, savedAt: Date(),
             profiles: model.syncProfiles,
-            deletedProfiles: ProfileStorage.deleted
+            deletedProfiles: ProfileStorage.deleted,
+            activeProfile: model.activeProfile
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         if let error = await Task.detached(operation: { Self.write(data, to: folder.appendingPathComponent(own), folder: folder) }).value {
@@ -313,6 +351,7 @@ final class LibrarySync {
             let since = cursor
             let reply = try await server.snapshots(space: space.id, since: since)
             var devices = since == 0 ? [:] : knownDevices
+            var watching = since == 0 ? [:] : knownWatching
             for remote in reply.snapshots where remote.device != own {
                 guard let plain = try? space.open(remote.blob),
                       let snapshot = try? JSONDecoder().decode(Snapshot.self, from: plain)
@@ -320,6 +359,7 @@ final class LibrarySync {
                 if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
                 model.absorb(snapshot.profiles)
                 devices[remote.device] = snapshot.deviceName
+                watching[remote.device] = snapshot.activeProfile
             }
             // Отвязанное устройство в «новых снимках» не появится никогда —
             // его убирает только список устройств, который сервер отдаёт
@@ -327,17 +367,29 @@ final class LibrarySync {
             // iPhone «связанным» навсегда.
             if let present = reply.devices.map(Set.init) {
                 devices = devices.filter { present.contains($0.key) }
+                watching = watching.filter { present.contains($0.key) }
             }
+            // Первая синхронизация после привязки принесла чужих зрителей —
+            // пусть человек выберет, кто смотрит здесь.
+            if since == 0, !devices.isEmpty, model.profiles.count > 1, !Self.askedWhoIsWatching(space) {
+                Self.markAskedWhoIsWatching(space)
+                asksWhoIsWatching = true
+            }
+            knownWatching = watching
+            watchingElsewhere = Dictionary(uniqueKeysWithValues: watching.compactMap { id, profile in
+                devices[id].map { ($0, profile) }
+            })
             knownDevices = devices
             otherDevices = devices.values.sorted()
             cursor = reply.version
 
             let profiles = model.syncProfiles
             let deleted = ProfileStorage.deleted
-            let hash = Self.fingerprint(profiles: profiles, deleted: deleted)
+            let hash = Self.fingerprint(profiles: profiles, deleted: deleted) + model.activeProfile
             if hash != uploadedHash {
                 let snapshot = Snapshot(device: own, deviceName: Self.deviceName, savedAt: Date(),
-                                        profiles: profiles, deletedProfiles: deleted)
+                                        profiles: profiles, deletedProfiles: deleted,
+                                        activeProfile: model.activeProfile)
                 let sealed = try space.seal(try JSONEncoder().encode(snapshot))
                 try await server.upload(space: space.id, device: own, sealed: sealed)
                 uploadedHash = hash

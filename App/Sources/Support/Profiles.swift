@@ -9,6 +9,9 @@ struct ViewerProfile: Codable, Identifiable, Hashable {
     /// Цвет кружка — из небольшой палитры, чтобы профили различались с
     /// первого взгляда.
     var tint: Int
+    /// Когда имя или цвет меняли — по этому времени другие устройства
+    /// решают, чьё имя новее. У старых записей нет.
+    var renamedAt: Date?
 
     static let main = "main"
 

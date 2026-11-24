@@ -92,6 +92,13 @@ struct GrainApp: App {
                 }
                 // Новый зритель — знакомство: жанры и перевод.
                 .tasteOnboarding(model: model)
+                // Только что связали устройство, а зрителей несколько.
+                .sheet(isPresented: Binding(get: { model.sync.asksWhoIsWatching }, set: { model.sync.asksWhoIsWatching = $0 })) {
+                    ProfilePicker(firstTime: true)
+                        .environment(model)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
                 .sheet(item: $model.openedMagnet) { candidate in
                     NavigationStack {
                         PreparationScreen(session: WatchSession(candidate: candidate))

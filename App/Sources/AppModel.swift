@@ -95,6 +95,15 @@ final class AppModel {
     func renameProfile(_ id: String, to name: String) {
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         profiles[index].name = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Зритель" : name
+        profiles[index].renamedAt = Date()
+        ProfileStorage.saveList(profiles)
+        sync.schedule()
+    }
+
+    func recolorProfile(_ id: String, to tint: Int) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].tint = tint
+        profiles[index].renamedAt = Date()
         ProfileStorage.saveList(profiles)
         sync.schedule()
     }
@@ -216,14 +225,14 @@ final class AppModel {
         for profile in profiles {
             if profile.id == activeProfile {
                 result[profile.id] = LibrarySync.Profile(
-                    name: profile.name, tint: profile.tint,
+                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt,
                     history: history, watchlist: watchlist, memory: memory,
                     removedHistory: removed.history, removedWatchlist: removed.watchlist
                 )
             } else {
                 let stored = ProfileStorage.load(Removals.self, key: "syncRemovals", for: profile.id) ?? Removals()
                 result[profile.id] = LibrarySync.Profile(
-                    name: profile.name, tint: profile.tint,
+                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt,
                     history: Self.loadHistory(for: profile.id),
                     watchlist: ProfileStorage.load(Watchlist.self, key: "watchlist", for: profile.id) ?? Watchlist(),
                     memory: ChoiceMemory.load(for: profile.id),
@@ -239,8 +248,18 @@ final class AppModel {
     func absorb(_ others: [String: LibrarySync.Profile]) {
         let deleted = ProfileStorage.deleted
         for (id, other) in others where deleted[id] == nil {
-            if !profiles.contains(where: { $0.id == id }) {
-                profiles.append(ViewerProfile(id: id, name: other.name ?? "Зритель", tint: other.tint ?? profiles.count))
+            if let index = profiles.firstIndex(where: { $0.id == id }) {
+                // Имя и цвет — того, кто менял их позже: переименование на
+                // одном устройстве доходит до остальных.
+                if let renamed = other.renamedAt, renamed > (profiles[index].renamedAt ?? .distantPast) {
+                    if let name = other.name { profiles[index].name = name }
+                    if let tint = other.tint { profiles[index].tint = tint }
+                    profiles[index].renamedAt = renamed
+                    ProfileStorage.saveList(profiles)
+                }
+            } else {
+                profiles.append(ViewerProfile(id: id, name: other.name ?? "Зритель", tint: other.tint ?? profiles.count,
+                                              renamedAt: other.renamedAt))
                 ProfileStorage.saveList(profiles)
             }
             if id == activeProfile {
