@@ -10,7 +10,7 @@ struct PairingScreen: View {
     enum Mode: Hashable { case show, enter, scan }
 
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+    private var dismiss = DismissSurface()
     @State var mode: Mode
     @State private var code = ""
     @State private var codeIssuedAt = Date()

@@ -118,7 +118,7 @@ struct PlaybackSettingsSheet: View {
 /// Трансляция на телевизор: Chromecast, Google TV и Android TV в сети.
 struct CastSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+    private var dismiss = DismissSurface()
     @Environment(\.openURL) private var openURL
     @State private var searchedLong = false
 

@@ -145,7 +145,7 @@ struct MacPlayerView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: center.rescue)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: flash)
         .animation(GMotion.grow, value: panel)
-        .sheet(isPresented: $showsSettings) {
+        .growingPanel(isPresented: $showsSettings, width: 460, height: 560) {
             PlaybackSettingsSheet()
                 .environment(model)
                 .closableSheet(width: 460, height: 560)

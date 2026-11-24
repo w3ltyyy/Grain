@@ -54,12 +54,12 @@ struct ProfileScreen: View {
                 Button("Готово") { model.renameProfile(model.activeProfile, to: nameDraft) }
                 Button("Отмена", role: .cancel) {}
             }
-            .sheet(isPresented: $showingRecap) {
+            .growingPanel(isPresented: $showingRecap, source: "recap", width: 520, height: 820) {
                 YearRecapScreen(recap: yearRecap, images: model.images, name: name)
                     .presentationDragIndicator(.visible)
                     .closableSheet(width: 520, height: 820)
             }
-            .sheet(isPresented: $choosingProfile) {
+            .growingPanel(isPresented: $choosingProfile, source: "profiles", width: 520, height: 520) {
                 ProfilePicker()
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
@@ -122,7 +122,7 @@ struct ProfileScreen: View {
 
             VStack(alignment: .leading, spacing: GSpace.l) {
                 HStack(alignment: .center, spacing: GSpace.l) {
-                    Button { choosingProfile = true } label: { avatar }
+                    Button { choosingProfile = true } label: { avatar.panelSource("profiles") }
                         .buttonStyle(.pressable(scale: 0.94))
                         .help("Кто смотрит?")
                         .accessibilityLabel("Сменить зрителя")
@@ -227,6 +227,7 @@ struct ProfileScreen: View {
                 .background(GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.hairline) }
                 .contentShape(.rect)
+                .panelSource("recap")
             }
             .buttonStyle(.pressable(scale: 0.98))
         }
@@ -599,7 +600,7 @@ struct ProfileAvatar: View {
 /// «Кто смотрит?» — выбрать, добавить, переименовать или удалить зрителя.
 struct ProfilePicker: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+    private var dismiss = DismissSurface()
     @State private var adding = false
     @State private var draft = ""
     @State private var removing: ViewerProfile?

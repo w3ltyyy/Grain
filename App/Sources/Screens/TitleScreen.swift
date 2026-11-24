@@ -69,6 +69,8 @@ struct TitleScreen: View {
 
     /// Серия, для которой открыт лист перед запуском.
     @State private var episodeSheet: Episode?
+    /// Из какой серии вырос лист — туда он и свернётся.
+    @State private var panelEpisodeID: Int?
 
     private var titleKey: String { "\(item.kind.rawValue):\(item.id)" }
     private var remembered: ChoiceMemory.Choice? { model.memory.choice(for: titleKey) }
@@ -206,7 +208,8 @@ struct TitleScreen: View {
             await autoplayIfNeeded()
         }
         .task { await autoplayMovieIfNeeded() }
-        .sheet(item: $sheet) { content in
+        // На Mac — панели, вырастающие из кнопки, на iPhone — листы.
+        .growingPanel(item: $sheet, source: "watch", width: 560, height: 740) { content in
             WatchSheet(title: item.title, item: item, options: content.options, target: content.target,
                        notice: content.notice, expanded: content.expanded, sizesItself: true,
                        initial: remembered) { voice, tier in
@@ -215,7 +218,7 @@ struct TitleScreen: View {
                 start(voice, tier, target: content.target, deliberate: voice.identity.key != suggested)
             }
         }
-        .sheet(item: $episodeSheet) { episode in
+        .growingPanel(item: $episodeSheet, source: "episode-\(panelEpisodeID ?? 0)", width: 600, height: 760) { episode in
             let target = EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber)
             EpisodeSheet(
                 item: item,
@@ -238,7 +241,7 @@ struct TitleScreen: View {
             .presentationBackground(Palette.ground)
             .closableSheet(width: 600, height: 760)
         }
-        .sheet(item: $playingTrailer) { trailer in
+        .growingPanel(item: $playingTrailer, source: "trailer", width: 860, height: 600) { trailer in
             TrailerSheet(trailer: trailer, title: item.title)
                 .presentationDetents([.medium])
                 .presentationBackground(.black)
@@ -441,6 +444,7 @@ struct TitleScreen: View {
                     }
                     // Цвета фильма — единственное цветное место интерфейса.
                     .buttonStyle(FilmButtonStyle(tint: filmColor))
+                    .panelSource("watch")
                     .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
                     .transition(.blurReplace)
                 }
@@ -466,6 +470,7 @@ struct TitleScreen: View {
                             Image(systemName: "play.rectangle")
                         }
                         .buttonStyle(ClusterIconStyle())
+                        .panelSource("trailer")
                         .disabled(trailers.isEmpty)
                         .help("Трейлер")
                         .accessibilityLabel("Трейлер")
@@ -919,9 +924,11 @@ struct TitleScreen: View {
                         Button {
                             // Серия не запускается вслепую: лист покажет, откуда
                             // она пойдёт, и даст всё поменять.
+                            panelEpisodeID = episode.id
                             episodeSheet = episode
                         } label: {
                             EpisodeCard(episode: episode, images: model.images, progress: progress)
+                                .panelSource("episode-\(episode.id)")
                         }
                         .buttonStyle(.pressable(scale: 0.98))
                         .transition(.asymmetric(

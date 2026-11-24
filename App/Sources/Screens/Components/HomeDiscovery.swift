@@ -257,7 +257,7 @@ struct FilterSheet: View {
     @Binding var filter: DiscoverFilter
     @Binding var kind: HomeKind
     let onApply: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    private var dismiss = DismissSurface()
     @State private var draft = DiscoverFilter()
     @State private var draftKind = HomeKind.all
 

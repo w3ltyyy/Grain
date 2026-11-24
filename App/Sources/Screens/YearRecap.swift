@@ -12,7 +12,7 @@ struct YearRecapScreen: View {
     let images: TMDBImages
     let name: String
 
-    @Environment(\.dismiss) private var dismiss
+    private var dismiss = DismissSurface()
     @State private var rendered: Image?
     @State private var posters: [Int: PlatformImage] = [:]
 

@@ -143,11 +143,11 @@ struct HomeScreen: View {
                 withAnimation(Motion.spring) { _ = path.removeLast() }
             }
         .task { if rows.isEmpty { await load() } }
-        .sheet(isPresented: $showsFilters) {
+        .growingPanel(isPresented: $showsFilters, source: "filters", width: 620, height: 720) {
             FilterSheet(filter: $filter, kind: $kind) { moodName = nil }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .frame(minWidth: GPlatform.isMac ? 620 : nil, minHeight: GPlatform.isMac ? 720 : nil)
+                .closableSheet(width: 620, height: 720)
         }
         // Переход из уведомления или виджета.
         .onChange(of: model.pendingRoute, initial: true) { _, route in
@@ -162,6 +162,7 @@ struct HomeScreen: View {
 
     private var switcher: some View {
         KindSwitcher(kind: $kind, activeFilters: activeFilterCount) { showsFilters = true }
+            .panelSource("filters")
             .padding(.horizontal, GSpace.gutter)
     }
 

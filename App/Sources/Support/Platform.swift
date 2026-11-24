@@ -107,9 +107,24 @@ private struct ClosableSheet: ViewModifier {
     let width: CGFloat
     let height: CGFloat
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.panelClose) private var panelClose
 
     func body(content: Content) -> some View {
         #if os(macOS)
+        if panelClose != nil {
+            // В панели, вырастающей из кнопки: крестик и Esc — у неё, здесь
+            // только высота (панель подстраивается под неё с анимацией).
+            content.frame(height: height)
+        } else {
+            sheetBody(content)
+        }
+        #else
+        content
+        #endif
+    }
+
+    #if os(macOS)
+    private func sheetBody(_ content: Content) -> some View {
         content
             .frame(minWidth: width, idealWidth: width, minHeight: height, idealHeight: height)
             .overlay(alignment: .topTrailing) {
@@ -125,10 +140,8 @@ private struct ClosableSheet: ViewModifier {
                 .help("Закрыть (Esc)")
                 .padding(14)
             }
-        #else
-        content
-        #endif
     }
+    #endif
 }
 
 extension View {

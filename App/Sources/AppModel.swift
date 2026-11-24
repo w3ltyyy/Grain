@@ -14,6 +14,10 @@ final class AppModel {
 
     /// Экран во всё окно (подготовка) просит убрать нижнюю панель Mac.
     var hidesDock = false
+    /// Сколько панелей, вырастающих из кнопок, открыто: под ними нижняя
+    /// панель Mac тоже уходит — иначе ложится поверх.
+    var openPanels = 0
+    var dockHidden: Bool { hidesDock || openPanels > 0 }
 
     static let defaultIndexerAddress = "https://tracker.example"
     /// Публичные серверы JacRed — запасные к адресу из настроек.
