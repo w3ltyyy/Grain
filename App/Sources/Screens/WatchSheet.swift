@@ -33,6 +33,9 @@ struct WatchSheet: View {
     @State private var detent: PresentationDetent
     /// Основной цвет кадра — для кнопки «Смотреть», как в карточке.
     @State private var filmColor: Color?
+    /// Насколько прокручен лист: кадр сверху уезжает вместе с ним, а при
+    /// оттягивании вниз растёт — пустой полосы над ним не бывает.
+    @State private var scrollY: CGFloat = 0
     @Namespace private var tierPill
     @Namespace private var voicePill
 
@@ -122,6 +125,14 @@ struct WatchSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollDisabled(!expanded)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+            scrollY = y
+        }
+        // Кадр — подложкой, а не частью списка: на всю ширину (полоса
+        // прокрутки Mac не откусывает край) и тянется при оттягивании.
+        .background(alignment: .top) {
+            if showsFrame { frameBackdrop }
+        }
         .background(GColor.surface)
         .task(id: item?.id) {
             let url = model.images.url(item?.backdropPath, .backdropLarge)
@@ -179,9 +190,34 @@ struct WatchSheet: View {
 
     /// Кадр фильма во всю ширину листа, название — на нём. Лист начинается
     /// с того же кадра, что и карточка, а не с анкеты.
+    private static var frameHeight: CGFloat { GPlatform.isMac ? 150 : 172 }
+
+    /// Название поверх кадра; сам кадр — подложкой (`frameBackdrop`).
     private var frameHeader: some View {
-        CatalogImage(url: model.images.url(item?.backdropPath, .backdropLarge))
-            .frame(height: GPlatform.isMac ? 150 : 172)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 24, weight: .bold))
+                .tracking(-0.5)
+                .foregroundStyle(GColor.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let target {
+                Text("Сезон \(target.season) · Серия \(target.episode)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: Self.frameHeight, alignment: .bottomLeading)
+        .padding(.horizontal, GSpace.l + 4)
+        .padding(.bottom, 2)
+    }
+
+    /// Кадр фильма сверху листа: уезжает вверх вместе со списком, а при
+    /// оттягивании вниз растёт от нижнего края.
+    private var frameBackdrop: some View {
+        let pull = max(0, -scrollY)
+        return CatalogImage(url: model.images.url(item?.backdropPath, .backdropLarge))
+            .frame(height: Self.frameHeight + pull)
             .frame(maxWidth: .infinity)
             .clipped()
             .overlay {
@@ -195,24 +231,10 @@ struct WatchSheet: View {
                     startPoint: .top, endPoint: .bottom
                 )
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 24, weight: .bold))
-                        .tracking(-0.5)
-                        .foregroundStyle(GColor.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if let target {
-                        Text("Сезон \(target.season) · Серия \(target.episode)")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(GColor.textSecondary)
-                    }
-                }
-                .padding(.horizontal, GSpace.l + 4)
-                .padding(.bottom, 2)
-            }
-            .overlay { FilmGrain().opacity(0.25).allowsHitTesting(false) }
+            .overlay { FilmGrain().opacity(0.25) }
+            .offset(y: -max(0, scrollY))
+            .allowsHitTesting(false)
+            .ignoresSafeArea(edges: .top)
     }
 
     // MARK: - Свёрнутый вид

@@ -104,20 +104,26 @@ struct PlayerScreen: View {
 
                 gestureLayer(size: proxy.size)
 
-                if video.status == .opening || video.status == .buffering, center.switchingTo == nil {
+                if isLoading, center.switchingTo == nil {
                     VStack(spacing: 14) {
-                        LoadingArc()
-                            .frame(width: 54, height: 54)
-                            .allowsHitTesting(false)
+                        // При показанном управлении ожидание рисует сама
+                        // центральная кнопка, а подробности уходят под ряд
+                        // кнопок — раньше дуга и «МБ/с» лежали под паузой.
+                        if !controlsVisible || locked {
+                            LoadingArc()
+                                .frame(width: 54, height: 54)
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
+                        }
                         // Пауза затянулась — показываем, что происходит с
                         // раздачей, и даём уйти на другую не дожидаясь.
                         if let info = center.stallInfo {
                             Text(info)
-                                .font(.footnote.monospacedDigit().weight(.medium))
-                                .foregroundStyle(.white.opacity(0.75))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(.black.opacity(0.45), in: .capsule)
+                                .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.9))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 34)
+                                .playerChrome(.capsule)
                                 .allowsHitTesting(false)
                                 .transition(.opacity)
                             if center.canFindAnotherSource, center.rescue == nil {
@@ -137,6 +143,8 @@ struct PlayerScreen: View {
                         }
                     }
                     .animation(.snappy, value: center.stallInfo)
+                    .offset(y: controlsVisible && !locked ? 120 : 0)
+                    .animation(GMotion.grow, value: controlsVisible)
                     .transition(.opacity)
                 }
 
@@ -665,13 +673,22 @@ struct PlayerScreen: View {
             }
             .buttonStyle(.pressable(scale: 0.88))
             Button { video.togglePlay(); scheduleHide() } label: {
-                Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundStyle(Color(white: 0.07))
-                    .contentTransition(.symbolEffect(.replace.downUp))
-                    .frame(width: 88, height: 88)
-                    .background(.white, in: .circle)
-                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+                ZStack {
+                    if isLoading {
+                        // Ждём данные — кнопка становится кольцом ожидания.
+                        Circle().fill(PlayerChrome.fill)
+                        LoadingArc().frame(width: 40, height: 40)
+                    } else {
+                        Circle().fill(.white)
+                        Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 36, weight: .bold))
+                            .foregroundStyle(Color(white: 0.07))
+                            .contentTransition(.symbolEffect(.replace.downUp))
+                    }
+                }
+                .frame(width: 88, height: 88)
+                .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+                .animation(GMotion.grow, value: isLoading)
             }
             .buttonStyle(.pressable(scale: 0.9))
             .sensoryFeedback(.impact(weight: .medium), trigger: video.status == .playing)
@@ -683,8 +700,9 @@ struct PlayerScreen: View {
             }
             .buttonStyle(.pressable(scale: 0.88))
         }
-        .opacity(video.status == .opening || curtain ? 0 : 1)
     }
+
+    private var isLoading: Bool { video.status == .opening || video.status == .buffering }
 
     private var bottomBar: some View {
         VStack(spacing: 2) {

@@ -266,46 +266,157 @@ struct MacUpdateBanner: View {
 struct MacUpdateSettings: View {
     @State private var updater = MacUpdater.shared
     @State private var token = ""
+    @State private var editingToken = false
 
+    /// Версия крупно, под ней — что с обновлениями; новая версия — плашкой
+    /// с тем, что в ней, и одной большой кнопкой. Токен спрятан: он нужен
+    /// раз, пока репозиторий закрыт.
     var body: some View {
-        VStack(alignment: .leading, spacing: GSpace.l) {
-            GListGroup(nil, footer: "Пока репозиторий закрыт, нужен fine-grained токен GitHub с доступом Contents: Read-only к w3ltyyy/Grain.") {
-                GListRow("Версия", symbol: "info.circle") {
-                    Text(MacUpdater.currentVersion).font(.gCallout).foregroundStyle(GColor.textSecondary)
+        VStack(alignment: .leading, spacing: GSpace.xl) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
+                    Text("Grain")
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .tracking(-1)
+                    Text(MacUpdater.currentVersion)
+                        .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
                 }
-                GListRow("Обновления", symbol: "arrow.down.circle") {
-                    HStack(spacing: GSpace.m) {
-                        Text(status).font(.gCallout).foregroundStyle(GColor.textSecondary).lineLimit(1)
-                        if case .available = updater.state {
-                            GButton("Обновить", variant: .primary, size: .small) { Task { await updater.install() } }
-                        } else {
-                            GButton("Проверить", variant: .secondary, size: .small) { Task { await updater.check() } }
-                                .disabled(updater.state == .checking)
-                        }
-                    }
+                .foregroundStyle(GColor.textPrimary)
+                HStack(spacing: 8) {
+                    Circle().fill(statusTint).frame(width: 8, height: 8)
+                    Text(status)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                        .contentTransition(.opacity)
                 }
-                GListRow("Токен GitHub", symbol: "key") {
-                    HStack(spacing: GSpace.s) {
-                        SecureField(updater.hasToken ? "Сохранён" : "github_pat_…", text: $token)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 220)
-                        GButton("Сохранить", variant: .secondary, size: .small) {
-                            updater.setToken(token)
-                            token = ""
-                        }
-                        .disabled(token.isEmpty)
+            }
+
+            switch updater.state {
+            case .available(let version, let notes):
+                releasePlate(version: version, notes: notes)
+            case .downloading(let fraction):
+                progressPlate(title: "Скачиваем \(Int(fraction * 100)) %", fraction: fraction)
+            case .installing:
+                progressPlate(title: "Устанавливаем — Grain перезапустится", fraction: nil)
+            default:
+                GButton(updater.state == .checking ? "Проверяем…" : "Проверить обновления",
+                        symbol: "arrow.triangle.2.circlepath", variant: .secondary,
+                        isLoading: updater.state == .checking) {
+                    Task { await updater.check() }
+                }
+                .disabled(updater.state == .checking)
+            }
+
+            tokenBlock
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(GMotion.grow, value: updater.state)
+        .animation(GMotion.grow, value: editingToken)
+    }
+
+    private func releasePlate(version: String, notes: String) -> some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text("Что нового в \(version)")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
+            let lines = Self.highlights(notes)
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 14))
+                            .foregroundStyle(GColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
+            GButton("Обновить до \(version)", symbol: "arrow.down", variant: .primary, size: .large, fullWidth: true) {
+                Task { await updater.install() }
+            }
+            .padding(.top, 4)
         }
+        .padding(GSpace.l)
+        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+        .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+    }
+
+    private func progressPlate(title: String, fraction: Double?) -> some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                .foregroundStyle(GColor.textPrimary)
+                .contentTransition(.numericText())
+            StartBar(progress: fraction)
+                .frame(height: 8)
+        }
+        .padding(GSpace.l)
+        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+        .environment(\.colorScheme, .dark)
+    }
+
+    /// Токен — тихой строкой; поле появляется по нажатию.
+    @ViewBuilder
+    private var tokenBlock: some View {
+        if editingToken {
+            VStack(alignment: .leading, spacing: GSpace.s) {
+                Text("Пока репозиторий закрыт, нужен fine-grained токен GitHub с доступом Contents: Read-only к w3ltyyy/Grain.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: GSpace.s) {
+                    GTextField(updater.hasToken ? "Новый токен" : "github_pat_…", text: $token, symbol: "key")
+                    GButton("Сохранить", variant: .primary, size: .small) {
+                        updater.setToken(token)
+                        token = ""
+                        editingToken = false
+                    }
+                    .disabled(token.isEmpty)
+                }
+            }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        } else {
+            Button { editingToken = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: updater.hasToken ? "checkmark.seal.fill" : "key.fill")
+                    Text(updater.hasToken ? "Доступ к репозиторию есть · заменить токен" : "Добавить токен GitHub")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(GColor.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var statusTint: Color {
+        switch updater.state {
+        case .available, .downloading, .installing: GColor.accent
+        case .failed: GColor.warning
+        case .upToDate: GColor.positive
+        default: GColor.textTertiary
+        }
+    }
+
+    /// Первые пункты заметок к выпуску без разметки Markdown.
+    static func highlights(_ notes: String) -> [String] {
+        notes.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("**Full Changelog") }
+            .map { line in
+                var text = line
+                for prefix in ["- ", "* ", "• "] where text.hasPrefix(prefix) { text = "· " + text.dropFirst(prefix.count) }
+                return text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+            }
+            .prefix(5)
+            .map { String($0) }
     }
 
     private var status: String {
         switch updater.state {
-        case .idle: "Не проверяли"
+        case .idle: "Ещё не проверяли"
         case .checking: "Проверяем…"
-        case .upToDate: "Последняя версия"
-        case .available(let version, _): "Доступна \(version)"
+        case .upToDate: "Это последняя версия"
+        case .available(let version, _): "Вышла \(version)"
         case .downloading(let fraction): "Скачиваем · \(Int(fraction * 100))%"
         case .installing: "Устанавливаем…"
         case .failed(let message): message

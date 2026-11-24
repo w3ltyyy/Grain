@@ -298,6 +298,13 @@ struct TitleScreen: View {
             // То же зерно, что на подготовке, только неподвижное.
             .overlay { FilmGrain(animated: false).opacity(0.4) }
             .frame(height: Self.heroHeight)
+            // Тянут страницу вниз — затемнение растягивается вместе с
+            // кадром. Раньше кадр рос вверх один, и над ним проступала
+            // полоса без затемнения и зерна.
+            .visualEffect { content, proxy in
+                let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
+                return content.scaleEffect(x: 1, y: y > 0 ? 1 + y / Self.heroHeight : 1, anchor: .bottom)
+            }
             .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: GSpace.m) {
