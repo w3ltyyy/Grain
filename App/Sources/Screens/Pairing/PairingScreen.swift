@@ -495,54 +495,97 @@ private struct ScanBrackets: View {
 #endif
 
 /// Готово: галочка прорисовывается, ниже — с кем связались.
+/// Успех привязки: два устройства съезжаются, между ними протягивается
+/// связь, на ней защёлкивается замок-галочка. Плотно и предметно — без
+/// тонкой обводки и света за спиной.
 private struct PairingSuccess: View {
     let name: String
     let done: () -> Void
-    @State private var drawn: CGFloat = 0
+    /// 0 — порознь, 1 — съехались, 2 — связь протянута, 3 — защёлкнулось.
+    @State private var phase = 0
 
     var body: some View {
-        VStack(spacing: GSpace.l) {
+        VStack(spacing: GSpace.xl) {
             Spacer()
-            ZStack {
-                Circle()
-                    .strokeBorder(GColor.hairlineStrong, lineWidth: 1)
-                    .frame(width: 112, height: 112)
-                Circle()
-                    .trim(from: 0, to: drawn)
-                    .stroke(GColor.textPrimary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 112, height: 112)
-                CheckShape()
-                    .trim(from: 0, to: max(0, drawn * 1.6 - 0.6))
-                    .stroke(GColor.textPrimary, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    .frame(width: 40, height: 30)
+            HStack(spacing: 0) {
+                DevicePlate(symbol: GPlatform.isMac ? "laptopcomputer" : "iphone.gen3", title: GPlatform.isMac ? "Этот Mac" : "Этот iPhone")
+                    .offset(x: phase >= 1 ? 0 : -46)
+                    .opacity(phase >= 1 ? 1 : 0)
+                ZStack {
+                    Capsule().fill(.white.opacity(0.14)).frame(height: 8)
+                    Capsule().fill(.white)
+                        .frame(height: 8)
+                        .scaleEffect(x: phase >= 2 ? 1 : 0, anchor: .leading)
+                    ZStack {
+                        Circle().fill(.white)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 20, weight: .heavy))
+                            .foregroundStyle(Color(white: 0.07))
+                    }
+                    .frame(width: 46, height: 46)
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+                    .scaleEffect(phase >= 3 ? 1 : 0.2)
+                    .opacity(phase >= 3 ? 1 : 0)
+                }
+                .frame(width: 92)
+                DevicePlate(symbol: Self.symbol(for: name), title: name)
+                    .offset(x: phase >= 1 ? 0 : 46)
+                    .opacity(phase >= 1 ? 1 : 0)
             }
             VStack(spacing: GSpace.s) {
-                Text("Готово")
-                    .font(.system(size: 30, weight: .bold))
-                    .tracking(-0.8)
+                Text("Связано")
+                    .font(.system(size: 34, weight: .bold))
+                    .tracking(-0.9)
                     .foregroundStyle(GColor.textPrimary)
-                Text("Связано с «\(name)». История, «Буду смотреть» и озвучки теперь общие.")
-                    .font(.gCallout)
+                Text("С «\(name)» теперь одна библиотека: история, «Буду смотреть» и озвучки.")
+                    .font(.system(size: 15))
                     .foregroundStyle(GColor.textSecondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .opacity(phase >= 3 ? 1 : 0)
+            .offset(y: phase >= 3 ? 0 : 10)
             Spacer()
-            GButton("Готово", variant: .primary, fullWidth: true, action: done)
-                .frame(maxWidth: 300)
+            GButton("Готово", variant: .primary, size: .large, fullWidth: true, action: done)
+                .frame(maxWidth: 320)
+                .opacity(phase >= 3 ? 1 : 0)
         }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.9)) { drawn = 1 }
+        .sensoryFeedback(.impact(weight: .medium), trigger: phase == 3)
+        .task {
+            withAnimation(GMotion.grow) { phase = 1 }
+            try? await Task.sleep(for: .milliseconds(260))
+            withAnimation(.easeInOut(duration: 0.35)) { phase = 2 }
+            try? await Task.sleep(for: .milliseconds(320))
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.6)) { phase = 3 }
         }
+    }
+
+    static func symbol(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("iphone") { return "iphone.gen3" }
+        if lower.contains("ipad") { return "ipad" }
+        if lower.contains("imac") || lower.contains("studio") || lower.contains("mini") { return "desktopcomputer" }
+        return "laptopcomputer"
     }
 }
 
-private struct CheckShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.width * 0.38, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+/// Устройство плиткой: крупный значок и подпись под ним.
+private struct DevicePlate: View {
+    let symbol: String
+    let title: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
+                .frame(width: 84, height: 84)
+                .background(GColor.raised, in: .rect(cornerRadius: 24, style: .continuous))
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(GColor.textSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: 110)
         }
     }
 }

@@ -166,7 +166,19 @@ struct BugReportRow: View {
     @State private var building = false
 
     var body: some View {
-        GListRow("Отчёт об ошибке", symbol: "ladybug") {
+        // Плашкой, а не строкой списка: вопрос, одна строка о том, что
+        // внутри, и кнопка.
+        HStack(alignment: .center, spacing: GSpace.m) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Что-то сломалось?")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(GColor.textPrimary)
+                Text("Отчёт — один файл: устройство, настройки без ключей и журнал за час.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             if let report {
                 ShareLink(item: report) {
                     GButtonLabel(title: "Отправить", symbol: "square.and.arrow.up", size: .small)
@@ -182,5 +194,7 @@ struct BugReportRow: View {
                 }
             }
         }
+        .padding(GSpace.l)
+        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
     }
 }

@@ -406,7 +406,7 @@ struct SyncSettings: View {
     private var sync: LibrarySync { model.sync }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: GSpace.l) {
+        VStack(alignment: .leading, spacing: GSpace.xl) {
             linked
             if !sync.isLinked { folderGroup }
         }
@@ -424,120 +424,171 @@ struct SyncSettings: View {
 
     // MARK: Связанные устройства
 
+    /// Связано — устройства плитками, состояние одной плашкой и действия.
+    /// Не связано — одна мысль и две кнопки. Без строк «значок + подпись».
     @ViewBuilder
     private var linked: some View {
         if sync.isLinked {
-            GListGroup(GPlatform.isMac ? nil : "Синхронизация", footer: "Снимки библиотеки шифруются на устройстве — сервер их прочитать не может.") {
-                GListRow("Связано", symbol: "checkmark.circle") {
-                    Text(sync.otherDevices.isEmpty ? "Только это устройство" : sync.otherDevices.joined(separator: ", "))
-                        .font(.gCallout).foregroundStyle(GColor.textSecondary).lineLimit(2)
-                        .multilineTextAlignment(.trailing)
-                }
-                GListRow("Состояние", symbol: sync.lastError == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle") {
-                    HStack(spacing: GSpace.m) {
-                        if sync.isSyncing {
-                            GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
-                        } else {
-                            Text(status).font(.gCallout)
-                                .foregroundStyle(sync.lastError == nil ? GColor.textSecondary : GColor.warning)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        GButton("Сейчас", variant: .secondary, size: .small) { Task { await sync.syncNow() } }
-                            .disabled(sync.isSyncing)
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10, alignment: .top)], spacing: 10) {
+                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: "это устройство")
+                    ForEach(sync.otherDevices, id: \.self) { name in
+                        SyncDevice(symbol: Self.symbol(for: name), name: name, note: nil)
                     }
-                }
-                GListRow("Устройства", symbol: "plus.circle") {
-                    HStack(spacing: GSpace.s) {
-                        GButton("Отвязать", variant: .destructive, size: .small) { confirmUnlink = true }
-                        GButton("Добавить", variant: .primary, size: .small) { pairing = .show }
+                    Button { pairing = .show } label: {
+                        SyncDevice(symbol: "plus", name: "Добавить", note: "по QR или коду", accent: true)
                     }
+                    .buttonStyle(.pressable(scale: 0.96))
                 }
-            }
-        } else {
-            GListGroup(GPlatform.isMac ? nil : "Синхронизация") {
-                VStack(alignment: .leading, spacing: GSpace.l) {
-                    HStack(alignment: .top, spacing: GSpace.m) {
-                        Image(systemName: "qrcode")
-                            .font(.system(size: 18, weight: .regular))
+
+                HStack(spacing: GSpace.m) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(statusTitle)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(sync.lastError == nil ? GColor.textPrimary : GColor.warning)
+                            .contentTransition(.opacity)
+                        Text(status)
+                            .font(.system(size: 14))
                             .foregroundStyle(GColor.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(GColor.raised, in: .rect(cornerRadius: GRadius.s, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Связать устройства")
-                                .font(.gBody.weight(.semibold))
-                                .foregroundStyle(GColor.textPrimary)
-                            Text("История, «Буду смотреть» и озвучки станут общими на Mac и iPhone. Шифруется на устройстве.")
-                                .font(.gCaption)
-                                .foregroundStyle(GColor.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack(spacing: GSpace.s) {
-                        GButton("У меня есть код", variant: .secondary, size: .small, fullWidth: true) {
-                            #if os(iOS)
-                            pairing = .scan
-                            #else
-                            pairing = .enter
-                            #endif
-                        }
-                        GButton("Показать код", symbol: "qrcode", variant: .primary, size: .small, fullWidth: true) {
-                            pairing = .show
-                        }
+                    Spacer(minLength: 0)
+                    Button { Task { await sync.syncNow() } } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(GColor.textPrimary)
+                            .rotationEffect(.degrees(sync.isSyncing ? 360 : 0))
+                            .animation(sync.isSyncing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
+                                       value: sync.isSyncing)
+                            .frame(width: 44, height: 44)
+                            .background(GColor.surface, in: .circle)
                     }
+                    .buttonStyle(.pressable(scale: 0.9))
+                    .disabled(sync.isSyncing)
+                    .help("Синхронизировать сейчас")
+                    .accessibilityLabel("Синхронизировать сейчас")
                 }
                 .padding(GSpace.l)
+                .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+
+                Text("Шифруется на устройстве — сервер историю не видит.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+
+                Button("Отвязать это устройство", role: .destructive) { confirmUnlink = true }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GColor.negative)
+                    .padding(.top, 2)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                HStack(spacing: -12) {
+                    deviceBubble("laptopcomputer")
+                    deviceBubble("iphone.gen3")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Одна библиотека на Mac и iPhone")
+                        .font(.system(size: 20, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(GColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("История, «Буду смотреть» и озвучки — общие. Шифруется на устройстве.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(GColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: GSpace.s) { pairButtons }
+                    VStack(spacing: GSpace.s) { pairButtons }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private var pairButtons: some View {
+        GButton("Показать код", symbol: "qrcode", variant: .primary, fullWidth: true) { pairing = .show }
+        GButton("У меня есть код", variant: .secondary, fullWidth: true) {
+            #if os(iOS)
+            pairing = .scan
+            #else
+            pairing = .enter
+            #endif
+        }
+    }
+
+    private func deviceBubble(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(GColor.textPrimary)
+            .frame(width: 52, height: 52)
+            .background(GColor.raised, in: .circle)
+            .overlay { Circle().strokeBorder(GColor.surface, lineWidth: 3) }
+    }
+
+    private var statusTitle: String {
+        if sync.isSyncing { return "Синхронизируем…" }
+        if sync.lastError != nil { return "Не получилось" }
+        return sync.lastSync == nil ? "Ждём первую синхронизацию" : "Всё синхронизировано"
+    }
+
+    static func symbol(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("iphone") { return "iphone.gen3" }
+        if lower.contains("ipad") { return "ipad" }
+        if lower.contains("imac") || lower.contains("studio") || lower.contains("mac mini") { return "desktopcomputer" }
+        return "laptopcomputer"
     }
 
     // MARK: Папка iCloud — запасной способ
 
     private var folderGroup: some View {
-        GListGroup(GPlatform.isMac ? "Или через папку" : "Или через папку", footer: footer) {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text("Или через папку iCloud")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
             if let folder = sync.folderName {
-                GListRow("Папка", symbol: "folder") {
-                    Text(folder).font(.gCallout).foregroundStyle(GColor.textSecondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Label(folder, systemImage: "folder.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Text(status)
+                        .font(.system(size: 14))
+                        .foregroundStyle(sync.lastError == nil ? GColor.textSecondary : GColor.warning)
+                        .lineLimit(2)
                 }
-                GListRow("Состояние", symbol: sync.lastError == nil ? "checkmark.icloud" : "exclamationmark.icloud") {
-                    HStack(spacing: GSpace.m) {
-                        if sync.isSyncing {
-                            GSpinner(size: 14).foregroundStyle(GColor.textTertiary)
-                        } else {
-                            Text(status).font(.gCallout)
-                                .foregroundStyle(sync.lastError == nil ? GColor.textSecondary : GColor.warning)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        GButton("Сейчас", variant: .secondary, size: .small) { Task { await sync.syncNow() } }
-                            .disabled(sync.isSyncing)
-                    }
-                }
-                GListRow("Другая папка", symbol: "arrow.triangle.2.circlepath") {
-                    HStack(spacing: GSpace.s) {
-                        GButton("Выбрать", variant: .secondary, size: .small) { choose() }
-                        GButton("Отключить", variant: .destructive, size: .small) { sync.disconnect() }
-                    }
+                HStack(spacing: GSpace.s) {
+                    GButton("Сейчас", symbol: "arrow.triangle.2.circlepath", variant: .secondary, size: .small,
+                            isLoading: sync.isSyncing) { Task { await sync.syncNow() } }
+                    GButton("Другая", variant: .secondary, size: .small) { choose() }
+                    GButton("Отключить", variant: .destructive, size: .small) { sync.disconnect() }
                 }
             } else {
-                GListRow("Папка в iCloud Drive", symbol: "icloud") {
-                    HStack(spacing: GSpace.s) {
-                        #if os(macOS)
-                        // Одним нажатием: папка «Grain» в iCloud Drive создаётся
-                        // сама — на iPhone выберите её же.
-                        if let drive = Self.iCloudDrive {
-                            GButton("Другая…", variant: .secondary, size: .small) { choose() }
-                            GButton("Подключить", variant: .primary, size: .small) { connectDefault(drive) }
-                        } else {
-                            GButton("Выбрать", variant: .primary, size: .small) { choose() }
-                        }
-                        #else
-                        GButton("Выбрать", variant: .primary, size: .small) { choose() }
-                        #endif
+                Text(footer)
+                    .font(.system(size: 14))
+                    .foregroundStyle(GColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: GSpace.s) {
+                    #if os(macOS)
+                    // Одним нажатием: папка «Grain» в iCloud Drive создаётся
+                    // сама — на iPhone выберите её же.
+                    if let drive = Self.iCloudDrive {
+                        GButton("Подключить", variant: .secondary, size: .small) { connectDefault(drive) }
+                        GButton("Другая…", variant: .ghost, size: .small) { choose() }
+                    } else {
+                        GButton("Выбрать папку", variant: .secondary, size: .small) { choose() }
                     }
+                    #else
+                    GButton("Выбрать папку", variant: .secondary, size: .small) { choose() }
+                    #endif
                 }
             }
         }
+        .padding(GSpace.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
         #if os(iOS)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { sync.connect(url) }
@@ -593,5 +644,39 @@ struct SyncSettings: View {
         #else
         "Та же папка, что на Mac (обычно iCloud Drive → Grain), — и история, список и озвучки станут общими."
         #endif
+    }
+}
+
+/// Устройство плиткой: значок и имя — значение, а не строка списка.
+private struct SyncDevice: View {
+    let symbol: String
+    let name: String
+    let note: String?
+    var accent = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(accent ? GColor.onPrimary : GColor.textPrimary)
+                .frame(width: 40, height: 40)
+                .background(accent ? GColor.primaryFill : GColor.surface, in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let note {
+                    Text(note)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
     }
 }

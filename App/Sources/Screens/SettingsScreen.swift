@@ -115,7 +115,8 @@ struct SettingsScreen: View {
     }
 
     /// Пружина раскрытия: быстро вырастает, мягко садится.
-    static let grow = Animation.spring(response: 0.46, dampingFraction: 0.84)
+    /// Окно растёт быстро и упруго — как меню, а не как киномомент.
+    static let grow = Animation.spring(response: 0.34, dampingFraction: 0.82)
 
     private func open(_ tile: Tile) { withAnimation(Self.grow) { expanded = tile } }
     private func close() { withAnimation(Self.grow) { expanded = nil } }
@@ -257,7 +258,7 @@ struct SettingsScreen: View {
                 if parts.count == 2, let number = parts.first {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(number)
-                            .font(.system(size: 46, weight: .light).monospacedDigit())
+                            .font(.system(size: 46, weight: .bold).monospacedDigit())
                             .tracking(-1.5)
                             .contentTransition(.numericText())
                         Text(parts[1])
@@ -267,7 +268,7 @@ struct SettingsScreen: View {
                     .foregroundStyle(GColor.textPrimary)
                 } else {
                     Text("∞")
-                        .font(.system(size: 46, weight: .light))
+                        .font(.system(size: 46, weight: .bold))
                         .foregroundStyle(GColor.textPrimary)
                 }
                 Text("на раздачу")
@@ -512,11 +513,24 @@ struct SettingsScreen: View {
             EmptyView()
             #endif
         case .about:
-            GListGroup(nil, footer: "Отчёт — один файл: устройство, настройки без ключей и журнал за последний час.") {
-                GListRow("Версия", symbol: "info.circle") { value(Bundle.main.shortVersion) }
-                GListRow("Движок", symbol: "gearshape.2") { value("TorrServer MatriX.145") }
+            VStack(alignment: .leading, spacing: GSpace.xl) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .lastTextBaseline, spacing: 10) {
+                        Text("Grain")
+                            .font(.system(size: 40, weight: .bold, design: .rounded))
+                            .tracking(-1)
+                            .foregroundStyle(GColor.textPrimary)
+                        Text(Bundle.main.shortVersion)
+                            .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(GColor.textSecondary)
+                    }
+                    Text("Движок TorrServer MatriX.145")
+                        .font(.system(size: 14))
+                        .foregroundStyle(GColor.textSecondary)
+                }
                 BugReportRow()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -630,13 +644,6 @@ private struct DeckTile<Content: View>: View {
             content
                 .padding(GSpace.l)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(GColor.textTertiary)
-                        .padding(GSpace.l)
-                        .opacity(hovering ? 1 : 0.55)
-                }
                 .background {
                     if expanded != tile {
                         RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
@@ -669,7 +676,7 @@ private struct DelayedReveal: ViewModifier {
             .opacity(shown ? 1 : 0)
             .scaleEffect(shown ? 1 : 0.97, anchor: .top)
             .onAppear {
-                withAnimation(.easeOut(duration: 0.22).delay(0.24)) { shown = true }
+                withAnimation(.easeOut(duration: 0.18).delay(0.12)) { shown = true }
             }
     }
 }
@@ -698,12 +705,13 @@ private struct TileEyebrow: View {
         self.symbol = symbol
     }
 
+    /// Подпись плитки — словом, без капслока и значка: значение на плитке
+    /// крупнее и говорит само за себя.
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold))
-            Text(text).gEyebrowStyle()
-        }
-        .foregroundStyle(GColor.textTertiary)
+        Text(text)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(GColor.textSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
