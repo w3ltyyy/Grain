@@ -72,7 +72,7 @@ public actor TorrentEngine {
 
         // На Mac порт нередко занят настоящим TorrServer пользователя.
         #if os(macOS)
-        killLeftover()
+        await killLeftover()
         #endif
         for port in preferredPort..<(preferredPort + 10) {
             #if os(macOS)
@@ -220,32 +220,53 @@ extension TorrentEngine {
 
     private nonisolated var pidFile: URL { dataDirectory.appendingPathComponent("engine.pid") }
 
-    /// Гасит движок сразу, без ожидания очереди актора, — при выходе из
-    /// приложения, когда ждать асинхронную остановку некогда. Сначала
-    /// просит закрыться (база сохранится), через три секунды — принудительно.
+    /// Просит движок закрыться и не ждёт: приложение уходит сразу.
+    ///
+    /// TorrServer закрывается около трёх секунд — сохраняет базу. Раньше
+    /// приложение ждало его на главном потоке и висело на выходе. Если он
+    /// завис, через шесть секунд его добьёт отдельный сторож, который
+    /// переживает приложение. Файл с номером процесса остаётся: по нему
+    /// быстрый повторный запуск дождётся прежнего движка.
     public nonisolated func terminateImmediately() {
-        guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
-              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return }
+        guard let pid = recordedPID, Self.isEngine(pid) else { return }
         kill(pid, SIGTERM)
-        for _ in 0..<30 where kill(pid, 0) == 0 {
-            usleep(100_000)
-        }
-        if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
-        try? FileManager.default.removeItem(at: pidFile)
+        let watchdog = Process()
+        watchdog.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Имя проверяется ещё раз: за это время номер мог достаться другому.
+        watchdog.arguments = ["-c", "sleep 6; case \"$(ps -o comm= -p \(pid))\" in *torrserver) kill -9 \(pid);; esac"]
+        watchdog.standardInput = FileHandle.nullDevice
+        watchdog.standardOutput = FileHandle.nullDevice
+        watchdog.standardError = FileHandle.nullDevice
+        try? watchdog.run()
     }
 
-    /// Приложение упало и не погасило движок — гасим оставшийся, иначе он
-    /// держит базу и порт.
-    private func killLeftover() {
+    private nonisolated var recordedPID: pid_t? {
         guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
-              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return }
-        // Только свой: проверяем, что под этим номером и правда torrserver.
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return nil }
+        return pid
+    }
+
+    /// Под этим номером и правда torrserver, а не чужой процесс.
+    private nonisolated static func isEngine(_ pid: pid_t) -> Bool {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
-           String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-               .hasSuffix("torrserver") {
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            .hasSuffix("torrserver")
+    }
+
+    /// Остался прежний движок — после падения приложения или быстрого
+    /// перезапуска, пока он закрывается. Дожидаемся: он держит базу и порт.
+    private func killLeftover() async {
+        guard let pid = recordedPID else { return }
+        if Self.isEngine(pid) {
             kill(pid, SIGTERM)
-            usleep(300_000)
+            for _ in 0..<40 where Self.isEngine(pid) {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if Self.isEngine(pid) {
+                kill(pid, SIGKILL)
+                try? await Task.sleep(for: .milliseconds(200))
+            }
         }
         try? FileManager.default.removeItem(at: pidFile)
     }

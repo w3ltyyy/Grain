@@ -679,8 +679,9 @@ final class AppModel {
     /// Гасит движок при выходе. На Mac он отдельная программа и сам с
     /// приложением не закроется. Синхронно: выход не ждёт очередей.
     func shutdownEngineForExit() {
-        player.close()
+        // Движок — первым: плеер не ждёт данных из закрывающегося потока.
         engine.terminateImmediately()
+        player.close()
         client = nil
     }
     #endif
