@@ -22,24 +22,17 @@ public struct GBadge: View {
         HStack(spacing: 4) {
             if let symbol { Image(systemName: symbol).font(.system(size: 8.5, weight: .bold)) }
             Text(text)
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.5)
-                .textCase(.uppercase)
+                .font(.system(size: 11, weight: .semibold))
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 7)
         .padding(.vertical, 3.5)
-        .background(background, in: .rect(cornerRadius: GRadius.s, style: .continuous))
-        .overlay {
-            if tone == .neutral || tone == .onImage {
-                RoundedRectangle(cornerRadius: GRadius.s, style: .continuous).strokeBorder(GColor.hairline)
-            }
-        }
+        .background(background, in: .capsule)
     }
 
     private var foreground: Color {
         switch tone {
-        case .neutral: GColor.textSecondary
+        case .neutral: GColor.textPrimary
         case .accent: GColor.accent
         case .positive: GColor.positive
         case .warning: GColor.warning
@@ -50,7 +43,7 @@ public struct GBadge: View {
 
     private var background: AnyShapeStyle {
         switch tone {
-        case .neutral: AnyShapeStyle(GColor.raised)
+        case .neutral: AnyShapeStyle(Color.white.opacity(0.12))
         case .accent: AnyShapeStyle(GColor.accent.opacity(0.15))
         case .positive: AnyShapeStyle(GColor.positive.opacity(0.14))
         case .warning: AnyShapeStyle(GColor.warning.opacity(0.14))

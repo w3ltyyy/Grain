@@ -111,10 +111,10 @@ private struct ClosableSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        if panelClose != nil {
+        if let panelClose {
             // В панели, вырастающей из кнопки: крестик и Esc — у неё, здесь
             // только высота (панель подстраивается под неё с анимацией).
-            content.frame(height: height)
+            content.frame(height: min(height, panelClose.maxHeight))
         } else {
             sheetBody(content)
         }

@@ -72,6 +72,8 @@ struct DismissSurface: DynamicProperty {
 
 struct PanelCloseAction: Sendable {
     let action: @MainActor @Sendable () -> Void
+    /// Выше окна панель не бывает: иначе её верх и низ обрезались бы.
+    var maxHeight: CGFloat = .infinity
 }
 
 private struct PanelCloseKey: EnvironmentKey {
@@ -114,7 +116,7 @@ private struct GrowingPanelHost<Panel: View>: ViewModifier {
                             let size = CGSize(width: min(width, proxy.size.width - 40),
                                               height: min(height, proxy.size.height - 40))
                             view
-                                .environment(\.panelClose, PanelCloseAction(action: close))
+                                .environment(\.panelClose, PanelCloseAction(action: close, maxHeight: size.height))
                                 .frame(width: size.width)
                                 .frame(maxHeight: size.height)
                                 .fixedSize(horizontal: false, vertical: true)

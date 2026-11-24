@@ -225,7 +225,6 @@ struct TitleScreen: View {
                 episode: episode,
                 progress: model.history.progress(titleKey: titleKey, season: target.season, episode: target.episode),
                 remembered: remembered,
-                pinned: model.memory.pinnedSource(for: titleKey),
                 load: { try await options(for: target) },
                 onStart: { voice, tier in
                     episodeSheet = nil
@@ -236,10 +235,6 @@ struct TitleScreen: View {
                     destination = .preparation(session(resuming: progress))
                 }
             )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-            .presentationBackground(Palette.ground)
-            .closableSheet(width: 600, height: 760)
         }
         .growingPanel(item: $playingTrailer, source: "trailer", width: 860, height: 600) { trailer in
             TrailerSheet(trailer: trailer, title: item.title)

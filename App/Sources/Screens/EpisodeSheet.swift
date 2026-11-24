@@ -7,16 +7,16 @@ import GrainIndexers
 
 /// Серия перед запуском: что это за серия и откуда она пойдёт.
 ///
-/// Раздачи ищутся, пока лист открывается. Предложенный источник — тот,
+/// Раздачи ищутся, пока окно открывается. Предложенный источник — тот,
 /// что закреплён за сериалом, иначе запомненный перевод и качество. Если
-/// запомненного перевода для этой серии нет, лист говорит об этом прямо,
-/// а не подменяет его молча. Всё можно поменять до запуска.
+/// запомненного перевода для этой серии нет, окно говорит об этом прямо,
+/// а не подменяет его молча. «Изменить» превращает окно в выбор озвучки на
+/// месте, без перехода на другой экран.
 struct EpisodeSheet: View {
     let item: MediaSummary
     let episode: Episode
     let progress: WatchProgress?
     let remembered: ChoiceMemory.Choice?
-    let pinned: TorrentCandidate?
     let load: () async throws -> WatchOptions
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
     let onResume: (WatchProgress) -> Void
@@ -24,9 +24,17 @@ struct EpisodeSheet: View {
     @Environment(AppModel.self) private var model
     @State private var options: WatchOptions?
     @State private var error: String?
+    @State private var attempt = 0
     @State private var choosing = false
+    @State private var detent = Self.compact
+    @State private var filmColor: Color?
+    @State private var scrollY: CGFloat = 0
+
+    private static let compact = PresentationDetent.height(640)
+    private static var frameHeight: CGFloat { GPlatform.isMac ? 250 : 236 }
 
     private var target: EpisodeTarget { EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber) }
+    private var framePath: String? { episode.stillPath ?? item.backdropPath }
 
     /// Запомненного перевода для серии нет — запускать другой молча нельзя.
     private var voiceMissing: Bool {
@@ -34,13 +42,10 @@ struct EpisodeSheet: View {
         return options.voice(remembered.voiceKey) == nil
     }
 
-    /// Главное действие: запуск, а если прежнего перевода нет — выбор.
-    private func primary() {
-        if voiceMissing {
-            choosing = true
-        } else if let suggestion {
-            onStart(suggestion.voice, suggestion.tier)
-        }
+    /// Серия ещё не вышла: искать раздачи незачем.
+    private var releaseTitle: String? {
+        guard ReleaseDate.isFuture(episode.airDate), let date = episode.airDate.flatMap(ReleaseDate.parse) else { return nil }
+        return "Выйдет \(ReleaseDate.short(date))"
     }
 
     /// Предложенный запуск и, если пришлось отступить от запомненного, почему.
@@ -50,184 +55,239 @@ struct EpisodeSheet: View {
             if let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) ?? voice.tiers.first {
                 let notice = tier.tier != remembered.tier
-                    ? "\(remembered.tier.label) для этой серии нет — будет \(tier.tier.label)"
+                    ? "\(remembered.tier.label) для этой серии нет"
                     : nil
                 return (voice, tier, notice)
             }
             let fallbackTier = first.tier(first.recommendedTier) ?? first.tiers[0]
             let name = Self.voiceName(remembered.voiceKey)
-            return (first, fallbackTier, "«\(name)» для этой серии не нашлось — выберите перевод сами")
+            return (first, fallbackTier, "Перевод «\(name)» для этой серии не найден")
         }
         let tier = first.tier(first.recommendedTier) ?? first.tiers[0]
         return (first, tier, nil)
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    source
+        ZStack {
+            if choosing, let options {
+                WatchSheet(title: episode.name, item: item, options: options, target: target,
+                           expanded: true, framePath: framePath, onBack: { show(choosing: false) },
+                           initial: remembered) { voice, tier in
+                    onStart(voice, tier)
                 }
-                .padding(20)
-            }
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { actions }
-            .navigationDestination(isPresented: $choosing) {
-                if let options {
-                    WatchSheet(title: item.title, item: item, options: options, target: target,
-                               expanded: true, initial: remembered) { voice, tier in
-                        onStart(voice, tier)
-                    }
-                    .inlineNavigationTitle()
-                }
+                .transition(.opacity)
+            } else {
+                overview.transition(.opacity)
             }
         }
-        .task { await fetch() }
+        .background(GColor.surface)
+        .presentationDetents([Self.compact, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(GColor.surface)
+        .closableSheet(width: 600, height: choosing ? 760 : 620)
+        .task(id: attempt) { await fetch() }
+        .task {
+            let url = model.images.url(item.backdropPath, .backdropLarge)
+            if let color = await FilmColor.of(url) { withAnimation(GMotion.cinematic) { filmColor = color } }
+        }
+    }
+
+    private func show(choosing next: Bool) {
+        withAnimation(GMotion.grow) {
+            choosing = next
+            detent = next ? .large : Self.compact
+        }
     }
 
     // MARK: - Серия
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CatalogImage(url: model.images.url(episode.stillPath ?? item.backdropPath, .backdrop))
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 16, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    if let progress, !progress.isFinished, progress.fraction > 0.01 {
-                        ProgressBar(fraction: progress.fraction)
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 10)
-                    }
+    private var overview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                header
+                if !episode.overview.isEmpty {
+                    Text(episode.overview)
+                        .font(.system(size: 15))
+                        .foregroundStyle(GColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Сезон \(episode.seasonNumber) · Серия \(episode.episodeNumber)")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.secondary)
-                Text(episode.name)
-                    .font(.title2.weight(.bold))
-                if let runtime = episode.runtime, runtime > 0 {
-                    Text("\(runtime) мин")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.tertiary)
-                }
+                if releaseTitle == nil { source }
             }
-            if !episode.overview.isEmpty {
-                Text(episode.overview)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.secondary)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, GSpace.l + 4)
+            .padding(.bottom, GSpace.l)
+        }
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+            scrollY = y
+        }
+        .background(alignment: .top) {
+            SheetFrame(url: model.images.url(framePath, .backdropLarge), height: Self.frameHeight, scrollY: scrollY)
+        }
+        .safeAreaInset(edge: .bottom) { actions }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(episode.name)
+                .font(.system(size: 26, weight: .bold))
+                .tracking(-0.6)
+                .foregroundStyle(GColor.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            Text(subtitle)
+                .font(.system(size: 15, weight: .medium).monospacedDigit())
+                .foregroundStyle(GColor.textSecondary)
+            if let progress, !progress.isFinished, progress.fraction > 0.01 {
+                GProgressBar(progress.fraction, height: 4)
+                    .padding(.top, GSpace.s)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: Self.frameHeight, alignment: .bottomLeading)
+    }
+
+    private var subtitle: String {
+        var parts = ["Сезон \(episode.seasonNumber)", "Серия \(episode.episodeNumber)"]
+        if let runtime = episode.runtime, runtime > 0 { parts.append("\(runtime) мин") }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Источник
 
+    /// Перевод и качество плашкой; нажатие — выбрать другие.
     @ViewBuilder
     private var source: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Откуда")
-                .font(.headline)
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.warn)
-            } else if options == nil {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Ищем раздачи…")
-                        .foregroundStyle(Palette.secondary)
+        if let error {
+            HStack(spacing: GSpace.m) {
+                Text(error)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(GColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                GButton("Повторить", variant: .secondary, size: .small) {
+                    self.error = nil
+                    attempt += 1
                 }
-                .padding(.vertical, 6)
-            } else if let suggestion {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(suggestion.voice.identity.label)
-                            .font(.body.weight(.semibold))
-                        Spacer()
-                        Text(suggestion.tier.tier.label)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.accent)
-                    }
-                    Text(details(suggestion.tier.best))
-                        .font(.footnote)
-                        .foregroundStyle(Palette.secondary)
-                    if suggestion.tier.isPinned || suggestion.tier.best.infoHash == pinned?.infoHash {
-                        Label("Та же раздача, что у прошлых серий", systemImage: "link")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.seed)
-                    }
-                    if let notice = suggestion.notice {
-                        Label(notice, systemImage: "exclamationmark.circle")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.warn)
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: .rect(cornerRadius: 14, style: .continuous))
-            } else {
-                Text("Раздач для этой серии не нашлось.")
-                    .foregroundStyle(Palette.secondary)
+                .fixedSize()
             }
+            .modifier(SourcePlate())
+        } else if let suggestion {
+            VStack(alignment: .leading, spacing: GSpace.m) {
+                Button { show(choosing: true) } label: {
+                    HStack(spacing: GSpace.m) {
+                        SignalBars(level: SourceHealth.level(seeders: suggestion.tier.peakSeeders, health: suggestion.tier.health), size: 18)
+                            .frame(width: 26)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(suggestion.voice.identity.label)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(GColor.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            Text(details(suggestion.tier))
+                                .font(.system(size: 14, weight: .medium).monospacedDigit())
+                                .foregroundStyle(GColor.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Text("Изменить")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(GColor.textSecondary)
+                            .fixedSize()
+                    }
+                    .modifier(SourcePlate())
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.pressable(scale: 0.98))
+                if let notice = suggestion.notice {
+                    Label(notice, systemImage: "exclamationmark.circle.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(GColor.warning)
+                }
+            }
+            .transition(.opacity)
+        } else {
+            HStack(spacing: GSpace.m) {
+                GSpinner(size: 18)
+                Text("Поиск раздач")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .modifier(SourcePlate())
         }
     }
 
-    private func details(_ candidate: TorrentCandidate) -> String {
-        var parts = [candidate.sizeLabel]
-        parts.append(candidate.health == .unknown ? "сиды: нет данных" : "\(candidate.seeders) сидов")
-        parts.append(candidate.tracker.label)
-        if candidate.parsed.seasons.count > 1 { parts.append("все сезоны в одной раздаче") }
+    private func details(_ tier: WatchOptions.Tier) -> String {
+        var parts = [tier.tier.label]
+        if let range = tier.best.parsed.dynamicRange, range != .sdr { parts.append(range.label) }
+        parts.append(WatchSheet.episodeSize(tier.best, isEpisode: true))
         return parts.joined(separator: " · ")
     }
 
     // MARK: - Кнопки
 
     private var actions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: GSpace.s + 2) {
             if let progress, let position = progress.resumePosition {
-                Button { onResume(progress) } label: {
-                    AccentButtonLabel(title: "Продолжить с \(Self.clock(position))", systemImage: "play.fill")
+                Button { onResume(progress) } label: { label("Продолжить с \(Self.clock(position))", "play.fill") }
+                    .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
+                GButton(voiceMissing ? "Выбрать перевод" : "Смотреть сначала", variant: .secondary, size: .large, fullWidth: true) {
+                    primary()
                 }
-                .buttonStyle(.pressable(scale: 0.97))
-                Button { primary() } label: {
-                    Text(voiceMissing ? "Выбрать перевод" : "Смотреть сначала")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Palette.surface, in: .rect(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.pressable(scale: 0.97))
                 .disabled(suggestion == nil)
+            } else if let releaseTitle {
+                label(releaseTitle, "lock.fill")
+                    .foregroundStyle(GColor.textSecondary)
+                    .frame(minHeight: 56)
+                    .background(GColor.raised, in: .capsule)
             } else {
                 Button { primary() } label: {
-                    AccentButtonLabel(
-                        title: options == nil ? "Ищем раздачи…" : (voiceMissing ? "Выбрать перевод" : "Смотреть"),
-                        isBusy: options == nil && error == nil,
-                        isDimmed: suggestion == nil
-                    )
+                    label(voiceMissing ? "Выбрать перевод" : "Смотреть", voiceMissing ? "waveform" : "play.fill")
                 }
-                .buttonStyle(.pressable(scale: 0.97))
+                .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
+                .opacity(suggestion == nil ? 0.4 : 1)
                 .disabled(suggestion == nil)
             }
-            Button("Изменить озвучку или качество") { choosing = true }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.accent)
-                .disabled(options?.isEmpty ?? true)
-                .padding(.top, 2)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
+        .animation(GMotion.snappy, value: suggestion == nil)
+        .padding(.horizontal, GSpace.l + 4)
+        .padding(.top, GSpace.m + 2)
+        .padding(.bottom, GPlatform.isMac ? GSpace.l + 4 : GSpace.s + 2)
+        .background {
+            LinearGradient(
+                stops: [.init(color: GColor.surface.opacity(0), location: 0), .init(color: GColor.surface, location: 0.28)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .padding(.top, -24)
+            .ignoresSafeArea()
+        }
+    }
+
+    private func label(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: GSpace.s + 2) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .bold))
+            Text(title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Главное действие: запуск, а если прежнего перевода нет — выбор.
+    private func primary() {
+        if voiceMissing {
+            show(choosing: true)
+        } else if let suggestion {
+            onStart(suggestion.voice, suggestion.tier)
+        }
     }
 
     private func fetch() async {
+        guard releaseTitle == nil else { return }
         do {
             let loaded = try await load()
-            withAnimation(Motion.spring) { options = loaded }
-            if loaded.isEmpty { error = "Раздач для этой серии не нашлось." }
+            withAnimation(GMotion.snappy) {
+                options = loaded
+                if loaded.isEmpty { error = "Раздач для этой серии нет" }
+            }
+        } catch is CancellationError {
         } catch let failure as IndexerErrorMessage {
             error = failure.message
         } catch {
@@ -236,13 +296,20 @@ struct EpisodeSheet: View {
     }
 
     private static func voiceName(_ key: String) -> String {
-        key.hasPrefix("studio:") ? String(key.dropFirst("studio:".count)).capitalized : "выбранный перевод"
+        key.hasPrefix("studio:") ? String(key.dropFirst("studio:".count)).capitalized : "выбранный"
     }
 
-    static func clock(_ seconds: TimeInterval) -> String {
-        let total = Int(seconds)
-        let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60)
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    static func clock(_ seconds: TimeInterval) -> String { PlayerTime.format(seconds) }
+}
+
+/// Плашка источника: одна высота у поиска, ошибки и найденного.
+private struct SourcePlate: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, GSpace.l)
+            .padding(.vertical, GSpace.m)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+            .background(GColor.raised, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
     }
 }
 

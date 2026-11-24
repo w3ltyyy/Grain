@@ -21,6 +21,10 @@ struct WatchSheet: View {
     /// Лист сам задаёт свой размер: маленький, пока выбор свёрнут, и
     /// большой, когда раскрыт. Выключено, когда он вложен в другой лист.
     var sizesItself = false
+    /// Кадр сверху вместо кадра сериала — например, кадр серии.
+    var framePath: String? = nil
+    /// Лист открыт из окна серии: стрелка возвращает туда.
+    var onBack: (() -> Void)? = nil
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
 
     @Environment(AppModel.self) private var model
@@ -47,6 +51,8 @@ struct WatchSheet: View {
         notice: String? = nil,
         expanded: Bool = false,
         sizesItself: Bool = false,
+        framePath: String? = nil,
+        onBack: (() -> Void)? = nil,
         initial: ChoiceMemory.Choice?,
         onStart: @escaping (WatchOptions.Voice, WatchOptions.Tier) -> Void
     ) {
@@ -56,6 +62,8 @@ struct WatchSheet: View {
         self.target = target
         self.notice = notice
         self.sizesItself = sizesItself
+        self.framePath = framePath
+        self.onBack = onBack
         self.onStart = onStart
         // С предупреждением («прежнего перевода здесь нет») выбирать
         // придётся — лист сразу раскрыт.
@@ -88,7 +96,8 @@ struct WatchSheet: View {
 
     /// Кадр сверху — когда лист открыт сам по себе. Вложенный в другой лист
     /// (под панелью навигации) он обходится строкой с названием.
-    private var showsFrame: Bool { sizesItself && item?.backdropPath != nil }
+    private var showsFrame: Bool { shownFrame != nil }
+    private var shownFrame: String? { framePath ?? (sizesItself ? item?.backdropPath : nil) }
 
     var body: some View {
         ScrollView {
@@ -131,7 +140,12 @@ struct WatchSheet: View {
         // Кадр — подложкой, а не частью списка: на всю ширину (полоса
         // прокрутки Mac не откусывает край) и тянется при оттягивании.
         .background(alignment: .top) {
-            if showsFrame { frameBackdrop }
+            if showsFrame {
+                SheetFrame(url: model.images.url(shownFrame, .backdropLarge), height: Self.frameHeight, scrollY: scrollY)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let onBack { SheetBackButton(action: onBack) }
         }
         .background(GColor.surface)
         .task(id: item?.id) {
@@ -210,31 +224,6 @@ struct WatchSheet: View {
         .frame(maxWidth: .infinity, minHeight: Self.frameHeight, alignment: .bottomLeading)
         .padding(.horizontal, GSpace.l + 4)
         .padding(.bottom, 2)
-    }
-
-    /// Кадр фильма сверху листа: уезжает вверх вместе со списком, а при
-    /// оттягивании вниз растёт от нижнего края.
-    private var frameBackdrop: some View {
-        let pull = max(0, -scrollY)
-        return CatalogImage(url: model.images.url(item?.backdropPath, .backdropLarge))
-            .frame(height: Self.frameHeight + pull)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.25), location: 0),
-                        .init(color: .black.opacity(0.05), location: 0.35),
-                        .init(color: GColor.surface.opacity(0.85), location: 0.82),
-                        .init(color: GColor.surface, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            }
-            .overlay { FilmGrain().opacity(0.25) }
-            .offset(y: -max(0, scrollY))
-            .allowsHitTesting(false)
-            .ignoresSafeArea(edges: .top)
     }
 
     // MARK: - Свёрнутый вид
@@ -560,12 +549,19 @@ struct WatchSheet: View {
         }
     }
 
-    /// Размер того, что реально качается: у сезонного пака — на серию.
     private func episodeSize(_ candidate: TorrentCandidate) -> String {
-        guard target != nil, let range = candidate.parsed.episodes, range.count > 1 else {
-            return candidate.sizeLabel
-        }
-        return "≈" + Self.sizeLabel(candidate.sizeBytes / Int64(range.count))
+        Self.episodeSize(candidate, isEpisode: target != nil)
+    }
+
+    /// Размер того, что реально качается: у пака — на одну серию.
+    static func episodeSize(_ candidate: TorrentCandidate, isEpisode: Bool) -> String {
+        guard isEpisode else { return candidate.sizeLabel }
+        let seasons = candidate.parsed.seasons.count
+        // Число серий в названии бывает не указано: тогда считаем по десять
+        // на сезон — грубо, но не размер всего пака вместо серии.
+        let count = candidate.parsed.episodes.map(\.count) ?? seasons * 10
+        guard count > 1 else { return candidate.sizeLabel }
+        return "≈" + Self.sizeLabel(candidate.sizeBytes / Int64(count))
     }
 
     static func sizeLabel(_ bytes: Int64) -> String {
@@ -607,6 +603,55 @@ struct WatchSheet: View {
         .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
         .opacity(selectedTier == nil ? 0.4 : 1)
         .disabled(selectedTier == nil)
+    }
+}
+
+/// Кадр сверху листа: уезжает вверх вместе со списком, а при оттягивании
+/// вниз растёт от нижнего края.
+struct SheetFrame: View {
+    let url: URL?
+    let height: CGFloat
+    let scrollY: CGFloat
+
+    var body: some View {
+        CatalogImage(url: url)
+            .frame(height: height + max(0, -scrollY))
+            .frame(maxWidth: .infinity)
+            .clipped()
+            // Зерно под градиентом: поверх него край кадра был бы виден швом.
+            .overlay { FilmGrain(animated: false).opacity(0.25) }
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.25), location: 0),
+                        .init(color: .black.opacity(0.05), location: 0.35),
+                        .init(color: GColor.surface.opacity(0.85), location: 0.82),
+                        .init(color: GColor.surface, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .offset(y: -max(0, scrollY))
+            .allowsHitTesting(false)
+            .ignoresSafeArea(edges: .top)
+    }
+}
+
+/// Стрелка «назад» на кадре листа.
+struct SheetBackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: GPlatform.isMac ? 32 : 40, height: GPlatform.isMac ? 32 : 40)
+                .background(.black.opacity(0.5), in: .circle)
+        }
+        .buttonStyle(.pressable(scale: 0.9))
+        .padding(14)
+        .accessibilityLabel("Назад")
     }
 }
 
