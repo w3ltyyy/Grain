@@ -87,6 +87,19 @@ public struct MovieDetails: Sendable, Hashable {
     public let genres: [Genre]
     public let imdbID: String?
     public let cast: [CastMember]
+    /// Бюджет и сборы в долларах; 0 у TMDB — «неизвестно», здесь `nil`.
+    public var budget: Int? = nil
+    public var revenue: Int? = nil
+    /// «Released», «Post Production», «In Production», «Planned»…
+    public var status: String? = nil
+    /// Кадры без надписей — для галереи.
+    public var stills: [String] = []
+
+    /// Окупаемость: сборы к бюджету, если известны оба.
+    public var returnMultiple: Double? {
+        guard let budget, let revenue, budget > 0, revenue > 0 else { return nil }
+        return Double(revenue) / Double(budget)
+    }
 }
 
 public struct SeasonSummary: Sendable, Hashable, Codable, Identifiable {
@@ -111,6 +124,15 @@ public struct ShowDetails: Sendable, Hashable {
     /// Последняя вышедшая серия и ближайшая объявленная — для уведомлений.
     public var lastEpisode: EpisodeRef? = nil
     public var nextEpisode: EpisodeRef? = nil
+    /// «Returning Series», «Ended», «Canceled», «In Production»…
+    public var status: String? = nil
+    public var stills: [String] = []
+
+    /// Сериал ещё снимается или выходит.
+    public var isOngoing: Bool {
+        guard let status else { return nextEpisode != nil }
+        return status == "Returning Series" || status == "In Production" || status == "Planned"
+    }
 
     public var regularSeasons: [SeasonSummary] { seasons.filter { !$0.isSpecials } }
 }

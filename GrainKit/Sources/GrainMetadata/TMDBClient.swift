@@ -221,7 +221,7 @@ public struct TMDBClient: Sendable {
 
     public func movie(id: Int) async throws -> MovieDetails {
         let raw: RawMovie = try await get("movie/\(id)", query: [
-            URLQueryItem(name: "append_to_response", value: "credits,external_ids"),
+            URLQueryItem(name: "append_to_response", value: "credits,external_ids,images"),
         ])
         var details = raw.details
         // Русского описания нет примерно у каждого двадцатого тайтла —
@@ -235,7 +235,7 @@ public struct TMDBClient: Sendable {
 
     public func show(id: Int) async throws -> ShowDetails {
         let raw: RawShow = try await get("tv/\(id)", query: [
-            URLQueryItem(name: "append_to_response", value: "credits,external_ids"),
+            URLQueryItem(name: "append_to_response", value: "credits,external_ids,images"),
         ])
         var details = raw.details
         if details.summary.overview.isEmpty,

@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainUI
 #if os(iOS)
 import UIKit
 #else
@@ -38,11 +39,21 @@ extension View {
         #endif
     }
 
-    /// Карточка вырастает из постера. На Mac такого перехода нет —
-    /// карточка просто открывается.
+    /// Карточка вырастает из постера. На Mac системного зума нет, а стек
+    /// навигации меняет экраны мгновенно — там экран всплывает из глубины.
     func zoomTransition(from source: String, in namespace: Namespace.ID) -> some View {
         #if os(iOS)
         navigationTransition(.zoom(sourceID: source, in: namespace))
+        #else
+        self
+        #endif
+    }
+
+    /// Экран стека на Mac не возникает из ниоткуда: поднимается из глубины —
+    /// чуть меньше и ниже, мягкой пружиной. На iPhone переход системный.
+    func riseIn() -> some View {
+        #if os(macOS)
+        modifier(RiseIn())
         #else
         self
         #endif
@@ -140,3 +151,20 @@ enum AppFolder {
         #endif
     }()
 }
+
+#if os(macOS)
+private struct RiseIn: ViewModifier {
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(shown ? 1 : 0.965, anchor: .top)
+            .offset(y: shown ? 0 : 18)
+            .opacity(shown ? 1 : 0)
+            .onAppear {
+                guard !shown else { return }
+                withAnimation(GMotion.cinematic) { shown = true }
+            }
+    }
+}
+#endif

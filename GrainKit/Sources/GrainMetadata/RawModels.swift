@@ -86,9 +86,13 @@ struct RawMovie: Decodable {
     let genres: [Genre]?
     let credits: RawCredits?
     let externalIds: RawExternalIDs?
+    let budget: Int?
+    let revenue: Int?
+    let status: String?
+    let images: RawImages?
 
     var details: MovieDetails {
-        MovieDetails(
+        var details = MovieDetails(
             summary: MediaSummary(
                 id: id,
                 kind: .movie,
@@ -107,6 +111,11 @@ struct RawMovie: Decodable {
             imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
             cast: Array((credits?.cast ?? []).prefix(20))
         )
+        details.budget = budget.flatMap { $0 > 0 ? $0 : nil }
+        details.revenue = revenue.flatMap { $0 > 0 ? $0 : nil }
+        details.status = status
+        details.stills = images?.stills ?? []
+        return details
     }
 }
 
@@ -126,9 +135,11 @@ struct RawShow: Decodable {
     let externalIds: RawExternalIDs?
     let lastEpisodeToAir: EpisodeRef?
     let nextEpisodeToAir: EpisodeRef?
+    let status: String?
+    let images: RawImages?
 
     var details: ShowDetails {
-        ShowDetails(
+        var details = ShowDetails(
             summary: MediaSummary(
                 id: id,
                 kind: .tv,
@@ -149,6 +160,9 @@ struct RawShow: Decodable {
             lastEpisode: lastEpisodeToAir,
             nextEpisode: nextEpisodeToAir
         )
+        details.status = status
+        details.stills = images?.stills ?? []
+        return details
     }
 }
 
@@ -169,19 +183,31 @@ extension MediaSummary {
 
 extension MovieDetails {
     func withOverview(_ text: String) -> MovieDetails {
-        MovieDetails(
+        var copy = MovieDetails(
             summary: summary.withOverview(text), tagline: tagline, runtime: runtime,
             genres: genres, imdbID: imdbID, cast: cast
         )
+        copy.budget = budget
+        copy.revenue = revenue
+        copy.status = status
+        copy.stills = stills
+        return copy
     }
 }
 
 extension ShowDetails {
+    /// Копия со всеми полями: раньше подмена описания теряла последнюю и
+    /// следующую серию — и уведомления о новых сериях молчали у сериалов
+    /// без русского описания.
     func withOverview(_ text: String) -> ShowDetails {
-        ShowDetails(
+        var copy = ShowDetails(
             summary: summary.withOverview(text), genres: genres, imdbID: imdbID,
-            seasons: seasons, numberOfEpisodes: numberOfEpisodes, cast: cast
+            seasons: seasons, numberOfEpisodes: numberOfEpisodes, cast: cast,
+            lastEpisode: lastEpisode, nextEpisode: nextEpisode
         )
+        copy.status = status
+        copy.stills = stills
+        return copy
     }
 }
 
@@ -219,6 +245,18 @@ struct RawPersonCredits: Decodable {
 /// Картинки тайтла: нужны логотипы-надписи для афиши.
 struct RawImages: Decodable {
     let logos: [RawImage]?
+    let backdrops: [RawImage]?
+
+    /// До двенадцати кадров для галереи: сначала без надписей (язык
+    /// `null`), по оценке зрителей TMDB.
+    var stills: [String] {
+        let all = backdrops ?? []
+        let clean = all.filter { $0.iso6391 == nil }
+        return Array((clean.isEmpty ? all : clean)
+            .sorted { ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0) }
+            .map(\.filePath)
+            .prefix(12))
+    }
 }
 
 struct RawImage: Decodable {

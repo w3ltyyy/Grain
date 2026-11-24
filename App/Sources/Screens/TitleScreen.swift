@@ -28,6 +28,14 @@ struct TitleScreen: View {
     @State private var similar: [MediaSummary] = []
     @State private var overviewExpanded = false
     @State private var playingTrailer: Trailer?
+    /// Цвет фильма для кнопки «Смотреть».
+    @State private var filmColor: Color?
+    /// Нашлись ли раздачи: ключ — сезон (у фильма 0). Нет записи — ещё не знаем.
+    @State private var available: [Int: Bool] = [:]
+    /// Кадр, развёрнутый на весь экран, и плитка, из которой он вырос.
+    @State private var stillAnchor: String?
+    @State private var viewingStill: String?
+    @Namespace private var stillsSpace
     /// Поиск раздач, начатый заранее — пока зритель читает карточку. Нажатие
     /// «Смотреть» или на серию тогда не ждёт индексатор. Ключ — сезон,
     /// у фильма — ноль.
@@ -96,7 +104,26 @@ struct TitleScreen: View {
                         .frame(maxWidth: GPlatform.isMac ? 680 : .infinity, alignment: .leading)
                         // На Mac — по одной линии с названием на кадре.
                         .padding(.leading, GPlatform.isMac ? max(0, 48 - GSpace.gutter) : 4)
+                    if !bigFacts.isEmpty {
+                        FactsStrip(facts: bigFacts)
+                            .appear(delay: 0.11)
+                            .padding(.leading, GPlatform.isMac ? max(0, 48 - GSpace.gutter) : 4)
+                    }
                     if show != nil { episodes.appear(delay: 0.14) }
+                    if !stills.isEmpty || !trailers.isEmpty {
+                        StillsShelf(
+                            trailers: trailers, stills: stills, images: model.images,
+                            namespace: stillsSpace, openedStill: stillAnchor,
+                            playTrailer: { playingTrailer = $0 },
+                            openStill: { path in
+                                withAnimation(GMotion.grow) {
+                                    stillAnchor = path
+                                    viewingStill = path
+                                }
+                            }
+                        )
+                        .appear(delay: 0.16)
+                    }
                     if !cast.isEmpty { castRow.appear(delay: 0.17) }
                     if !similar.isEmpty { similarRow.appear(delay: 0.2) }
                 }
@@ -107,6 +134,13 @@ struct TitleScreen: View {
         }
         .scrollIndicators(.hidden)
         .debugScrollable()
+        #if os(iOS)
+        // Отступ под нижнюю панель — постоянный: когда просмотрщик кадров
+        // прячет панель, безопасная зона меняется, и прокрученная до конца
+        // страница прыгала вниз прямо под открытым кадром.
+        .ignoresSafeArea(.container, edges: .bottom)
+        .contentMargins(.bottom, 90, for: .scrollContent)
+        #endif
         // Кадр уехал — сверху подложка: кнопка «Назад» и кнопки окна не
         // ложатся прямо на «Смотреть» и текст.
         .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -129,6 +163,13 @@ struct TitleScreen: View {
                 .transition(.opacity)
             }
         }
+        .overlay {
+            StillViewer(stills: stills, anchor: $stillAnchor, current: $viewingStill,
+                        images: model.images, namespace: stillsSpace)
+        }
+        .tabBarVisible(viewingStill == nil)
+        // Кнопка «назад» навигации висит над всем — в просмотрщике она лишняя.
+        .navigationBarBackButtonHidden(viewingStill != nil)
         .background(GColor.ground)
         .ignoresSafeArea(edges: .top)
         .sensoryFeedback(.selection, trigger: selectedSeason)
@@ -139,6 +180,17 @@ struct TitleScreen: View {
         .inlineNavigationTitle()
         .clearNavigationBar()
         .task { await loadDetails() }
+        .task(id: item.id) {
+            let url = model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge)
+            if let color = await FilmColor.of(url) { withAnimation(GMotion.cinematic) { filmColor = color } }
+        }
+        // Есть ли раздачи — по поиску, который карточка и так делает заранее.
+        .task(id: "\(availabilityKey)-\(movie != nil)-\(show != nil)") {
+            guard movie != nil || show != nil else { return }
+            let key = availabilityKey
+            guard let found = try? await candidates(season: item.kind == .tv ? key : nil) else { return }
+            withAnimation(GMotion.spring) { available[key] = !found.isEmpty }
+        }
         .task { await loadExtras() }
         .task { await loadLogo() }
         .onAppear { qualityWatched = QualityAlerts.isWatching(item) }
@@ -372,22 +424,30 @@ struct TitleScreen: View {
         let size: GButton.Size = .large
         return VStack(alignment: .leading, spacing: GSpace.m) {
             HStack(spacing: GSpace.s) {
-                Button {
-                    if let resume = resumable {
-                        destination = .preparation(session(resuming: resume))
-                    } else {
-                        Task { await startWatching(target: defaultTarget, forceSheet: false) }
+                if let lockTitle {
+                    LockedWatchButton(title: lockTitle)
+                        .transition(.blurReplace)
+                    bellButton(size: size)
+                } else {
+                    Button {
+                        if let resume = resumable {
+                            destination = .preparation(session(resuming: resume))
+                        } else {
+                            Task { await startWatching(target: defaultTarget, forceSheet: false) }
+                        }
+                    } label: {
+                        GButtonLabel(
+                            title: watch == .searching ? "Ищем раздачи…" : watchTitle,
+                            symbol: "play.fill", size: size, isLoading: watch == .searching
+                        )
+                        .frame(maxWidth: GPlatform.isMac ? nil : .infinity)
+                        .contentTransition(.opacity)
                     }
-                } label: {
-                    GButtonLabel(
-                        title: watch == .searching ? "Ищем раздачи…" : watchTitle,
-                        symbol: "play.fill", size: size, isLoading: watch == .searching
-                    )
-                    .frame(maxWidth: GPlatform.isMac ? nil : .infinity)
-                    .contentTransition(.opacity)
+                    // Цвета фильма — единственное цветное место интерфейса.
+                    .buttonStyle(FilmButtonStyle(tint: filmColor))
+                    .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
+                    .transition(.blurReplace)
                 }
-                .buttonStyle(GButtonStyle(variant: .primary, size: size))
-                .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
 
                 GIconButton(saved ? "checkmark" : "plus", variant: .glass, size: size,
                             help: saved ? "Убрать из «Буду смотреть»" : "Буду смотреть") {
@@ -395,19 +455,25 @@ struct TitleScreen: View {
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: saved)
                 .accessibilityLabel(saved ? "В списке" : "Буду смотреть")
-                GIconButton("play.rectangle", variant: .glass, size: size, help: "Трейлер") {
-                    playingTrailer = trailers.first
+                // Заперто — трейлер и «Поделиться» уходят: замку нужно место
+                // для даты, а трейлеры есть в полке ниже.
+                if lockTitle == nil {
+                    GIconButton("play.rectangle", variant: .glass, size: size, help: "Трейлер") {
+                        playingTrailer = trailers.first
+                    }
+                    .disabled(trailers.isEmpty)
+                    .opacity(trailers.isEmpty ? 0.45 : 1)
+                    .accessibilityLabel("Трейлер")
+                    .transition(.scale.combined(with: .opacity))
+                    ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                    .buttonStyle(GButtonStyle(variant: .glass, size: size, iconOnly: true))
+                    .help("Поделиться")
+                    .accessibilityLabel("Поделиться")
+                    .transition(.scale.combined(with: .opacity))
                 }
-                .disabled(trailers.isEmpty)
-                .opacity(trailers.isEmpty ? 0.45 : 1)
-                .accessibilityLabel("Трейлер")
-                ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 17, weight: .semibold))
-                }
-                .buttonStyle(GButtonStyle(variant: .glass, size: size, iconOnly: true))
-                .help("Поделиться")
-                .accessibilityLabel("Поделиться")
             }
 
             if let resume = resumable, resume.duration > 0 {
@@ -415,21 +481,74 @@ struct TitleScreen: View {
                     .frame(maxWidth: GPlatform.isMac ? 300 : .infinity)
             }
 
-            choiceLine
+            if lockTitle == nil { choiceLine }
 
             if case .failed(let message) = watch {
                 GBanner(message, symbol: "exclamationmark.triangle.fill", tone: .warning)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if item.kind == .movie, qualityWatched || isWatchFailed {
+            if item.kind == .movie, lockTitle == nil, qualityWatched || isWatchFailed {
                 qualityAlertButton
                     .transition(.opacity)
             }
         }
         .animation(Motion.spring, value: watch)
+        .animation(GMotion.spring, value: lockTitle)
     }
 
     @State private var qualityWatched = false
+
+    /// Ключ поиска раздач: сезон у сериала, 0 у фильма.
+    private var availabilityKey: Int { item.kind == .tv ? selectedSeason : 0 }
+
+    /// Вместо «Смотреть» — замок: фильм ещё не вышел или раздач нет. Уже
+    /// начатое не запирается: его продолжают с той же раздачи.
+    private var lockTitle: String? {
+        guard resumable == nil else { return nil }
+        let releaseDate: String?
+        if item.kind == .movie {
+            releaseDate = movie?.summary.date ?? item.date
+            if !ReleaseDate.isFuture(releaseDate),
+               let status = movie?.status, ["Post Production", "In Production", "Planned", "Rumored"].contains(status) {
+                return "Ещё не вышел"
+            }
+        } else {
+            releaseDate = season?.episodes.first?.airDate
+                ?? show?.regularSeasons.first { $0.seasonNumber == selectedSeason }?.airDate
+        }
+        if ReleaseDate.isFuture(releaseDate), let date = releaseDate.flatMap(ReleaseDate.parse) {
+            return "Выйдет \(ReleaseDate.short(date))"
+        }
+        if available[availabilityKey] == false { return "Раздач пока нет" }
+        return nil
+    }
+
+    /// Колокольчик рядом с замком: сообщить, когда появится раздача.
+    private func bellButton(size: GButton.Size) -> some View {
+        GIconButton(qualityWatched ? "bell.fill" : "bell", variant: .glass, size: size,
+                    isOn: qualityWatched,
+                    help: qualityWatched ? "Не сообщать" : "Сообщить, когда выйдет") {
+            if qualityWatched {
+                QualityAlerts.unwatch(item)
+                withAnimation(Motion.spring) { qualityWatched = false }
+            } else {
+                Task {
+                    let ok = await QualityAlerts.watch(item)
+                    withAnimation(Motion.spring) { qualityWatched = ok }
+                }
+            }
+        }
+        .symbolEffect(.bounce, value: qualityWatched)
+        .accessibilityLabel(qualityWatched ? "Сообщим, когда выйдет" : "Сообщить, когда выйдет")
+    }
+
+    private var bigFacts: [FactsStrip.Fact] {
+        if let movie { return FactsStrip.movieFacts(movie) }
+        if let show { return FactsStrip.showFacts(show) }
+        return []
+    }
+
+    private var stills: [String] { movie?.stills ?? show?.stills ?? [] }
 
     private var isWatchFailed: Bool {
         if case .failed = watch { return true }

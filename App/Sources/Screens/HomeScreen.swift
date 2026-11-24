@@ -413,6 +413,11 @@ struct RouteView: View {
     var zoom: Namespace.ID? = nil
 
     var body: some View {
+        content.riseIn()
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch route {
         case .title(let item, let autoplay, let source):
             if let source, let zoom {
