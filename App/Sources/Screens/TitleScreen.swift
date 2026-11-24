@@ -356,35 +356,24 @@ struct TitleScreen: View {
     /// «[КП 8.7] [IMDb 8.7]   2014 · 2 ч 49 мин · Приключения, Драма».
     /// Не влезает в ширину (телефон) — значки встают над фактами.
     private var metaLine: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: GSpace.m) {
-                ratingBadges
-                factsText
-            }
-            VStack(alignment: .leading, spacing: GSpace.s) {
-                ratingBadges
-                factsText
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            factsText
+            if !scores.isEmpty {
+                RatingsRow(scores: scores)
+                    .transition(.opacity)
             }
         }
         .animation(GMotion.gentle, value: externalRatings)
     }
 
-    /// Кинопоиск и IMDb — тонкими значками с цветом площадки на метке.
-    /// TMDB — только если других оценок нет: у нас его знают меньше.
-    @ViewBuilder
-    private var ratingBadges: some View {
-        let kp = externalRatings?.kinopoisk
-        let imdb = externalRatings?.imdb
-        if kp != nil || imdb != nil || item.voteAverage > 0 {
-            HStack(spacing: 6) {
-                if let kp { ScoreBadge(source: "КП", tint: Color(red: 1, green: 0.4, blue: 0.1), value: kp) }
-                if let imdb { ScoreBadge(source: "IMDb", tint: Color(red: 0.96, green: 0.77, blue: 0.09), value: imdb) }
-                if kp == nil, imdb == nil, item.voteAverage > 0 {
-                    ScoreBadge(source: "TMDB", tint: Color(red: 0.35, green: 0.8, blue: 0.75), value: item.voteAverage)
-                }
-            }
-            .transition(.opacity)
-        }
+    /// Кинопоиск и IMDb; TMDB — только если других оценок нет: у нас его
+    /// знают меньше.
+    private var scores: [RatingsRow.Score] {
+        var list: [RatingsRow.Score] = []
+        if let kp = externalRatings?.kinopoisk { list.append(.init(source: "Кинопоиск", value: kp)) }
+        if let imdb = externalRatings?.imdb { list.append(.init(source: "IMDb", value: imdb)) }
+        if list.isEmpty, item.voteAverage > 0 { list.append(.init(source: "TMDB", value: item.voteAverage)) }
+        return list
     }
 
     /// «2014 · 2 ч 49 мин · Приключения, Драма» — приглушённо, без жирного.
@@ -392,9 +381,9 @@ struct TitleScreen: View {
         let genres = (movie?.genres ?? show?.genres ?? []).prefix(2)
             .map { $0.name.capitalized(with: Locale(identifier: "ru")) }
         let parts = [facts, genres.joined(separator: ", ")].filter { !$0.isEmpty }
-        return Text(parts.joined(separator: "  ·  "))
-            .font(.system(size: 13, weight: .regular).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.62))
+        return Text(parts.joined(separator: " · "))
+            .font(.system(size: 14, weight: .medium).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.75))
             .lineLimit(1)
             .contentTransition(.opacity)
             .animation(Motion.spring, value: facts)
@@ -427,7 +416,6 @@ struct TitleScreen: View {
                 if let lockTitle {
                     LockedWatchButton(title: lockTitle)
                         .transition(.blurReplace)
-                    bellButton(size: size)
                 } else {
                     Button {
                         if let resume = resumable {
@@ -457,30 +445,39 @@ struct TitleScreen: View {
                     .transition(.blurReplace)
                 }
 
-                GIconButton(saved ? "checkmark" : "plus", variant: .glass, size: size,
-                            help: saved ? "Убрать из «Буду смотреть»" : "Буду смотреть") {
-                    withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
-                }
-                .sensoryFeedback(.impact(weight: .light), trigger: saved)
-                .accessibilityLabel(saved ? "В списке" : "Буду смотреть")
-                // Заперто — трейлер и «Поделиться» уходят: замку нужно место
-                // для даты, а трейлеры есть в полке ниже.
-                if lockTitle == nil {
-                    GIconButton("play.rectangle", variant: .glass, size: size, help: "Трейлер") {
-                        playingTrailer = trailers.first
+                ActionCluster {
+                    if lockTitle != nil {
+                        bellButton
+                            .transition(.scale.combined(with: .opacity))
                     }
-                    .disabled(trailers.isEmpty)
-                    .opacity(trailers.isEmpty ? 0.45 : 1)
-                    .accessibilityLabel("Трейлер")
-                    .transition(.scale.combined(with: .opacity))
-                    ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 17, weight: .semibold))
+                    Button {
+                        withAnimation(Motion.spring) { _ = model.toggleWatchlist(item) }
+                    } label: {
+                        Image(systemName: saved ? "checkmark" : "plus")
+                            .contentTransition(.symbolEffect(.replace))
                     }
-                    .buttonStyle(GButtonStyle(variant: .glass, size: size, iconOnly: true))
-                    .help("Поделиться")
-                    .accessibilityLabel("Поделиться")
-                    .transition(.scale.combined(with: .opacity))
+                    .buttonStyle(ClusterIconStyle(isOn: saved))
+                    .help(saved ? "Убрать из «Буду смотреть»" : "Буду смотреть")
+                    .accessibilityLabel(saved ? "В списке" : "Буду смотреть")
+                    // Заперто — трейлер и «Поделиться» уходят: замку нужно
+                    // место для даты, а трейлеры есть в полке ниже.
+                    if lockTitle == nil {
+                        Button { playingTrailer = trailers.first } label: {
+                            Image(systemName: "play.rectangle")
+                        }
+                        .buttonStyle(ClusterIconStyle())
+                        .disabled(trailers.isEmpty)
+                        .help("Трейлер")
+                        .accessibilityLabel("Трейлер")
+                        .transition(.scale.combined(with: .opacity))
+                        ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .buttonStyle(ClusterIconStyle())
+                        .help("Поделиться")
+                        .accessibilityLabel("Поделиться")
+                        .transition(.scale.combined(with: .opacity))
+                    }
                 }
             }
 
@@ -532,10 +529,8 @@ struct TitleScreen: View {
     }
 
     /// Колокольчик рядом с замком: сообщить, когда появится раздача.
-    private func bellButton(size: GButton.Size) -> some View {
-        GIconButton(qualityWatched ? "bell.fill" : "bell", variant: .glass, size: size,
-                    isOn: qualityWatched,
-                    help: qualityWatched ? "Не сообщать" : "Сообщить, когда выйдет") {
+    private var bellButton: some View {
+        Button {
             if qualityWatched {
                 QualityAlerts.unwatch(item)
                 withAnimation(Motion.spring) { qualityWatched = false }
@@ -545,7 +540,12 @@ struct TitleScreen: View {
                     withAnimation(Motion.spring) { qualityWatched = ok }
                 }
             }
+        } label: {
+            Image(systemName: qualityWatched ? "bell.fill" : "bell")
+                .contentTransition(.symbolEffect(.replace))
         }
+        .buttonStyle(ClusterIconStyle(isOn: qualityWatched))
+        .help(qualityWatched ? "Не сообщать" : "Сообщить, когда выйдет")
         .symbolEffect(.bounce, value: qualityWatched)
         .accessibilityLabel(qualityWatched ? "Сообщим, когда выйдет" : "Сообщить, когда выйдет")
     }
@@ -1068,28 +1068,3 @@ struct TitleScreen: View {
     }
 }
 
-/// Оценка значком: метка площадки её цветом и число, в тонкой рамке.
-private struct ScoreBadge: View {
-    let source: String
-    let tint: Color
-    let value: Double
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(source)
-                .font(.system(size: 10, weight: .heavy))
-                .tracking(0.3)
-                .foregroundStyle(tint)
-            Text(String(format: "%.1f", value))
-                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.95))
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
-        .background(.white.opacity(0.06), in: .rect(cornerRadius: 6, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.75)
-        }
-        .accessibilityLabel("\(source) \(String(format: "%.1f", value))")
-    }
-}

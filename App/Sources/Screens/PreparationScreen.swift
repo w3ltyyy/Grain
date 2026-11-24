@@ -53,6 +53,11 @@ struct PreparationScreen: View {
     @State private var escalations = 0
     /// Что приложение решило за зрителя: другое качество, другая раздача.
     @State private var sourceNote: String?
+    /// Показанный прогресс — только растёт: переход на другую раздачу или
+    /// серию не откатывает полосу назад. Сбрасывается новой попыткой.
+    @State private var shownProgress: Double = 0
+    /// Основной цвет кадра — для «Смотреть сейчас».
+    @State private var filmColor: Color?
 
     private enum Stage: Equatable {
         case connecting
@@ -68,21 +73,29 @@ struct PreparationScreen: View {
                 session.item?.backdropPath ?? session.item?.posterPath, .backdropLarge
             ))
 
-            // Тихая композиция: название, одна строка о переводе и
-            // качестве, статус и тонкая линия. Всё остальное — мелко.
+            // Название, счётчик старта и кнопки. Цифры для любопытных —
+            // строкой под шагами, без мелкого серого текста.
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
                 titleBlock
-                statusBlock
-                    .padding(.top, GPlatform.isMac ? 34 : 26)
+                StartMeter(
+                    title: statusTitle,
+                    progress: isIndeterminate && shownProgress < 0.05 ? nil : shownProgress,
+                    step: currentStep,
+                    failed: isFailed,
+                    finished: stage == .ready
+                )
+                .padding(.top, GPlatform.isMac ? 36 : 28)
+                detailBlock
+                    .padding(.top, 14)
                 actions
-                    .padding(.top, 22)
+                    .padding(.top, 24)
             }
-            .frame(maxWidth: GPlatform.isMac ? 620 : .infinity, alignment: .leading)
+            .frame(maxWidth: GPlatform.isMac ? 640 : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(.smooth(duration: 0.45), value: stage)
             .padding(.horizontal, GPlatform.isMac ? 56 : 24)
-            .padding(.bottom, GPlatform.isMac ? 64 : 34)
+            .padding(.bottom, GPlatform.isMac ? 56 : 30)
         }
         // Плашка — снизу, над кнопкой: наверху она пряталась под островком.
         .overlay(alignment: .bottom) {
@@ -113,7 +126,22 @@ struct PreparationScreen: View {
         .animation(Motion.spring, value: showsTabBar)
         .toolbar { episodeMenu }
         .toolbar { downloadButton }
-        .task(id: attempt) { await start() }
+        .task(id: attempt) {
+            shownProgress = 0
+            await start()
+        }
+        .onChange(of: overallProgress) { _, now in
+            if now > shownProgress { shownProgress = now }
+        }
+        .task(id: session.item?.id) {
+            let url = model.images.url(session.item?.backdropPath, .backdropLarge)
+            if let color = await FilmColor.of(url) { filmColor = color }
+        }
+        #if os(macOS)
+        // Кадр во всё окно: нижняя панель разделов здесь только мешает.
+        .onAppear { model.hidesDock = true }
+        .onDisappear { model.hidesDock = false }
+        #endif
         .task(id: bufferKey) { await buffer() }
         .onChange(of: stage) { _, now in
             if case .failed(let reason) = now {
@@ -132,14 +160,14 @@ struct PreparationScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             if !metaLine.isEmpty {
                 Text(metaLine)
-                    .font(.system(size: 12, weight: .medium))
-                    .tracking(0.6)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Text(session.item?.title ?? candidate.title)
-                .font(.system(size: GPlatform.isMac ? 54 : 38, weight: .semibold))
-                .tracking(GPlatform.isMac ? -1.2 : -0.8)
+                .font(.system(size: GPlatform.isMac ? 56 : 40, weight: .bold))
+                .tracking(GPlatform.isMac ? -1.4 : -1)
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -154,7 +182,7 @@ struct PreparationScreen: View {
         if let target { parts.append("Сезон \(target.season) · Серия \(target.episode)") }
         if let voice, !voice.isEmpty { parts.append(voice) }
         if !qualityLabel.isEmpty { parts.append(qualityLabel) }
-        return parts.joined(separator: "  ·  ")
+        return parts.joined(separator: " · ")
     }
 
     /// Скорость и пиры — когда раздача уже выбрана: во время гонки цифры
@@ -192,62 +220,78 @@ struct PreparationScreen: View {
         .joined(separator: "  ·  ")
     }
 
-    private var statusBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(statusTitle)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isFailed ? Palette.warn : .white.opacity(0.92))
-                    .id(statusTitle)
-                    .transition(.opacity.combined(with: .offset(y: 4)))
-                Spacer()
-                if stage == .buffering, startProgress > 0 {
-                    Text("\(Int((startProgress * 100).rounded()))%")
-                        .font(.system(size: 15, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.6))
-                        .contentTransition(.numericText())
-                }
+    /// Что значат цифры — одной строкой; сами цифры и решения приложения —
+    /// ниже, чуть тише.
+    private var detailBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(statusDetail)
+                .font(.system(size: 15))
+                .foregroundStyle(isStuck || isFailed ? Palette.warn : .white.opacity(0.78))
+                .lineLimit(3, reservesSpace: false)
+                .fixedSize(horizontal: false, vertical: true)
+                .id(statusDetail)
+                .transition(.opacity)
+            if let statsLine {
+                Text(statsLine)
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                    .transition(.opacity)
             }
-            .animation(.easeOut(duration: 0.3), value: statusTitle)
-            ProgressBeam(progress: beamProgress, isIndeterminate: isIndeterminate, failed: isFailed)
-                .frame(height: 4)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(statusDetail)
-                    .foregroundStyle(isStuck ? Palette.warn.opacity(0.9) : .white.opacity(0.5))
-                    .lineLimit(3, reservesSpace: false)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let statsLine {
-                    Text(statsLine)
-                        .foregroundStyle(.white.opacity(0.32))
-                        .lineLimit(1)
-                        .contentTransition(.numericText())
-                        .transition(.opacity)
-                }
-                if let sourceNote {
-                    Text(sourceNote)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(2)
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                }
+            if let sourceNote {
+                Label(sourceNote, systemImage: "arrow.triangle.swap")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(.white.opacity(0.14), in: .capsule)
+                    .padding(.top, 4)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
             }
-            .font(.system(size: 12.5).monospacedDigit())
         }
         .animation(.smooth, value: sourceNote)
         .animation(.smooth, value: statsLine == nil)
+        .animation(.smooth, value: statusDetail)
+    }
+
+    /// Текущий шаг для счётчика.
+    private var currentStep: StartStep {
+        switch stage {
+        case .connecting: .source
+        case .fetchingInfo: (torrent?.totalPeers ?? 0) > 0 ? .files : .source
+        case .buffering, .ready: .buffer
+        case .failed: file != nil ? .buffer : (torrent?.totalPeers ?? 0) > 0 ? .files : .source
+        }
+    }
+
+    /// Общий путь до старта: шаги до буфера — первые 20 %, буфер — остальное.
+    private var overallProgress: Double {
+        switch stage {
+        case .connecting: 0.03
+        case .fetchingInfo: (torrent?.totalPeers ?? 0) > 0 ? 0.12 : 0.06
+        case .buffering: 0.2 + 0.8 * startProgress
+        case .ready: 1
+        case .failed: shownProgress
+        }
     }
 
     @ViewBuilder
     private var actions: some View {
         if isFailed {
-            Button {
-                attempt += 1
-            } label: {
-                Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
-                    .modifier(QuietCapsule(prominent: true))
+            HStack(spacing: 10) {
+                Button {
+                    attempt += 1
+                } label: {
+                    Label("Попробовать ещё раз", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(PrepButtonStyle(prominent: true))
+                Button { dismiss() } label: {
+                    Label("Другой перевод", systemImage: "list.bullet")
+                }
+                .buttonStyle(PrepButtonStyle())
             }
-            .buttonStyle(.pressable)
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
         } else if stage != .ready, file != nil || isStuck {
             // Кнопки переносятся на вторую строку, если не влезают в одну.
             ViewThatFits(in: .horizontal) {
@@ -278,10 +322,10 @@ struct PreparationScreen: View {
 
     private func stuckButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol).modifier(QuietCapsule())
+            Label(title, systemImage: symbol)
         }
-        .buttonStyle(.pressable(scale: 0.97))
-        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        .buttonStyle(PrepButtonStyle())
+        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
     }
 
     private var watchNowButton: some View {
@@ -292,10 +336,10 @@ struct PreparationScreen: View {
                 startPlayback()
             } label: {
                 Label("Смотреть сейчас", systemImage: "play.fill")
-                    .modifier(QuietCapsule())
+                    .font(.system(size: 15, weight: .semibold))
             }
-            .buttonStyle(.pressable(scale: 0.97))
-            .transition(.opacity)
+            .buttonStyle(FilmButtonStyle(tint: filmColor, height: 44))
+            .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
         }
     }
 
@@ -452,9 +496,9 @@ struct PreparationScreen: View {
     private var statusTitle: String {
         switch stage {
         case .connecting: "Запускаем движок"
-        case .fetchingInfo: "Ищем раздачу"
+        case .fetchingInfo: (torrent?.totalPeers ?? 0) > 0 ? "Получаем список файлов" : "Подключаемся к раздаче"
         case .buffering: "Загружаем начало"
-        case .ready: "Приятного просмотра"
+        case .ready: "Начинаем"
         case .failed: "Не получилось"
         }
     }
@@ -472,7 +516,7 @@ struct PreparationScreen: View {
         case .connecting:
             return "Пара секунд"
         case .fetchingInfo:
-            return found > 0 ? "\(Plural.peers(found)) · получаем список файлов" : "Опрашиваем трекеры"
+            return found > 0 ? "Нашли \(Plural.peers(found)) — спрашиваем, что в раздаче" : "Опрашиваем трекеры"
         case .buffering:
             // Цифры — в карточке ниже; здесь — что они значат.
             guard let file, let speed = torrent?.downloadSpeed, speed > 0 else { return "Подключаемся к пирам" }

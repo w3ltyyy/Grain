@@ -15,7 +15,9 @@ struct CinematicBackdrop: View {
 
             if url != nil {
                 CatalogImage(url: url)
-                    .scaleEffect(drift ? 1.14 : 1.02)
+                    // Запас по краям больше сдвига: при дрейфе край кадра не
+                    // выглядывал полосой слева.
+                    .scaleEffect(drift ? 1.16 : 1.08)
                     .offset(x: drift ? -14 : 10, y: drift ? -8 : 6)
             } else {
                 Aurora()
@@ -185,5 +187,161 @@ enum SpeedLabel {
         if mb >= 10 { return String(format: "%.0f МБ/с", mb) }
         if mb >= 0.1 { return String(format: "%.1f МБ/с", mb) }
         return String(format: "%.0f КБ/с", bytes / 1024)
+    }
+}
+
+// MARK: - Подготовка: счётчик старта
+
+/// Шаг подготовки: подключиться к раздаче, получить список файлов,
+/// загрузить начало.
+enum StartStep: Int, CaseIterable {
+    case source, files, buffer
+
+    var title: String {
+        switch self {
+        case .source: "Раздача"
+        case .files: "Файлы"
+        case .buffer: "Начало"
+        }
+    }
+}
+
+/// Счётчик старта: что происходит — крупно, процент — крупнее, под ними
+/// толстая полоса и три шага. Видно и где мы, и сколько осталось.
+struct StartMeter: View {
+    let title: String
+    /// 0…1; `nil` — процентов пока нет, по полосе бежит свет.
+    let progress: Double?
+    let step: StartStep
+    var failed = false
+    var finished = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .lastTextBaseline) {
+                Text(title)
+                    .font(.system(size: GPlatform.isMac ? 21 : 19, weight: .semibold))
+                    .foregroundStyle(failed ? Palette.warn : .white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .id(title)
+                    .transition(.blurReplace)
+                Spacer(minLength: 12)
+                if let progress, !failed {
+                    HStack(alignment: .lastTextBaseline, spacing: 3) {
+                        Text("\(Int((progress * 100).rounded()))")
+                            .font(.system(size: GPlatform.isMac ? 40 : 34, weight: .bold).monospacedDigit())
+                            .contentTransition(.numericText(value: progress))
+                        Text("%")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .foregroundStyle(.white)
+            .animation(.smooth(duration: 0.35), value: title)
+            .animation(.smooth(duration: 0.5), value: progress)
+
+            StartBar(progress: progress, failed: failed)
+                .frame(height: 8)
+
+            HStack(spacing: GPlatform.isMac ? 22 : 16) {
+                ForEach(StartStep.allCases, id: \.self) { item in
+                    stepLabel(item)
+                }
+            }
+        }
+    }
+
+    private func stepLabel(_ item: StartStep) -> some View {
+        let done = finished || item.rawValue < step.rawValue
+        let current = !finished && item == step
+        return HStack(spacing: 6) {
+            ZStack {
+                Circle().fill(.white.opacity(done ? 1 : current ? 0.25 : 0.12))
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundStyle(Color(white: 0.07))
+                        .transition(.scale.combined(with: .opacity))
+                } else if current {
+                    Circle().fill(failed ? Palette.warn : .white).padding(4)
+                        .modifier(Pulse(active: !failed))
+                }
+            }
+            .frame(width: 16, height: 16)
+            Text(item.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(done || current ? 0.9 : 0.45))
+        }
+        .animation(GMotion.grow, value: done)
+    }
+}
+
+/// Мягкое дыхание точки текущего шага.
+private struct Pulse: ViewModifier {
+    let active: Bool
+    @State private var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(on ? 0.6 : 1)
+            .opacity(on ? 0.6 : 1)
+            .looping($on, .easeInOut(duration: 0.8).repeatForever(autoreverses: true))
+    }
+}
+
+/// Толстая полоса старта. Без процентов по ней бежит свет — как луч
+/// проектора, который ещё не навели на экран.
+struct StartBar: View {
+    @Environment(\.tabIsActive) private var active
+    let progress: Double?
+    var failed = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.14))
+                if let progress {
+                    Capsule()
+                        .fill(failed ? Palette.warn : .white)
+                        .frame(width: max(proxy.size.height, width * max(0, min(1, progress))))
+                        .animation(.smooth(duration: 0.6), value: progress)
+                        .transition(.opacity)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { context in
+                        let t = context.date.timeIntervalSinceReferenceDate
+                        let phase = (t / 1.4).truncatingRemainder(dividingBy: 1)
+                        Capsule()
+                            .fill(LinearGradient(colors: [.clear, .white.opacity(0.8), .clear],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(width: width * 0.3)
+                            .offset(x: (width * 1.3) * phase - width * 0.3)
+                    }
+                    .clipShape(.capsule)
+                    .transition(.opacity)
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: progress == nil)
+    }
+}
+
+/// Плотная кнопка на кадре подготовки: 44 pt, без рамки.
+struct PrepButtonStyle: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(prominent ? Color(white: 0.07) : .white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 44)
+            .background(prominent ? Color.white : Color.white.opacity(0.14), in: .capsule)
+            .contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
     }
 }

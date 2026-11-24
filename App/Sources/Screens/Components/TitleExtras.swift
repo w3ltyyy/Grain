@@ -455,3 +455,116 @@ struct StillViewer: View {
         }
     }
 }
+
+// MARK: - Кнопки рядом со «Смотреть»
+
+/// Второстепенные действия одной капсулой: «Буду смотреть», трейлер,
+/// «Поделиться». Не три отдельных квадрата со стеклом, а одна плотная
+/// деталь той же высоты, что «Смотреть», — кнопка цвета фильма остаётся
+/// главной, а остальное собрано рядом.
+struct ActionCluster<Content: View>: View {
+    var height: CGFloat = GPlatform.isMac ? 44 : 50
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 0) { content() }
+            .padding(.horizontal, 3)
+            .frame(height: height)
+            .background(.white.opacity(0.14), in: .capsule)
+            .environment(\.clusterHeight, height)
+    }
+}
+
+private struct ClusterHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 50
+}
+
+extension EnvironmentValues {
+    var clusterHeight: CGFloat {
+        get { self[ClusterHeightKey.self] }
+        set { self[ClusterHeightKey.self] = newValue }
+    }
+}
+
+/// Значок внутри капсулы: круг под пальцем и курсором, включённый — белый
+/// круг с тёмным значком.
+struct ClusterIconStyle: ButtonStyle {
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        ClusterIconLabel(configuration: configuration, isOn: isOn)
+    }
+}
+
+private struct ClusterIconLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let isOn: Bool
+    @State private var hovering = false
+    @Environment(\.clusterHeight) private var height
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let side = height - 6
+        configuration.label
+            .font(.system(size: GPlatform.isMac ? 16 : 18, weight: .semibold))
+            .foregroundStyle(isOn ? Color(white: 0.07) : .white)
+            .frame(width: side + 4, height: side)
+            .background {
+                Circle()
+                    .fill(isOn ? .white : .white.opacity(configuration.isPressed ? 0.2 : hovering ? 0.12 : 0))
+                    .frame(width: side, height: side)
+            }
+            .contentShape(.rect)
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
+            .animation(GMotion.grow, value: isOn)
+            .animation(GMotion.fade, value: hovering)
+            .onHover { hovering = $0 && isEnabled }
+            #if os(iOS)
+            .sensoryFeedback(.impact(weight: .light), trigger: isOn)
+            #endif
+    }
+}
+
+// MARK: - Оценки
+
+/// Оценки крупными цифрами с подписью площадки — как строка в титрах, без
+/// рамок и цветных значков.
+struct RatingsRow: View {
+    struct Score: Identifiable {
+        let source: String
+        let value: Double
+        var id: String { source }
+    }
+
+    let scores: [Score]
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ForEach(Array(scores.enumerated()), id: \.element.id) { index, score in
+                if index > 0 {
+                    Rectangle()
+                        .fill(.white.opacity(0.22))
+                        .frame(width: 1, height: 26)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Self.format(score.value))
+                        .font(.system(size: GPlatform.isMac ? 24 : 22, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText(value: score.value))
+                    Text(score.source)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(score.source): \(Self.format(score.value))")
+            }
+        }
+    }
+
+    /// «8,7» — с запятой, по-русски.
+    static func format(_ value: Double) -> String {
+        String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+    }
+}

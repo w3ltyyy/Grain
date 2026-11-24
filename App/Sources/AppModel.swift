@@ -12,6 +12,9 @@ import GrainPlayer
 @Observable
 final class AppModel {
 
+    /// Экран во всё окно (подготовка) просит убрать нижнюю панель Mac.
+    var hidesDock = false
+
     static let defaultIndexerAddress = "https://tracker.example"
     /// Публичные серверы JacRed — запасные к адресу из настроек.
     static let publicIndexers = ["https://tracker.example", "https://tracker.example"]

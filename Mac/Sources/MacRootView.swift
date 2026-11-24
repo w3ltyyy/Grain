@@ -38,13 +38,16 @@ struct MacRootView: View {
                 // Лента уходит под панель, но последняя строка над ней не прячется.
                 .safeAreaPadding(.bottom, 76)
                 .overlay(alignment: .bottom) {
-                    VStack(spacing: 10) {
-                        MacUpdateBanner()
-                        MacDock()
+                    if !model.hidesDock {
+                        VStack(spacing: 10) {
+                            MacUpdateBanner()
+                            MacDock()
+                        }
+                        .padding(.bottom, 18)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                .animation(GMotion.grow, value: model.hidesDock)
             // Под развёрнутым плеером разделы и панель не видны — и для
             // VoiceOver тоже.
             .accessibilityHidden(playerCoversWindow)
