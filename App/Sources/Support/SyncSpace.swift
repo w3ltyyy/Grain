@@ -164,6 +164,8 @@ struct SyncServer: Sendable {
     struct SpaceReply: Decodable {
         let version: Int64
         let snapshots: [RemoteSnapshot]
+        /// Все устройства пространства сейчас. Нет у старого сервера.
+        let devices: [String]?
     }
 
     /// Снимки, изменившиеся после версии `since`.

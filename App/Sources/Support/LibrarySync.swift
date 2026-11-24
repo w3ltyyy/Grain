@@ -132,7 +132,14 @@ final class LibrarySync {
         guard let space else { return }
         let device = Self.deviceID
         let server = self.server
-        Task { try? await server.remove(space: space.id, device: device) }
+        // Снимок удаляется с сервера с повторами: если запрос потеряется,
+        // остальные устройства продолжат видеть это как связанное.
+        Task {
+            for attempt in 0..<4 {
+                if (try? await server.remove(space: space.id, device: device)) != nil { return }
+                try? await Task.sleep(for: .seconds(2 << attempt))
+            }
+        }
         SyncSpace.forget()
         self.space = nil
         cursor = 0
@@ -313,6 +320,13 @@ final class LibrarySync {
                 if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
                 model.absorb(snapshot.profiles)
                 devices[remote.device] = snapshot.deviceName
+            }
+            // Отвязанное устройство в «новых снимках» не появится никогда —
+            // его убирает только список устройств, который сервер отдаёт
+            // целиком. Без него Mac, отвязанный час назад, висел бы на
+            // iPhone «связанным» навсегда.
+            if let present = reply.devices.map(Set.init) {
+                devices = devices.filter { present.contains($0.key) }
             }
             knownDevices = devices
             otherDevices = devices.values.sorted()
