@@ -12,11 +12,11 @@ public struct GButton: View {
     public enum Variant: CaseIterable, Sendable {
         /// Светлая заливка: «Смотреть», «Показать». Одна на экран.
         case primary
-        /// Графит с тонкой рамкой: «Буду смотреть», «Трейлер».
+        /// Плотная графитовая заливка без рамки: «Найти», «Показать ещё».
         case secondary
         /// Только текст, подложка появляется под курсором: «Все», «Сбросить».
         case ghost
-        /// Стекло поверх кадра.
+        /// Поверх кадра — плотная тёмная заливка без рамки.
         case glass
         /// Заливка акцентом — когда кнопка должна быть цветной.
         case accent
@@ -152,9 +152,9 @@ private struct GButtonBody: View {
         }
     }
 
-    private var radius: CGFloat {
-        size == .large ? GRadius.l : height / 2
-    }
+    /// Всегда капсула (значок — круг): прямоугольные кнопки со скруглением
+    /// выглядели квадратными плашками.
+    private var radius: CGFloat { height / 2 }
 
     var body: some View {
         configuration.label
@@ -209,7 +209,7 @@ private struct GButtonBody: View {
         case .ghost:
             shape.fill(hovering || configuration.isPressed ? GColor.raised : .clear)
         case .glass:
-            shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            shape.fill(Color.black.opacity(hovering ? 0.5 : 0.38))
         case .accent:
             shape.fill(GColor.accentGradient)
         case .destructive:
@@ -217,15 +217,9 @@ private struct GButtonBody: View {
         }
     }
 
-    @ViewBuilder
-    private var border: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        switch variant {
-        case .secondary: shape.strokeBorder(GColor.hairline)
-        case .glass: shape.strokeBorder(.white.opacity(0.18))
-        default: EmptyView()
-        }
-    }
+    /// Рамок у кнопок нет: форму даёт заливка. Тонкая обводка вокруг
+    /// каждой кнопки — первый признак шаблонного интерфейса.
+    private var border: some View { EmptyView() }
 }
 
 public extension ButtonStyle where Self == GButtonStyle {

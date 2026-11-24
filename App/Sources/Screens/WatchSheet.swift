@@ -468,7 +468,6 @@ struct WatchSheet: View {
                     .padding(.horizontal, GSpace.m)
                     .padding(.vertical, 9)
                     .background(GColor.warning.opacity(0.1), in: .capsule)
-                    .overlay { Capsule().strokeBorder(GColor.warning.opacity(0.2)) }
                 }
                 .buttonStyle(.pressable(scale: 0.98))
                 .transition(.opacity.combined(with: .move(edge: .bottom)))

@@ -251,10 +251,20 @@ final class AppModel {
             if let index = profiles.firstIndex(where: { $0.id == id }) {
                 // Имя и цвет — того, кто менял их позже: переименование на
                 // одном устройстве доходит до остальных.
-                if let renamed = other.renamedAt, renamed > (profiles[index].renamedAt ?? .distantPast) {
+                // Имя по умолчанию («Зритель» на только что поставленном
+                // устройстве) уступает настоящему всегда, даже без даты.
+                let local = profiles[index]
+                let localIsDefault = local.renamedAt == nil && (local.name == "Зритель" || local.name.isEmpty)
+                let remoteIsReal = other.name.map { $0 != "Зритель" && !$0.isEmpty } ?? false
+                if let renamed = other.renamedAt, renamed > (local.renamedAt ?? .distantPast) {
                     if let name = other.name { profiles[index].name = name }
                     if let tint = other.tint { profiles[index].tint = tint }
                     profiles[index].renamedAt = renamed
+                    ProfileStorage.saveList(profiles)
+                } else if localIsDefault, remoteIsReal, let name = other.name {
+                    profiles[index].name = name
+                    if let tint = other.tint { profiles[index].tint = tint }
+                    profiles[index].renamedAt = other.renamedAt
                     ProfileStorage.saveList(profiles)
                 }
             } else {

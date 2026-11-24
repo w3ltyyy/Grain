@@ -254,7 +254,6 @@ struct MacUpdateBanner: View {
             .background {
                 Capsule().fill(.ultraThinMaterial).overlay { Capsule().fill(Color.black.opacity(0.62)) }
             }
-            .overlay { Capsule().strokeBorder(.white.opacity(0.09)) }
             .environment(\.colorScheme, .dark)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }

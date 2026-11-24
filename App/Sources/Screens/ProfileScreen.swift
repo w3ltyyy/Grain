@@ -19,22 +19,20 @@ struct ProfileScreen: View {
     @State private var editingName = false
     @State private var confirmClear = false
     /// Сколько записей дневника показано.
-    @State private var diaryLimit = 20
+    @State private var diaryLimit = 6
 
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.profilePath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: GSpace.section) {
+                // Плотнее, чем лента главной: профиль — сводка, а не витрина.
+                LazyVStack(alignment: .leading, spacing: GSpace.xl + 2) {
                     header
                     continueRow.pageColumn()
+                    yearCard
+                        .padding(.horizontal, GSpace.gutter)
+                        .pageColumn()
                     watchlistRow.pageColumn()
-                    recapEntry
-                        .padding(.horizontal, GSpace.gutter)
-                        .pageColumn()
-                    rhythm
-                        .padding(.horizontal, GSpace.gutter)
-                        .pageColumn()
                     diary.pageColumn()
                 }
                 .padding(.bottom, GSpace.xxxl)
@@ -170,7 +168,7 @@ struct ProfileScreen: View {
         }
     }
 
-    private static var headerHeight: CGFloat { GPlatform.isMac ? 460 : 420 }
+    private static var headerHeight: CGFloat { GPlatform.isMac ? 400 : 350 }
 
     /// «Мама · сменить» — кружок и имя зрителя капсулой; растит выбор зрителя.
     private var whoIsWatching: some View {
@@ -209,41 +207,80 @@ struct ProfileScreen: View {
         WatchRecap(history: model.history, year: Calendar.current.component(.year, from: Date()))
     }
 
-    /// Итоги года — широкой карточкой: часы крупно и постеры самого
-    /// смотренного веером, а не строка «значок + текст + стрелка».
+    /// Год одной карточкой: часы крупно, чем чаще всего, недели маленькими
+    /// столбиками и постеры веером. Нажатие — итоги целиком.
     @ViewBuilder
-    private var recapEntry: some View {
+    private var yearCard: some View {
         let recap = yearRecap
+        let weeks = Self.weeklyHours(model.history)
         if !recap.isEmpty {
             Button { showingRecap = true } label: {
-                HStack(alignment: .center, spacing: GSpace.l) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Ваш \(String(recap.year))")
+                VStack(alignment: .leading, spacing: GSpace.l) {
+                    HStack(alignment: .top, spacing: GSpace.m) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 4) {
+                                Text("Ваш \(String(recap.year))")
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                            }
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(GColor.textSecondary)
-                        Text(YearRecapCard.duration(recap.seconds))
-                            .font(.system(size: GPlatform.isMac ? 40 : 32, weight: .bold).monospacedDigit())
-                            .tracking(-1)
-                            .foregroundStyle(GColor.textPrimary)
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                        Text("Открыть итоги")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(GColor.textPrimary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(GColor.raised, in: .capsule)
-                            .padding(.top, 4)
+                            Text(YearRecapCard.duration(recap.seconds))
+                                .font(.system(size: GPlatform.isMac ? 40 : 34, weight: .bold).monospacedDigit())
+                                .tracking(-1)
+                                .foregroundStyle(GColor.textPrimary)
+                                .minimumScaleFactor(0.7)
+                                .lineLimit(1)
+                            if let genres = genreLine {
+                                Text(genres)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(GColor.textSecondary)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        posterFan(recap.topTitles.prefix(3).map(\.item))
                     }
-                    Spacer(minLength: 0)
-                    posterFan(recap.topTitles.prefix(3).map(\.item))
+                    if weeks.contains(where: { $0 > 0 }) { weeksStrip(weeks) }
                 }
                 .padding(GSpace.l + 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(GColor.surface, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
                 .contentShape(.rect)
                 .panelSource("recap")
             }
             .buttonStyle(.pressable(scale: 0.98))
+        }
+    }
+
+    /// «Чаще всего — фантастика и драмы».
+    private var genreLine: String? {
+        let names = favoriteGenres.prefix(2).map { GenreChoice.all[$0].name.lowercased() }
+        guard !names.isEmpty else { return nil }
+        return "Чаще всего — " + names.joined(separator: " и ")
+    }
+
+    /// Восемь недель низкими столбиками в строку и подпись про эту неделю.
+    private func weeksStrip(_ weeks: [Double]) -> some View {
+        let peak = max(weeks.max() ?? 1, 0.5)
+        return HStack(alignment: .bottom, spacing: GSpace.m) {
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(index == weeks.count - 1 ? AnyShapeStyle(GColor.textPrimary)
+                              : AnyShapeStyle(GColor.textPrimary.opacity(value > 0 ? 0.28 : 0.1)))
+                        .frame(width: 14, height: max(8, 40 * value / peak))
+                }
+            }
+            .frame(height: 40, alignment: .bottom)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.hoursLabel(weeks.last ?? 0))
+                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(GColor.textPrimary)
+                Text("на этой неделе")
+                    .font(.system(size: 13))
+                    .foregroundStyle(GColor.textSecondary)
+            }
         }
     }
 
@@ -266,8 +303,13 @@ struct ProfileScreen: View {
 
     // MARK: - Цифры
 
+    /// Цифры в шапке — когда их хотя бы две: одни «17 минут» повторяли бы
+    /// карточку года ниже.
     private var hasStats: Bool {
-        model.history.totalWatched >= 60 || !model.watchlist.items.isEmpty
+        let finished = model.history.finishedCount
+        let count = [model.history.totalWatched >= 60, finished.movies > 0, finished.episodes > 0,
+                     !model.watchlist.items.isEmpty].filter { $0 }.count
+        return count >= 2
     }
 
     private var stats: some View {
@@ -299,40 +341,7 @@ struct ProfileScreen: View {
         }
     }
 
-    // MARK: - Ритм: жанры и недели
-
-    /// Что и как часто: жанры словами, недели столбиками. Одной плашкой,
-    /// без заголовков капслоком.
-    @ViewBuilder
-    private var rhythm: some View {
-        let weeks = Self.weeklyHours(model.history)
-        let genres = favoriteGenres
-        if weeks.contains(where: { $0 > 0 }) || !genres.isEmpty {
-            VStack(alignment: .leading, spacing: GSpace.l) {
-                if !genres.isEmpty {
-                    VStack(alignment: .leading, spacing: GSpace.m) {
-                        Text(model.history.recentTitles.isEmpty ? "Любимые жанры" : "Чаще всего — \(GenreChoice.all[genres[0]].name.lowercased())")
-                            .font(.system(size: 20, weight: .bold))
-                            .tracking(-0.4)
-                            .foregroundStyle(GColor.textPrimary)
-                        FlowLayout(spacing: GSpace.s) {
-                            ForEach(genres, id: \.self) { index in
-                                GChip(GenreChoice.all[index].name, symbol: GenreChoice.all[index].symbol) {
-                                    model.profilePath.append(.genre(index))
-                                }
-                            }
-                        }
-                    }
-                }
-                if weeks.contains(where: { $0 > 0 }) {
-                    weeksChart(weeks)
-                }
-            }
-            .padding(GSpace.l + 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(GColor.surface, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
-        }
-    }
+    // MARK: - Жанры и недели
 
     private var favoriteGenres: [Int] {
         let ids = TasteProfile(history: model.history, watchlist: model.watchlist, startingGenres: model.startingGenres)
@@ -340,36 +349,6 @@ struct ProfileScreen: View {
         var seen = Set<Int>()
         return ids.compactMap { id in GenreChoice.all.firstIndex { $0.movieID == id || $0.showID == id } }
             .filter { seen.insert($0).inserted }
-    }
-
-    private func weeksChart(_ weeks: [Double]) -> some View {
-        let peak = max(weeks.max() ?? 1, 0.5)
-        return VStack(alignment: .leading, spacing: GSpace.m) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(Self.hoursLabel(weeks.last ?? 0))
-                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(GColor.textPrimary)
-                Text("на этой неделе")
-                    .font(.system(size: 14))
-                    .foregroundStyle(GColor.textSecondary)
-            }
-            HStack(alignment: .bottom, spacing: GSpace.s) {
-                ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
-                    let current = index == weeks.count - 1
-                    VStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(current ? AnyShapeStyle(GColor.textPrimary)
-                                  : AnyShapeStyle(GColor.textPrimary.opacity(value > 0 ? 0.25 : 0.08)))
-                            .frame(height: max(12, 80 * value / peak))
-                        Text(current ? "эта" : "\(weeks.count - 1 - index) н")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(current ? GColor.textPrimary : GColor.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 104, alignment: .bottom)
-        }
     }
 
     static func weeklyHours(_ history: WatchHistory, weeks: Int = 8, now: Date = Date()) -> [Double] {
@@ -428,7 +407,7 @@ struct ProfileScreen: View {
     private var diary: some View {
         let all = model.history.recentTitles
         let groups = Self.grouped(Array(all.prefix(diaryLimit)))
-        VStack(alignment: .leading, spacing: GSpace.xl) {
+        VStack(alignment: .leading, spacing: GSpace.l) {
             GSectionHeader("Дневник", subtitle: groups.isEmpty ? nil : "Всё, что открывали",
                            actionTitle: "Очистить", action: groups.isEmpty ? nil : { confirmClear = true })
             if groups.isEmpty { emptyDiary }
@@ -446,8 +425,8 @@ struct ProfileScreen: View {
                 }
             }
             if all.count > diaryLimit {
-                GButton("Показать ещё", variant: .secondary, size: .small) {
-                    withAnimation(GMotion.grow) { diaryLimit += 30 }
+                GButton(diaryLimit <= 6 ? "Вся история · \(all.count)" : "Показать ещё", variant: .secondary, size: .small) {
+                    withAnimation(GMotion.grow) { diaryLimit += diaryLimit <= 6 ? 24 : 30 }
                 }
             }
         }

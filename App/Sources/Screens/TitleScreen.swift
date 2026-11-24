@@ -604,7 +604,6 @@ struct TitleScreen: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(.white.opacity(qualityWatched ? 0.06 : 0.12), in: .capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
         }
         .buttonStyle(.pressable(scale: 0.97))
         .onAppear { qualityWatched = QualityAlerts.isWatching(item) }

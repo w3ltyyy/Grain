@@ -277,7 +277,6 @@ struct MacPlayerView: View {
                 .padding(.horizontal, 12)
                 .frame(minWidth: 44, minHeight: 34)
                 .background(panel == .rate ? AnyShapeStyle(Color.white) : AnyShapeStyle(PlayerChrome.fill), in: .capsule)
-                .overlay { Capsule().strokeBorder(panel == .rate ? .clear : PlayerChrome.stroke) }
                 .contentShape(.capsule)
         }
         .buttonStyle(.pressable(scale: 0.92))
@@ -629,7 +628,6 @@ struct MacPlayerView: View {
         .padding(.vertical, 11)
         .frame(maxWidth: 560)
         .playerChrome(.capsule)
-        .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
         .transition(.move(edge: .top).combined(with: .opacity))
         .environment(\.colorScheme, .dark)
     }
@@ -642,7 +640,6 @@ struct MacPlayerView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 11)
                 .playerChrome(.capsule)
-                .overlay { Capsule().strokeBorder(.white.opacity(accent ? 0.4 : 0.15)) }
                 .environment(\.colorScheme, .dark)
         }
         .buttonStyle(.plain)

@@ -115,7 +115,6 @@ struct TasteOnboarding: View {
                         .padding(.horizontal, 16)
                         .frame(height: 42)
                         .background(on ? GColor.primaryFill : .white.opacity(0.06), in: .capsule)
-                        .overlay { Capsule().strokeBorder(.white.opacity(on ? 0 : 0.12)) }
                     }
                     .buttonStyle(.pressable(scale: 0.96))
                     .accessibilityAddTraits(on ? .isSelected : [])

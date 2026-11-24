@@ -110,7 +110,6 @@ struct PreparationScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
                     .background(.ultraThinMaterial, in: .capsule)
-                    .overlay { Capsule().strokeBorder(Palette.accent.opacity(0.4)) }
                     .environment(\.colorScheme, .dark)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 120)

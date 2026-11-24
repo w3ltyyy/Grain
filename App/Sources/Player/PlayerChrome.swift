@@ -11,7 +11,8 @@ enum PlayerChrome {
     static let fill = Color(white: 0.09).opacity(0.78)
     /// Подложка панелей — плотнее: под ней текст в несколько строк.
     static let panel = Color(white: 0.1).opacity(0.96)
-    static let stroke = Color.white.opacity(0.1)
+    /// Кромки у кнопок нет — форму даёт плотная заливка.
+    static let stroke = Color.clear
     /// Выбранная строка в панели.
     static let selection = Color.white.opacity(0.14)
 }

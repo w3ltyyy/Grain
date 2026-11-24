@@ -133,8 +133,8 @@ public struct GChip: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)) }
-                Text(title).font(.system(size: 13, weight: .medium))
+                if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
+                Text(title).font(.system(size: 14, weight: .semibold))
                 if let count {
                     Text("\(count)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -142,10 +142,10 @@ public struct GChip: View {
                 }
             }
             .foregroundStyle(isSelected ? GColor.onPrimary : GColor.textPrimary)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 7)
-            .background(isSelected ? AnyShapeStyle(GColor.primaryFill) : AnyShapeStyle(GColor.surface), in: .capsule)
-            .overlay { Capsule().strokeBorder(isSelected ? .clear : GColor.hairline) }
+            .padding(.horizontal, 15)
+            .frame(minHeight: GPlatform.isMac ? 32 : 36)
+            // Без рамки: выбранный — светлый, остальные — плотный графит.
+            .background(isSelected ? AnyShapeStyle(GColor.primaryFill) : AnyShapeStyle(GColor.raised), in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(PressableStyle(scale: 0.95))

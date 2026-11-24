@@ -921,7 +921,6 @@ struct PlayerScreen: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
                         .playerChrome(.capsule)
-                        .overlay { Capsule().strokeBorder(.white.opacity(0.22)) }
                         .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(.pressable)
@@ -960,7 +959,6 @@ struct PlayerScreen: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
                     .playerChrome(.capsule)
-                    .overlay { Capsule().strokeBorder(.white.opacity(0.15)) }
                     .environment(\.colorScheme, .dark)
                 }
                 .buttonStyle(.pressable)
@@ -1059,7 +1057,6 @@ struct PlayerScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .playerChrome(.capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 20)
             .padding(.top, controlsVisible ? 80 : 30)
@@ -1129,7 +1126,6 @@ struct PlayerScreen: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .playerChrome(.capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             .environment(\.colorScheme, .dark)
             .padding(.bottom, controlsVisible ? 120 : 40)
         }
