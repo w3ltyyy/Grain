@@ -82,16 +82,15 @@ struct YearRecapCard: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(eyebrow)
-                    .font(.system(size: 11, weight: .heavy))
-                    .tracking(1.6)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(hours)
-                        .font(.system(size: 64, weight: .semibold))
+                        .font(.system(size: 60, weight: .bold))
                         .tracking(-2)
                         .foregroundStyle(.white)
-                    Text("кино в этом году")
-                        .font(.system(size: 14, weight: .medium))
+                    Text("просмотрено за год")
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.white.opacity(0.6))
                 }
                 HStack(spacing: 18) {
@@ -99,7 +98,6 @@ struct YearRecapCard: View {
                     number(recap.episodes, Plural.form(recap.episodes, "серия", "серии", "серий"))
                     number(recap.shows, Plural.form(recap.shows, "сериал", "сериала", "сериалов"))
                 }
-                Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
                 VStack(alignment: .leading, spacing: 9) {
                     if let top = recap.topTitles.first {
                         fact("Больше всего", "\(top.item.title) — \(Self.duration(top.seconds))")
@@ -108,7 +106,7 @@ struct YearRecapCard: View {
                         fact("Любимые жанры", genreNames)
                     }
                     if let marathon = recap.marathon, marathon.seconds > 3600 {
-                        fact("Самый длинный вечер", "\(Self.duration(marathon.seconds)) · \(Self.day(marathon.day))")
+                        fact("Самый долгий день", "\(Self.duration(marathon.seconds)) · \(Self.day(marathon.day))")
                     }
                     if recap.streak > 2 {
                         fact("Дней подряд", "\(recap.streak)")
@@ -149,10 +147,10 @@ struct YearRecapCard: View {
         }
     }
 
-    /// «GRAIN · ИТОГИ 2026 · МАТВЕЙ» — имя, если его задали.
+    /// «Grain · Итоги 2026 · Матвей» — имя, если его задали.
     private var eyebrow: String {
-        var parts = ["GRAIN", "ИТОГИ \(String(recap.year))"]
-        if !name.isEmpty, name != "Зритель" { parts.append(name.uppercased()) }
+        var parts = ["Grain", "Итоги \(String(recap.year))"]
+        if !name.isEmpty { parts.append(name) }
         return parts.joined(separator: " · ")
     }
 
@@ -169,19 +167,19 @@ struct YearRecapCard: View {
     private func number(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(value)")
-                .font(.system(size: 26, weight: .light).monospacedDigit())
+                .font(.system(size: 26, weight: .bold).monospacedDigit())
                 .foregroundStyle(.white)
             Text(label)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.65))
         }
     }
 
     private func fact(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.65))
             Spacer(minLength: 8)
             Text(value)
                 .font(.system(size: 13, weight: .semibold))

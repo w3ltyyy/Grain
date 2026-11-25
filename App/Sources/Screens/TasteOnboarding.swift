@@ -3,9 +3,8 @@ import SwiftUI
 /// Знакомство: два экрана при первом запуске и для нового зрителя.
 ///
 /// Первый — какие жанры нравятся: из них, пока своей истории нет,
-/// строятся рекомендации. Второй — как смотреть кино: выбранный перевод
-/// автовыбор будет ставить первым. Оба можно пропустить — приложение
-/// научится и так, просто чуть позже.
+/// строятся рекомендации. Второй — какой перевод автовыбор ставит первым.
+/// Оба можно пропустить — приложение научится и так, просто чуть позже.
 struct TasteOnboarding: View {
     @Environment(AppModel.self) private var model
     @State private var step = 0
@@ -21,17 +20,8 @@ struct TasteOnboarding: View {
             switch self {
             case .dubbing: "Официальный дубляж"
             case .voiceOver: "Закадровый перевод"
-            case .original: "В оригинале"
-            case .any: "Неважно"
-            }
-        }
-
-        var subtitle: String {
-            switch self {
-            case .dubbing: "Как в кинотеатре — голоса полностью заменены"
-            case .voiceOver: "LostFilm, HDrezka и другие студии поверх оригинала"
-            case .original: "Родная дорожка, при желании — с субтитрами"
-            case .any: "Grain выберет сам по тому, что живее"
+            case .original: "Оригинал"
+            case .any: "Любой"
             }
         }
 
@@ -55,66 +45,67 @@ struct TasteOnboarding: View {
         }
     }
 
-    var body: some View {
-        ZStack {
-            GColor.ground.ignoresSafeArea()
-            FilmGrain(animated: false).opacity(0.35).ignoresSafeArea()
+    /// Перевод спрашивается только у русскоязычных: остальным выбирать
+    /// между дубляжом и закадровым не из чего.
+    private var stepCount: Int { AppLanguage.isRussian ? 2 : 1 }
 
-            VStack(alignment: .leading, spacing: 0) {
-                progress
-                    .padding(.bottom, GSpace.xl)
-                Group {
-                    if step == 0 { genreStep } else { voiceStep }
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            GColor.ground.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: GPlatform.isMac ? GSpace.xxl : GSpace.xl) {
+                    Group {
+                        if step == 0 { genreStep } else { voiceStep }
+                    }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(x: 30)),
+                        removal: .opacity.combined(with: .offset(x: -30))
+                    ))
                 }
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .offset(x: 24)),
-                    removal: .opacity.combined(with: .offset(x: -24))
-                ))
-                Spacer(minLength: GSpace.l)
-                buttons
+                .padding(.horizontal, GSpace.gutter + 4)
+                .padding(.top, GPlatform.isMac ? 84 : 40)
+                .padding(.bottom, 150)
+                .frame(maxWidth: step == 0 ? 980 : 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, GPlatform.isMac ? 56 : GSpace.gutter + 4)
-            .padding(.vertical, GPlatform.isMac ? 48 : GSpace.xl)
-            .frame(maxWidth: 720, alignment: .leading)
+            .scrollIndicators(.hidden)
+            dock
         }
-        .animation(.smooth(duration: 0.4), value: step)
-        .preferredColorScheme(.dark)
+        .animation(GMotion.cinematic, value: step)
+        .sensoryFeedback(.selection, trigger: genres)
+        .sensoryFeedback(.selection, trigger: voice)
+        .environment(\.colorScheme, .dark)
     }
 
-    private var progress: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<2) { index in
-                Capsule()
-                    .fill(.white.opacity(index <= step ? 0.9 : 0.15))
-                    .frame(width: index == step ? 28 : 14, height: 5)
-            }
-        }
+    private func header(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.system(size: GPlatform.isMac ? 46 : 36, weight: .bold))
+            .tracking(-1)
+            .foregroundStyle(GColor.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Жанры
 
     private var genreStep: some View {
-        VStack(alignment: .leading, spacing: GSpace.l) {
-            header("Что вы любите смотреть?", "Отметьте несколько жанров — с них начнутся рекомендации.")
-            FlowLayout(spacing: GSpace.s) {
+        VStack(alignment: .leading, spacing: GSpace.xl) {
+            header("Что вы любите смотреть?")
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: GSpace.m), count: GPlatform.isMac ? 4 : 2),
+                spacing: GSpace.m
+            ) {
                 ForEach(GenreChoice.all) { genre in
                     let on = genres.contains(genre.id)
                     Button {
-                        withAnimation(GMotion.snappy) {
-                            if on { genres.remove(genre.id) } else { genres.insert(genre.id) }
-                        }
+                        if on { genres.remove(genre.id) } else { genres.insert(genre.id) }
                     } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: genre.symbol)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(on ? GColor.onPrimary : genre.tint)
-                            Text(genre.name)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(on ? GColor.onPrimary : GColor.textPrimary)
+                        CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint,
+                                     artKey: "genre-\(genre.id)-all", isSelected: on, fill: true) {
+                            guard let (media, id) = genre.id(for: .all) else { return [] }
+                            return try await model.catalog.discover(kind: media, genre: id)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 42)
-                        .background(on ? GColor.primaryFill : .white.opacity(0.06), in: .capsule)
+                        .opacity(genres.isEmpty || on ? 1 : 0.55)
+                        .animation(GMotion.fade, value: genres)
                     }
                     .buttonStyle(.pressable(scale: 0.96))
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -126,75 +117,60 @@ struct TasteOnboarding: View {
     // MARK: - Озвучка
 
     private var voiceStep: some View {
-        VStack(alignment: .leading, spacing: GSpace.l) {
-            header("Как вы смотрите кино?", "Этот перевод Grain будет предлагать первым. Поменять можно у любого фильма.")
-            VStack(spacing: GSpace.s) {
+        VStack(alignment: .leading, spacing: GSpace.xl) {
+            header("Какой перевод предлагать первым?")
+            VStack(spacing: GSpace.m) {
                 ForEach(VoiceOption.allCases) { option in
                     let on = voice == option
                     Button {
                         withAnimation(GMotion.snappy) { voice = option }
                     } label: {
-                        HStack(spacing: GSpace.m) {
+                        HStack(spacing: GSpace.l) {
                             Image(systemName: option.symbol)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(on ? GColor.onPrimary : GColor.textSecondary)
-                                .frame(width: 36, height: 36)
-                                .background(on ? GColor.primaryFill : .white.opacity(0.08), in: .circle)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(option.title)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(GColor.textPrimary)
-                                Text(option.subtitle)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(GColor.textSecondary)
-                                    .lineLimit(2)
-                            }
+                                .font(.system(size: 18, weight: .semibold))
+                                .frame(width: 48, height: 48)
+                                .background((on ? GColor.onPrimary : GColor.textPrimary).opacity(0.12), in: .circle)
+                            Text(option.title)
+                                .font(.system(size: 18, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                             Image(systemName: "checkmark")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(GColor.textPrimary)
+                                .font(.system(size: 17, weight: .bold))
                                 .opacity(on ? 1 : 0)
                         }
-                        .padding(GSpace.m)
-                        .background(.white.opacity(on ? 0.1 : 0.04), in: .rect(cornerRadius: GRadius.l, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                                .strokeBorder(.white.opacity(on ? 0.35 : 0.1))
-                        }
+                        .foregroundStyle(on ? GColor.onPrimary : GColor.textPrimary)
+                        .padding(GSpace.l)
+                        .background(on ? GColor.primaryFill : GColor.surface, in: .rect(cornerRadius: 26, style: .continuous))
                         .contentShape(.rect)
                     }
                     .buttonStyle(.pressable(scale: 0.98))
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }
     }
 
-    private func header(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: GSpace.s) {
-            Text(title)
-                .font(.system(size: GPlatform.isMac ? 40 : 32, weight: .semibold))
-                .tracking(-0.8)
-                .foregroundStyle(GColor.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(subtitle)
-                .font(.system(size: 15))
-                .foregroundStyle(GColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     // MARK: - Кнопки
 
-    private var buttons: some View {
-        HStack(spacing: GSpace.m) {
-            Button("Пропустить") { finish(skipping: true) }
-                .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(GColor.textSecondary)
-            Spacer()
-            GButton(step == 0 ? "Дальше" : "Готово", variant: .primary, size: .large) {
-                if step == 0 { step = 1 } else { finish(skipping: false) }
+    private var dock: some View {
+        VStack(spacing: GSpace.s) {
+            GButton(step + 1 < stepCount ? "Далее" : "Готово", variant: .primary, size: .large, fullWidth: true) {
+                if step + 1 < stepCount { step += 1 } else { finish(skipping: false) }
             }
+            GButton("Пропустить", variant: .ghost, size: .medium) { finish(skipping: true) }
+        }
+        .frame(maxWidth: GPlatform.isMac ? 360 : .infinity)
+        .padding(.horizontal, GSpace.gutter + 4)
+        .padding(.top, 40)
+        .padding(.bottom, GPlatform.isMac ? GSpace.xl : GSpace.s)
+        .frame(maxWidth: .infinity)
+        .background {
+            LinearGradient(
+                stops: [.init(color: GColor.ground.opacity(0), location: 0), .init(color: GColor.ground, location: 0.4)],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
         }
     }
 
@@ -224,12 +200,17 @@ private struct TasteOnboardingPresenter: ViewModifier {
             #if os(iOS)
             .fullScreenCover(isPresented: $shown) { TasteOnboarding().environment(model) }
             #else
-            .sheet(isPresented: $shown) {
-                TasteOnboarding()
-                    .environment(model)
-                    .frame(width: 760, height: 620)
-                    .interactiveDismissDisabled()
+            // На Mac — во всё окно: лист с жанрами выглядел анкетой.
+            .overlay {
+                if shown {
+                    TasteOnboarding()
+                        .environment(model)
+                        .transition(.opacity)
+                        .onAppear { model.openPanels += 1 }
+                        .onDisappear { model.openPanels -= 1 }
+                }
             }
+            .animation(GMotion.cinematic, value: shown)
             #endif
     }
 

@@ -1,0 +1,290 @@
+import SwiftUI
+
+/// Аватар зрителя кругом.
+struct ProfileAvatar: View {
+    let profile: ViewerProfile
+    var size: CGFloat = 56
+
+    var body: some View {
+        ProfileLookView(look: profile.look, size: size)
+    }
+}
+
+/// «Кто смотрит?» — зрители крупными кругами. Нажатие — переключиться;
+/// долгое или карандаш — изменить имя и внешность.
+struct ProfilePicker: View {
+    /// Спрашиваем после привязки нового устройства.
+    var firstTime = false
+    @Environment(AppModel.self) private var model
+    private var dismiss = DismissSurface()
+    @State private var editing: Editing?
+
+    init(firstTime: Bool = false) { self.firstTime = firstTime }
+
+    private struct Editing: Identifiable {
+        let id = UUID()
+        let profile: ViewerProfile?
+    }
+
+    var body: some View {
+        ZStack {
+            if let editing {
+                ProfileEditor(profile: editing.profile) { created in
+                    withAnimation(GMotion.grow) { self.editing = nil }
+                    if let created { choose(created) }
+                }
+                .transition(.opacity)
+            } else {
+                list.transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GColor.surface)
+        .presentationBackground(GColor.surface)
+        .sensoryFeedback(.selection, trigger: model.activeProfile)
+    }
+
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.xl) {
+                Text(firstTime ? "Кто смотрит на этом устройстве?" : "Кто смотрит?")
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.7)
+                    .foregroundStyle(GColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 132), spacing: GSpace.l)],
+                          alignment: .leading, spacing: GSpace.xl) {
+                    ForEach(model.visibleProfiles) { profile in
+                        profileButton(profile)
+                    }
+                    Button { edit(nil) } label: {
+                        VStack(spacing: 10) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 26, weight: .semibold))
+                                .foregroundStyle(GColor.textPrimary)
+                                .frame(width: 88, height: 88)
+                                .background(GColor.raised, in: .circle)
+                            Text("Добавить")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(GColor.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.pressable(scale: 0.94))
+                }
+            }
+            .padding(GSpace.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func edit(_ profile: ViewerProfile?) {
+        withAnimation(GMotion.grow) { editing = Editing(profile: profile) }
+    }
+
+    private func profileButton(_ profile: ViewerProfile) -> some View {
+        let active = profile.id == model.activeProfile
+        return Button { choose(profile) } label: {
+            VStack(spacing: 10) {
+                ProfileAvatar(profile: profile, size: 88)
+                    .overlay(alignment: .bottomTrailing) {
+                        if active {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .black))
+                                .foregroundStyle(GColor.onPrimary)
+                                .frame(width: 30, height: 30)
+                                .background(GColor.primaryFill, in: .circle)
+                                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                        }
+                    }
+                VStack(spacing: 2) {
+                    Text(profile.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                        .lineLimit(1)
+                    let elsewhere = model.sync.devices(watching: profile.id)
+                    if !elsewhere.isEmpty {
+                        Text(elsewhere.joined(separator: ", "))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(GColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable(scale: 0.94))
+        .overlay(alignment: .topTrailing) {
+            Button { edit(profile) } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .frame(width: 30, height: 30)
+                    .background(GColor.raised, in: .circle)
+            }
+            .buttonStyle(.pressable(scale: 0.88))
+            .accessibilityLabel("Изменить")
+        }
+    }
+
+    private func choose(_ profile: ViewerProfile) {
+        withAnimation(GMotion.grow) { model.switchProfile(to: profile.id) }
+        model.sync.asksWhoIsWatching = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(220))
+            dismiss()
+        }
+    }
+}
+
+/// Имя и внешность зрителя. Новый сразу получает случайную.
+struct ProfileEditor: View {
+    /// `nil` — новый зритель.
+    let profile: ViewerProfile?
+    /// Созданный зритель или `nil`, если правили прежнего или передумали.
+    let done: (ViewerProfile?) -> Void
+
+    @Environment(AppModel.self) private var model
+    @State private var name: String
+    @State private var look: ProfileLook
+    @State private var confirmRemoval = false
+    @State private var rolls = 0
+
+    init(profile: ViewerProfile?, done: @escaping (ViewerProfile?) -> Void) {
+        self.profile = profile
+        self.done = done
+        _name = State(initialValue: profile.map { $0.hasDefaultName ? "" : $0.name } ?? "")
+        _look = State(initialValue: profile?.look ?? .random())
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: GSpace.xl) {
+                VStack(spacing: GSpace.l) {
+                    ProfileLookView(look: look, size: 132)
+                        .id(look)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    GButton("Случайный", symbol: "dice.fill", variant: .secondary) {
+                        rolls += 1
+                        withAnimation(GMotion.snappy) { look = .random(avoiding: [look]) }
+                    }
+                    .sensoryFeedback(.impact(weight: .light), trigger: rolls)
+                }
+                .padding(.top, GSpace.s)
+
+                GTextField("Имя", text: $name) { save() }
+
+                section("Значок") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 6)], spacing: 6) {
+                        ForEach(ProfileLook.emojis, id: \.self) { emoji in
+                            Button { withAnimation(GMotion.snappy) { look.emoji = emoji } } label: {
+                                Text(emoji)
+                                    .font(.system(size: 26))
+                                    .frame(width: 46, height: 46)
+                                    .background(look.emoji == emoji ? GColor.textPrimary.opacity(0.18) : .clear, in: .circle)
+                                    .contentShape(.circle)
+                            }
+                            .buttonStyle(.pressable(scale: 0.86))
+                        }
+                    }
+                }
+                section("Цвет") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 6)], spacing: 6) {
+                        ForEach(ProfileLook.colors.indices, id: \.self) { index in
+                            Button { withAnimation(GMotion.snappy) { look.color = index } } label: {
+                                Circle()
+                                    .fill(ProfileLook.colors[index].ground)
+                                    .frame(width: 40, height: 40)
+                                    .overlay {
+                                        if look.color == index {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 15, weight: .black))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                                    .frame(width: 46, height: 46)
+                            }
+                            .buttonStyle(.pressable(scale: 0.86))
+                        }
+                    }
+                }
+                section("Фон") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 8)], spacing: 8) {
+                        ForEach(0..<ProfileLook.patternCount, id: \.self) { index in
+                            Button { withAnimation(GMotion.snappy) { look.pattern = index } } label: {
+                                ProfileLookView(look: ProfileLook(emoji: "", pattern: index, color: look.color), size: 54)
+                                    .overlay {
+                                        if look.pattern == index {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 17, weight: .black))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.pressable(scale: 0.88))
+                        }
+                    }
+                }
+                if let profile, profile.id != ViewerProfile.main, profile.id != model.activeProfile {
+                    GButton("Удалить зрителя", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                        confirmRemoval = true
+                    }
+                }
+            }
+            .padding(GSpace.xl)
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: GSpace.s) {
+                GButton("Отмена", variant: .secondary, size: .large, fullWidth: true) { done(nil) }
+                GButton(profile == nil ? "Создать" : "Готово", variant: .primary, size: .large, fullWidth: true) { save() }
+            }
+            .padding(.horizontal, GSpace.xl)
+            .padding(.vertical, GSpace.m)
+            .background {
+                LinearGradient(
+                    stops: [.init(color: GColor.surface.opacity(0), location: 0), .init(color: GColor.surface, location: 0.3)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .padding(.top, -20)
+                .ignoresSafeArea()
+            }
+        }
+        .sensoryFeedback(.selection, trigger: look)
+        .confirmationDialog("Удалить «\(profile?.displayName ?? "")»?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Удалить вместе с историей", role: .destructive) {
+                if let profile { model.deleteProfile(profile.id) }
+                done(nil)
+            }
+        } message: {
+            Text("История и списки зрителя будут удалены на всех связанных устройствах.")
+        }
+    }
+
+    private func section<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
+            content()
+                .padding(GSpace.m)
+                .frame(maxWidth: .infinity)
+                .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if let profile {
+            model.updateProfile(profile.id, name: trimmed, look: look)
+            done(nil)
+        } else {
+            done(model.addProfile(named: trimmed, look: look))
+        }
+    }
+}

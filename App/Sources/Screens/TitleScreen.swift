@@ -251,12 +251,21 @@ struct TitleScreen: View {
                 candidates: { try await candidates(season: $0) }
             )
         }
-        .growingPanel(item: $playingTrailer, source: "trailer", width: 860, height: 600) { trailer in
+        .growingPanel(isPresented: $showsSources, source: "watch", width: 560, height: 680) {
+            SourcesPanel()
+        }
+        // Источник добавили — прежние поиски уже не годятся.
+        .onChange(of: model.sources.list) {
+            searches = [:]
+            available = [:]
+        }
+        .growingPanel(item: $playingTrailer, source: "trailer", width: 860, height: 570) { trailer in
             TrailerSheet(trailer: trailer, title: item.title)
-                .presentationDetents([.medium])
-                .presentationBackground(.black)
-                .preferredColorScheme(.dark)
-                .closableSheet(width: 860, height: 600)
+                .presentationDetents([.height(340)])
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(GColor.surface)
+                .environment(\.colorScheme, .dark)
+                .closableSheet(width: 860, height: 570)
         }
         .navigationDestination(item: $destination) { route in
             RouteView(route: route)
@@ -525,6 +534,7 @@ struct TitleScreen: View {
 
     @State private var qualityWatched = false
     @State private var showsDownloads = false
+    @State private var showsSources = false
     @State private var downloadError: String?
 
     /// Загрузка прямо с карточки: у фильма — лист с переводом и качеством,
@@ -534,7 +544,9 @@ struct TitleScreen: View {
         let records = model.downloads.records(titleKey: titleKey)
         let active = records.filter { !$0.isFinished }
         let shown = active.first { $0.status == .downloading } ?? active.first
-        return Button { showsDownloads = true } label: {
+        return Button {
+            if model.sources.isEmpty, records.isEmpty { showsSources = true } else { showsDownloads = true }
+        } label: {
             if let shown {
                 DownloadRing(record: shown, onImage: true).frame(width: 24, height: 24)
             } else {
@@ -913,6 +925,9 @@ struct TitleScreen: View {
                 sheet = SheetContent(options: options, target: target, expanded: forceSheet,
                                      notice: forceSheet ? nil : notice)
             }
+        } catch IndexerError.noSources {
+            watch = .idle
+            showsSources = true
         } catch let error as IndexerError {
             GrainLog.search.error("Поиск раздач «\(item.title, privacy: .public)»: \(error.message, privacy: .public)")
             watch = .failed(error.message)
@@ -984,6 +999,13 @@ struct TitleScreen: View {
                                 Button {
                                     // Серия не запускается вслепую: лист покажет,
                                     // откуда она пойдёт, и даст всё поменять.
+                                    let local = model.downloads.finished(
+                                        titleKey: titleKey, season: episode.seasonNumber, episode: episode.episodeNumber
+                                    )
+                                    if model.sources.isEmpty, local == nil {
+                                        showsSources = true
+                                        return
+                                    }
                                     panelEpisodeID = episode.id
                                     episodeSheet = episode
                                 } label: {

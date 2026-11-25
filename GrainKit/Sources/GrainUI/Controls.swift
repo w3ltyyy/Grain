@@ -26,8 +26,7 @@ private struct GSwitch: View {
             Spacer(minLength: GSpace.s)
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(configuration.isOn ? AnyShapeStyle(GColor.accent) : AnyShapeStyle(GColor.raised))
-                    .overlay { Capsule().strokeBorder(configuration.isOn ? .clear : GColor.hairlineStrong) }
+                    .fill(configuration.isOn ? AnyShapeStyle(GColor.accent) : AnyShapeStyle(GColor.textPrimary.opacity(0.18)))
                 Circle()
                     .fill(configuration.isOn ? GColor.onAccent : GColor.textSecondary)
                     .padding(3)

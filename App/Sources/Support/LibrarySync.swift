@@ -31,6 +31,8 @@ final class LibrarySync {
         /// Кто смотрит на этом устройстве — чтобы остальные могли показать
         /// «Мама — на iPad». В файлах первых версий нет.
         var activeProfile: String?
+        /// Источники раздач. В файлах первых версий нет.
+        var sources: SourceStore.Shared?
     }
 
     /// Библиотека одного зрителя.
@@ -40,6 +42,8 @@ final class LibrarySync {
         var tint: Int?
         /// Когда меняли имя или цвет — новее побеждает.
         var renamedAt: Date?
+        /// Внешность зрителя. В файлах первых версий её нет.
+        var look: ProfileLook?
         var history: WatchHistory
         var watchlist: Watchlist
         var memory: ChoiceMemory
@@ -358,6 +362,7 @@ final class LibrarySync {
                 else { continue }
                 if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
                 model.absorb(snapshot.profiles)
+                if let sources = snapshot.sources { model.sources.absorb(sources) }
                 devices[remote.device] = snapshot.deviceName
                 watching[remote.device] = snapshot.activeProfile
             }
@@ -371,7 +376,7 @@ final class LibrarySync {
             }
             // Первая синхронизация после привязки принесла чужих зрителей —
             // пусть человек выберет, кто смотрит здесь.
-            if since == 0, !devices.isEmpty, model.profiles.count > 1, !Self.askedWhoIsWatching(space) {
+            if since == 0, !devices.isEmpty, model.visibleProfiles.count > 1, !Self.askedWhoIsWatching(space) {
                 Self.markAskedWhoIsWatching(space)
                 asksWhoIsWatching = true
             }
@@ -386,10 +391,11 @@ final class LibrarySync {
             let profiles = model.syncProfiles
             let deleted = ProfileStorage.deleted
             let hash = Self.fingerprint(profiles: profiles, deleted: deleted) + model.activeProfile
+                + String(model.sources.changedAt?.timeIntervalSince1970 ?? 0)
             if hash != uploadedHash {
                 let snapshot = Snapshot(device: own, deviceName: Self.deviceName, savedAt: Date(),
                                         profiles: profiles, deletedProfiles: deleted,
-                                        activeProfile: model.activeProfile)
+                                        activeProfile: model.activeProfile, sources: model.sources.shared)
                 let sealed = try space.seal(try JSONEncoder().encode(snapshot))
                 try await server.upload(space: space.id, device: own, sealed: sealed)
                 uploadedHash = hash
@@ -497,12 +503,12 @@ struct SyncSettings: View {
         if sync.isLinked {
             VStack(alignment: .leading, spacing: GSpace.l) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10, alignment: .top)], spacing: 10) {
-                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: "это устройство")
+                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: "Это устройство")
                     ForEach(sync.otherDevices, id: \.self) { name in
                         SyncDevice(symbol: Self.symbol(for: name), name: name, note: nil)
                     }
                     Button { pairing = .show } label: {
-                        SyncDevice(symbol: "plus", name: "Добавить", note: "по QR или коду", accent: true)
+                        SyncDevice(symbol: "plus", name: "Добавить", note: nil, accent: true)
                     }
                     .buttonStyle(.pressable(scale: 0.96))
                 }
@@ -536,17 +542,15 @@ struct SyncSettings: View {
                     .accessibilityLabel("Синхронизировать сейчас")
                 }
                 .padding(GSpace.l)
-                .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+                .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
 
-                Text("Шифруется на устройстве — сервер историю не видит.")
-                    .font(.system(size: 13))
+                if model.profiles.count > 1 { viewers }
+
+                Text("Данные шифруются на устройстве.")
+                    .font(.system(size: 14))
                     .foregroundStyle(GColor.textSecondary)
 
-                Button("Отвязать это устройство", role: .destructive) { confirmUnlink = true }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(GColor.negative)
-                    .padding(.top, 2)
+                GButton("Отвязать это устройство", variant: .destructive, size: .large, fullWidth: true) { confirmUnlink = true }
             }
         } else {
             VStack(alignment: .leading, spacing: GSpace.l) {
@@ -560,7 +564,7 @@ struct SyncSettings: View {
                         .tracking(-0.4)
                         .foregroundStyle(GColor.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("История, «Буду смотреть» и озвучки — общие. Шифруется на устройстве.")
+                    Text("История, списки и источники — общие. Данные шифруются на устройстве.")
                         .font(.system(size: 15))
                         .foregroundStyle(GColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -570,6 +574,41 @@ struct SyncSettings: View {
                     VStack(spacing: GSpace.s) { pairButtons }
                 }
             }
+        }
+    }
+
+    /// Какие зрители видны на этом устройстве: на общем телевизоре не всем
+    /// нужны все.
+    private var viewers: some View {
+        VStack(alignment: .leading, spacing: GSpace.s + 2) {
+            Text("Зрители на этом устройстве")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
+            VStack(spacing: 0) {
+                ForEach(model.profiles) { profile in
+                    let active = profile.id == model.activeProfile
+                    let shown = active || !model.hiddenProfiles.contains(profile.id)
+                    HStack(spacing: GSpace.m) {
+                        ProfileAvatar(profile: profile, size: 40)
+                            .opacity(shown ? 1 : 0.4)
+                        Text(profile.displayName)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(shown ? GColor.textPrimary : GColor.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: GSpace.s)
+                        Toggle("", isOn: Binding(get: { shown }, set: { model.setProfile(profile.id, visible: $0) }))
+                            .toggleStyle(.grain)
+                            .fixedSize()
+                            .disabled(active)
+                            .accessibilityLabel(profile.displayName)
+                    }
+                    .padding(.horizontal, GSpace.m)
+                    .frame(minHeight: 56)
+                }
+            }
+            .padding(.vertical, 5)
+            .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+            .animation(GMotion.snappy, value: model.hiddenProfiles)
         }
     }
 
@@ -595,9 +634,9 @@ struct SyncSettings: View {
     }
 
     private var statusTitle: String {
-        if sync.isSyncing { return "Синхронизируем…" }
-        if sync.lastError != nil { return "Не получилось" }
-        return sync.lastSync == nil ? "Ждём первую синхронизацию" : "Всё синхронизировано"
+        if sync.isSyncing { return "Синхронизация" }
+        if sync.lastError != nil { return "Ошибка синхронизации" }
+        return sync.lastSync == nil ? "Ещё не синхронизировано" : "Синхронизировано"
     }
 
     static func symbol(for name: String) -> String {
@@ -654,7 +693,7 @@ struct SyncSettings: View {
         }
         .padding(GSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
         #if os(iOS)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { sync.connect(url) }
@@ -698,17 +737,17 @@ struct SyncSettings: View {
 
     private var status: String {
         if let error = sync.lastError { return error }
-        guard let last = sync.lastSync else { return "Ещё не синхронизировались" }
+        guard let last = sync.lastSync else { return "" }
         let time = last.formatted(date: .omitted, time: .shortened)
-        if sync.otherDevices.isEmpty { return "В \(time) · других устройств пока нет" }
-        return "В \(time) · с \(sync.otherDevices.joined(separator: ", "))"
+        if sync.otherDevices.isEmpty { return "В \(time)" }
+        return "В \(time)"
     }
 
     private var footer: String {
         #if os(macOS)
-        "Папка «Grain» в iCloud Drive — на iPhone выберите её же, и история, список и озвучки станут общими."
+        "Выберите одну и ту же папку iCloud Drive на всех устройствах."
         #else
-        "Та же папка, что на Mac (обычно iCloud Drive → Grain), — и история, список и озвучки станут общими."
+        "Выберите одну и ту же папку iCloud Drive на всех устройствах."
         #endif
     }
 }
@@ -743,6 +782,6 @@ private struct SyncDevice: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
     }
 }

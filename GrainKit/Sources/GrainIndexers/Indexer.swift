@@ -56,16 +56,19 @@ public enum IndexerError: Error, Sendable, Equatable {
     case unauthorized
     case badResponse(status: Int)
     case decoding(String)
+    /// Пользователь ещё не добавил ни одного источника.
+    case noSources
 
     /// Текст для пользователя. «Индексатор недоступен» и «ничего не
     /// найдено» — разные ситуации, и показывать их одинаково нельзя.
     public var message: String {
         switch self {
         case .unreachable(let reason):
-            reason.isEmpty ? "Не удалось связаться с индексатором" : "Не удалось связаться с индексатором: \(reason)"
-        case .unauthorized: "Индексатор не принял ключ доступа"
-        case .badResponse(let status): "Индексатор ответил ошибкой \(status)"
-        case .decoding: "Индексатор вернул ответ в неизвестном формате"
+            reason.isEmpty ? "Источник не отвечает" : "Источник не отвечает: \(reason)"
+        case .unauthorized: "Источник не принял ключ доступа"
+        case .badResponse(let status): "Источник ответил ошибкой \(status)"
+        case .decoding: "Источник вернул ответ в неизвестном формате"
+        case .noSources: "Источники не добавлены"
         }
     }
 }

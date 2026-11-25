@@ -10,11 +10,6 @@ import Foundation
 public enum PublicTrackers {
 
     public static let all: [String] = [
-        // Трекер Rutracker отдаёт пиров по хешу без регистрации.
-        "http://tracker.example/ann?magnet",
-        "http://tracker.example/ann?magnet",
-        "http://tracker.example/ann?magnet",
-        "http://tracker.example/ann?magnet",
         "http://retracker.local/announce",
         "udp://tracker.opentrackr.org:1337/announce",
         "http://tracker.opentrackr.org:1337/announce",

@@ -138,6 +138,7 @@ targets:
     sources:
       - path: Mac/Sources
       - path: Mac/Resources/Assets.xcassets
+      - path: Shared
       - path: App/Sources
         excludes:
           # Оболочка iPhone: своя точка входа, полноэкранный плеер с

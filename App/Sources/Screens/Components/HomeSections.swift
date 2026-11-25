@@ -11,7 +11,7 @@ struct GenreChoice: Identifiable {
     let symbol: String
     let movieID: Int?
     let showID: Int?
-    /// Свой оттенок жанра — лёгкий отсвет на плитке поверх кадра.
+    /// Свой оттенок жанра.
     let tint: Color
 
     var id: String { name }
@@ -97,12 +97,6 @@ struct CategoryTile: View {
                 .overlay {
                     LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
                 }
-                .overlay {
-                    RadialGradient(colors: [tint.opacity(0.55), .clear], center: .bottomLeading,
-                                   startRadius: 0, endRadius: width * 0.85)
-                        .blendMode(.plusLighter)
-                        .opacity(0.7)
-                }
             HStack(spacing: 7) {
                 Image(systemName: symbol)
                     .font(.system(size: 12, weight: .bold))
@@ -118,10 +112,19 @@ struct CategoryTile: View {
         .frame(maxWidth: fill ? .infinity : nil)
         .aspectRatio(fill ? 1 / 0.56 : nil, contentMode: .fit)
         .clipShape(.rect(cornerRadius: GRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: GRadius.card, style: .continuous)
-                .strokeBorder(isSelected ? .white.opacity(0.95) : .clear, lineWidth: isSelected ? 2.5 : 0)
+        // Выбранное — белым кругом с галочкой, без рамки.
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .black))
+                    .foregroundStyle(Color(white: 0.07))
+                    .frame(width: 26, height: 26)
+                    .background(.white, in: .circle)
+                    .padding(8)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
         }
+        .animation(GMotion.snappy, value: isSelected)
         .hoverLift()
         .environment(\.colorScheme, .dark)
         .task(id: artKey) {

@@ -51,7 +51,7 @@ final class RetryTests: XCTestCase {
             _ = try await indexer().search(query)
             XCTFail("должна быть ошибка")
         } catch let error as IndexerError {
-            XCTAssertEqual(error.message, "Не удалось связаться с индексатором: соединение оборвалось")
+            XCTAssertEqual(error.message, "Источник не отвечает: соединение прервано")
         } catch {
             XCTFail("\(error)")
         }

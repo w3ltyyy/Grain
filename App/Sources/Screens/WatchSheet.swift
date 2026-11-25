@@ -128,9 +128,6 @@ struct WatchSheet: View {
                         .padding(GSpace.m)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(GColor.warning.opacity(0.1), in: .rect(cornerRadius: GRadius.l, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous).strokeBorder(GColor.warning.opacity(0.25))
-                        }
                 }
                 if expanded {
                     voices
@@ -576,7 +573,7 @@ struct WatchSheet: View {
         return "≈" + Self.sizeLabel(candidate.sizeBytes / Int64(count))
     }
 
-    static func sizeLabel(_ bytes: Int64) -> String {
+    nonisolated static func sizeLabel(_ bytes: Int64) -> String {
         let gb = Double(bytes) / 1_000_000_000
         let digits = gb >= 1 && gb < 10 ? 1 : 0
         let value = (gb >= 1 ? gb : Double(bytes) / 1_000_000).formatted(.number.precision(.fractionLength(digits)).grouping(.never))

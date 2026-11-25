@@ -19,21 +19,8 @@ final class AppModel {
     var openPanels = 0
     var dockHidden: Bool { hidesDock || openPanels > 0 }
 
-    static let defaultIndexerAddress = "https://tracker.example"
-    /// Публичные серверы JacRed — запасные к адресу из настроек.
-    static let publicIndexers = ["https://tracker.example", "https://tracker.example"]
-    /// Какой сервер JacRed ответил последним.
-    private let indexerRoute = IndexerRoute()
-
-    /// Адрес индексатора держится в настройках, а не в коде: такие
-    /// сервисы переезжают, и смена домена не должна требовать сборки.
-    var indexerAddress: String {
-        didSet { UserDefaults.standard.set(indexerAddress, forKey: Keys.indexerAddress) }
-    }
-
-    var indexerKey: String {
-        didSet { Keychain.set(indexerKey, for: Keys.indexerKey) }
-    }
+    /// Источники раздач, которые добавил пользователь.
+    let sources = SourceStore()
 
     var preferences: RankingPreferences {
         didSet { save(preferences) }
@@ -74,31 +61,49 @@ final class AppModel {
         WidgetPublisher.publish(model: self)
     }
 
+    /// Зрители, которых показывает это устройство.
+    var visibleProfiles: [ViewerProfile] {
+        profiles.filter { !hiddenProfiles.contains($0.id) || $0.id == activeProfile }
+    }
+
+    private(set) var hiddenProfiles = ProfileStorage.hidden
+
+    /// Показывать ли зрителя на этом устройстве. Того, кто смотрит сейчас,
+    /// скрыть нельзя.
+    func setProfile(_ id: String, visible: Bool) {
+        guard visible || id != activeProfile else { return }
+        if visible { hiddenProfiles.remove(id) } else { hiddenProfiles.insert(id) }
+        ProfileStorage.hidden = hiddenProfiles
+        WidgetPublisher.publish(model: self)
+    }
+
     @discardableResult
-    func addProfile(named name: String) -> ViewerProfile {
-        let used = Set(profiles.map(\.tint))
-        let tint = (0..<ViewerProfile.palette.count).first { !used.contains($0) } ?? profiles.count
-        let profile = ViewerProfile(id: UUID().uuidString.prefix(8).lowercased(), name: name, tint: tint)
+    func addProfile(named name: String, look: ProfileLook) -> ViewerProfile {
+        let profile = ViewerProfile(
+            id: UUID().uuidString.prefix(8).lowercased(), name: name.isEmpty ? ViewerProfile.defaultName : name,
+            tint: look.color, renamedAt: Date(), customLook: look
+        )
         profiles.append(profile)
         ProfileStorage.saveList(profiles)
         sync.schedule()
+        WidgetPublisher.publish(model: self)
         return profile
     }
 
-    func renameProfile(_ id: String, to name: String) {
+    func updateProfile(_ id: String, name: String, look: ProfileLook) {
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
-        profiles[index].name = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Зритель" : name
+        profiles[index].name = name.isEmpty ? ViewerProfile.defaultName : name
+        profiles[index].customLook = look
+        profiles[index].tint = look.color
         profiles[index].renamedAt = Date()
         ProfileStorage.saveList(profiles)
         sync.schedule()
+        WidgetPublisher.publish(model: self)
     }
 
-    func recolorProfile(_ id: String, to tint: Int) {
-        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
-        profiles[index].tint = tint
-        profiles[index].renamedAt = Date()
-        ProfileStorage.saveList(profiles)
-        sync.schedule()
+    func renameProfile(_ id: String, to name: String) {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
+        updateProfile(id, name: name.trimmingCharacters(in: .whitespaces), look: profile.look)
     }
 
     /// Удаляется только не основной и не тот, кто смотрит сейчас.
@@ -218,14 +223,14 @@ final class AppModel {
         for profile in profiles {
             if profile.id == activeProfile {
                 result[profile.id] = LibrarySync.Profile(
-                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt,
+                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt, look: profile.customLook,
                     history: history, watchlist: watchlist, memory: memory,
                     removedHistory: removed.history, removedWatchlist: removed.watchlist
                 )
             } else {
                 let stored = ProfileStorage.load(Removals.self, key: "syncRemovals", for: profile.id) ?? Removals()
                 result[profile.id] = LibrarySync.Profile(
-                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt,
+                    name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt, look: profile.customLook,
                     history: Self.loadHistory(for: profile.id),
                     watchlist: ProfileStorage.load(Watchlist.self, key: "watchlist", for: profile.id) ?? Watchlist(),
                     memory: ChoiceMemory.load(for: profile.id),
@@ -247,22 +252,24 @@ final class AppModel {
                 // Имя по умолчанию («Зритель» на только что поставленном
                 // устройстве) уступает настоящему всегда, даже без даты.
                 let local = profiles[index]
-                let localIsDefault = local.renamedAt == nil && (local.name == "Зритель" || local.name.isEmpty)
-                let remoteIsReal = other.name.map { $0 != "Зритель" && !$0.isEmpty } ?? false
+                let localIsDefault = local.renamedAt == nil && local.hasDefaultName
+                let remoteIsReal = other.name.map { $0 != ViewerProfile.defaultName && !$0.isEmpty } ?? false
                 if let renamed = other.renamedAt, renamed > (local.renamedAt ?? .distantPast) {
                     if let name = other.name { profiles[index].name = name }
                     if let tint = other.tint { profiles[index].tint = tint }
+                    if let look = other.look { profiles[index].customLook = look }
                     profiles[index].renamedAt = renamed
                     ProfileStorage.saveList(profiles)
                 } else if localIsDefault, remoteIsReal, let name = other.name {
                     profiles[index].name = name
                     if let tint = other.tint { profiles[index].tint = tint }
+                    if let look = other.look { profiles[index].customLook = look }
                     profiles[index].renamedAt = other.renamedAt
                     ProfileStorage.saveList(profiles)
                 }
             } else {
-                profiles.append(ViewerProfile(id: id, name: other.name ?? "Зритель", tint: other.tint ?? profiles.count,
-                                              renamedAt: other.renamedAt))
+                profiles.append(ViewerProfile(id: id, name: other.name ?? ViewerProfile.defaultName, tint: other.tint ?? profiles.count,
+                                              renamedAt: other.renamedAt, customLook: other.look))
                 ProfileStorage.saveList(profiles)
             }
             if id == activeProfile {
@@ -369,6 +376,10 @@ final class AppModel {
             if let (space, name) = SyncSpace.fromPairingLink(url), space != sync.space {
                 pendingPairing = PendingPairing(space: space, deviceName: name)
             }
+            return true
+        }
+        if url.host == "source" {
+            pendingSource = PendingSource(url)
             return true
         }
         if url.host == "title" || url.host == "watch" {
@@ -496,40 +507,11 @@ final class AppModel {
         try? data.write(to: url, options: .atomic)
     }
 
-    /// Поиск раздач: сервер из настроек и публичные зеркала JacRed — с
-    /// того, что ответил в прошлый раз, — а если не ответил никто, база
-    /// Rutor во встроенном движке.
-    var searchIndexer: any Indexer {
-        let configured = indexerAddress.trimmingCharacters(in: .whitespaces)
-        var addresses = [configured]
-        addresses += Self.publicIndexers.filter { Self.sameServer($0, configured) == false }
-        let mirrors: [any Indexer] = addresses.compactMap { address in
-            guard let url = URL(string: address), url.host != nil else { return nil }
-            return JacRedIndexer(
-                baseURL: url,
-                apiKey: address == configured && !indexerKey.isEmpty ? indexerKey : nil,
-                session: AppNetwork.session,
-                timeout: 15, attempts: 2
-            )
-        }
-        var chain: [any Indexer] = [MirroredIndexer(mirrors, route: indexerRoute)]
-        if let client { chain.append(RutorEngineIndexer(engineURL: client.baseURL)) }
-        return FallbackIndexer(chain)
-    }
+    /// Поиск раздач по всем включённым источникам.
+    var searchIndexer: any Indexer { sources.indexer }
 
-    private static func sameServer(_ a: String, _ b: String) -> Bool {
-        URL(string: a)?.host?.lowercased() == URL(string: b)?.host?.lowercased()
-    }
-
-    var indexer: JacRedIndexer {
-        let url = URL(string: indexerAddress.trimmingCharacters(in: .whitespaces))
-            ?? URL(string: Self.defaultIndexerAddress)!
-        return JacRedIndexer(
-            baseURL: url,
-            apiKey: indexerKey.isEmpty ? nil : indexerKey,
-            session: AppNetwork.session
-        )
-    }
+    /// Источник из ссылки — ждёт подтверждения.
+    var pendingSource: PendingSource?
 
     private let engine: TorrentEngine
     let cacheDirectory: URL
@@ -550,8 +532,6 @@ final class AppModel {
     private var settingsStale = false
 
     private enum Keys {
-        static let indexerAddress = "indexerURL"
-        static let indexerKey = "indexerKey"
         static let preferences = "rankingPreferences"
     }
 
@@ -570,9 +550,6 @@ final class AppModel {
         images = TMDBImages(base: route.current.images)
 
         let defaults = UserDefaults.standard
-        indexerAddress = defaults.string(forKey: Keys.indexerAddress) ?? Self.defaultIndexerAddress
-        indexerKey = Keychain.string(for: Keys.indexerKey) ?? ""
-
         if let data = defaults.data(forKey: Keys.preferences),
            var stored = try? JSONDecoder().decode(RankingPreferences.self, from: data) {
             // Прежнее умолчание Mac — 80 ГБ — ставило первыми ремуксы,
@@ -594,9 +571,11 @@ final class AppModel {
         }
         // На телефоне 4K не видно, а HDR VLC показывает тусклым: по
         // умолчанию — Full HD без HDR. Явный выбор в настройках важнее.
+        preferences.language = AppLanguage.isRussian ? .ru : .en
         preferences.compactScreen = Self.isPhone
         preferences.avoidsHDR = Self.isPhone
         player.model = self
+        sources.onChange = { [weak self] in self?.sync.schedule() }
         sync.model = self
         ExternalRatings.shared = ExternalRatings(session: AppNetwork.session)
         CrashCollector.shared.start()

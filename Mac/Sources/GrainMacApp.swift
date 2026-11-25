@@ -49,6 +49,7 @@ struct GrainMacApp: App {
                     model.openedMagnet = TorrentCandidate.fromMagnet(url)
                 }
                 .modifier(PairingLinkPrompt(model: model))
+                .modifier(SourceLinkPrompt(model: model))
         }
         .defaultSize(width: 1320, height: 840)
         .windowToolbarStyle(.unifiedCompact)

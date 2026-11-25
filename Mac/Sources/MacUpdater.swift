@@ -41,6 +41,9 @@ final class MacUpdater {
     @ObservationIgnored private var release: Release?
     @ObservationIgnored private var timer: Task<Void, Never>?
 
+    /// GitHub ответил так, будто репозитория нет: он закрыт.
+    private(set) var needsToken = false
+
     var hasToken: Bool { !(Keychain.string(for: Self.tokenKey) ?? "").isEmpty }
 
     static var currentVersion: String {
@@ -96,9 +99,10 @@ final class MacUpdater {
             lastCheck = Date()
             guard code == 200 else {
                 // Приватный репозиторий без токена отвечает 404.
+                needsToken = code == 404 || code == 401
                 state = code == 404 || code == 401
-                    ? .failed(hasToken ? "Токен не подходит к репозиторию" : "Нужен токен GitHub")
-                    : .failed("GitHub ответил \(code)")
+                    ? .failed(hasToken ? "Неверный токен" : "Требуется токен")
+                    : .failed("Ошибка сервера \(code)")
                 return
             }
             let latest = try JSONDecoder().decode(Release.self, from: data)
@@ -141,7 +145,7 @@ final class MacUpdater {
     func install() async {
         guard let release, let asset = release.assets.first(where: { $0.name == Self.assetName }) else { return }
         guard !Self.isTranslocated else {
-            state = .failed("Перенесите Grain в «Программы» — оттуда он сможет обновляться")
+            state = .failed("Переместите Grain в папку «Программы»")
             return
         }
         state = .downloading(0)
@@ -177,6 +181,16 @@ final class MacUpdater {
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    /// Закрыть и открыть заново — после смены языка.
+    static func restart() {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; open \"\(Bundle.main.bundlePath)\""]
+        try? shell.run()
+        NSApp.terminate(nil)
     }
 
     /// Сценарий ждёт, пока Grain закроется, кладёт новое приложение на
@@ -231,12 +245,12 @@ struct MacUpdateBanner: View {
             case .downloading(let fraction):
                 capsule {
                     GSpinner(size: 12)
-                    Text(fraction > 0 ? "Скачиваем обновление · \(Int(fraction * 100))%" : "Скачиваем обновление")
+                    Text(fraction > 0 ? "Загрузка обновления \(Int(fraction * 100)) %" : "Загрузка обновления")
                 }
             case .installing:
                 capsule {
                     GSpinner(size: 12)
-                    Text("Устанавливаем — Grain перезапустится")
+                    Text("Установка. Grain перезапустится")
                 }
             default:
                 EmptyView()
@@ -295,11 +309,11 @@ struct MacUpdateSettings: View {
             case .available(let version, let notes):
                 releasePlate(version: version, notes: notes)
             case .downloading(let fraction):
-                progressPlate(title: "Скачиваем \(Int(fraction * 100)) %", fraction: fraction)
+                progressPlate(title: "Загрузка \(Int(fraction * 100)) %", fraction: fraction)
             case .installing:
-                progressPlate(title: "Устанавливаем — Grain перезапустится", fraction: nil)
+                progressPlate(title: "Установка. Grain перезапустится", fraction: nil)
             default:
-                GButton(updater.state == .checking ? "Проверяем…" : "Проверить обновления",
+                GButton(updater.state == .checking ? "Проверка" : "Проверить обновления",
                         symbol: "arrow.triangle.2.circlepath", variant: .secondary,
                         isLoading: updater.state == .checking) {
                     Task { await updater.check() }
@@ -307,7 +321,8 @@ struct MacUpdateSettings: View {
                 .disabled(updater.state == .checking)
             }
 
-            tokenBlock
+            // Токен нужен, только пока репозиторий закрыт.
+            if updater.hasToken || updater.needsToken { tokenBlock }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(GMotion.grow, value: updater.state)
@@ -359,7 +374,7 @@ struct MacUpdateSettings: View {
     private var tokenBlock: some View {
         if editingToken {
             VStack(alignment: .leading, spacing: GSpace.s) {
-                Text("Пока репозиторий закрыт, нужен fine-grained токен GitHub с доступом Contents: Read-only к w3ltyyy/Grain.")
+                Text("Репозиторий закрыт. Требуется токен GitHub с доступом на чтение.")
                     .font(.system(size: 13))
                     .foregroundStyle(GColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -378,7 +393,7 @@ struct MacUpdateSettings: View {
             Button { editingToken = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: updater.hasToken ? "checkmark.seal.fill" : "key.fill")
-                    Text(updater.hasToken ? "Доступ к репозиторию есть · заменить токен" : "Добавить токен GitHub")
+                    Text(updater.hasToken ? "Заменить токен" : "Добавить токен")
                 }
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(GColor.textSecondary)
@@ -412,12 +427,12 @@ struct MacUpdateSettings: View {
 
     private var status: String {
         switch updater.state {
-        case .idle: "Ещё не проверяли"
-        case .checking: "Проверяем…"
-        case .upToDate: "Это последняя версия"
-        case .available(let version, _): "Вышла \(version)"
-        case .downloading(let fraction): "Скачиваем · \(Int(fraction * 100))%"
-        case .installing: "Устанавливаем…"
+        case .idle: "Обновления не проверялись"
+        case .checking: "Проверка"
+        case .upToDate: "Установлена последняя версия"
+        case .available(let version, _): "Доступна версия \(version)"
+        case .downloading(let fraction): "Загрузка \(Int(fraction * 100)) %"
+        case .installing: "Установка"
         case .failed(let message): message
         }
     }

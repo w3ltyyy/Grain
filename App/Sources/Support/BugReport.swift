@@ -101,7 +101,7 @@ enum BugReport {
     private static func settings(_ model: AppModel) -> String {
         let p = model.preferences
         var lines: [String] = []
-        lines.append("Индексатор: \(model.indexerAddress) · ключ \(model.indexerKey.isEmpty ? "не задан" : "задан")")
+        lines.append("Источники: \(model.sources.list.map { "\($0.kind.label)\($0.isEnabled ? "" : " (выкл.)")" }.joined(separator: ", "))")
         lines.append("Потолок размера: \(p.maxSizeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "нет")")
         lines.append("Экран телефона: \(p.compactScreen) · HDR избегать: \(p.avoidsHDR) · экранки: \(p.allowScreeners)")
         lines.append("Сотовая сеть: \(model.isOnCellular)")
@@ -170,10 +170,10 @@ struct BugReportRow: View {
         // внутри, и кнопка.
         HStack(alignment: .center, spacing: GSpace.m) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Что-то сломалось?")
+                Text("Отчёт об ошибке")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(GColor.textPrimary)
-                Text("Отчёт — один файл: устройство, настройки без ключей и журнал за час.")
+                Text("Сведения об устройстве, настройки без ключей и журнал за час.")
                     .font(.system(size: 13))
                     .foregroundStyle(GColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +185,7 @@ struct BugReportRow: View {
                 }
                 .buttonStyle(GButtonStyle(variant: .primary, size: .small))
             } else {
-                GButton("Собрать", variant: .secondary, size: .small, isLoading: building) {
+                GButton("Создать", variant: .secondary, size: .small, isLoading: building) {
                     building = true
                     Task {
                         report = await BugReport.make(model: model)
@@ -195,6 +195,6 @@ struct BugReportRow: View {
             }
         }
         .padding(GSpace.l)
-        .background(GColor.raised, in: .rect(cornerRadius: GRadius.l + 2, style: .continuous))
+        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
     }
 }

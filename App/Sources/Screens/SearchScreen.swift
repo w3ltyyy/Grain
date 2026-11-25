@@ -400,6 +400,8 @@ private struct ChartRow: View {
             Text("\(rank)")
                 .font(.system(size: 26, weight: .bold).monospacedDigit())
                 .foregroundStyle(GColor.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(width: 34, alignment: .trailing)
             RemoteImage(url: images.url(item.posterPath, .posterSmall))
                 .frame(width: GPlatform.isMac ? 52 : 48, height: GPlatform.isMac ? 78 : 72)

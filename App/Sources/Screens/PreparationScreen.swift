@@ -851,20 +851,3 @@ struct PreparationScreen: View {
         Task { try? await client.drop(hash: hash) }
     }
 }
-
-
-/// Склонение русских числительных.
-enum Plural {
-    static func form(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let tens = n % 100, units = n % 10
-        if (11...14).contains(tens) { return many }
-        switch units {
-        case 1: return one
-        case 2...4: return few
-        default: return many
-        }
-    }
-
-    static func peers(_ n: Int) -> String { "\(n) " + form(n, "пир", "пира", "пиров") }
-    static func seeders(_ n: Int) -> String { "\(n) " + form(n, "сид", "сида", "сидов") }
-}

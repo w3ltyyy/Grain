@@ -122,7 +122,7 @@ public struct JacRedIndexer: Indexer, Sendable {
         components?.queryItems = items
 
         guard let url = components?.url else {
-            throw IndexerError.unreachable("некорректный адрес индексатора")
+            throw IndexerError.unreachable("некорректный адрес")
         }
 
         var request = URLRequest(url: url)
@@ -172,11 +172,11 @@ public struct JacRedIndexer: Indexer, Sendable {
     static func describe(_ error: Error) -> String {
         guard let error = error as? URLError else { return error.localizedDescription }
         switch error.code {
-        case .timedOut: return "индексатор долго не отвечает"
-        case .notConnectedToInternet, .dataNotAllowed: return "нет интернета"
-        case .cannotFindHost, .dnsLookupFailed: return "адрес индексатора не находится — возможно, он заблокирован"
-        case .cannotConnectToHost: return "индексатор не принимает соединения"
-        case .networkConnectionLost: return "соединение оборвалось"
+        case .timedOut: return "превышено время ожидания"
+        case .notConnectedToInternet, .dataNotAllowed: return "нет подключения к интернету"
+        case .cannotFindHost, .dnsLookupFailed: return "адрес не найден"
+        case .cannotConnectToHost: return "сервер не принимает соединения"
+        case .networkConnectionLost: return "соединение прервано"
         case .secureConnectionFailed, .serverCertificateUntrusted: return "не удалось установить защищённое соединение"
         default: return error.localizedDescription
         }

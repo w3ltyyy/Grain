@@ -1,31 +1,27 @@
 import Foundation
-import SwiftUI
 
 /// Зритель: у каждого своя история, «Буду смотреть», выбранные озвучки
 /// и недавние запросы. Настройки приложения — общие.
 struct ViewerProfile: Codable, Identifiable, Hashable {
     let id: String
     var name: String
-    /// Цвет кружка — из небольшой палитры, чтобы профили различались с
-    /// первого взгляда.
+    /// Номер цвета из прежних версий, где внешности ещё не было.
     var tint: Int
-    /// Когда имя или цвет меняли — по этому времени другие устройства
-    /// решают, чьё имя новее. У старых записей нет.
+    /// Когда имя или внешность меняли — по этому времени другие устройства
+    /// решают, чьё новее. У старых записей нет.
     var renamedAt: Date?
+    /// Заданная внешность; у старых записей нет — выводится из номера.
+    var customLook: ProfileLook?
 
+    var look: ProfileLook { customLook ?? ProfileLook.generated(from: id) }
+
+    /// Имя ещё не задано. Хранится по-русски с первых версий.
+    var hasDefaultName: Bool { name.isEmpty || name == Self.defaultName }
+
+    var displayName: String { hasDefaultName ? String(localized: "Зритель") : name }
+
+    static let defaultName = "Зритель"
     static let main = "main"
-
-    static let palette: [Color] = [
-        Color(red: 0.36, green: 0.52, blue: 0.98),
-        Color(red: 0.95, green: 0.45, blue: 0.35),
-        Color(red: 0.38, green: 0.78, blue: 0.55),
-        Color(red: 0.86, green: 0.62, blue: 0.25),
-        Color(red: 0.72, green: 0.48, blue: 0.92),
-        Color(red: 0.32, green: 0.76, blue: 0.84),
-    ]
-
-    var color: Color { Self.palette[tint % Self.palette.count] }
-    var initial: String { String(name.prefix(1)).uppercased() }
 }
 
 /// Где лежит библиотека профиля. У основного — прежние ключи и файлы:
@@ -68,7 +64,7 @@ enum ProfileStorage {
            let list = try? JSONDecoder().decode([ViewerProfile].self, from: data), !list.isEmpty {
             return list
         }
-        let name = UserDefaults.standard.string(forKey: "profileName") ?? "Зритель"
+        let name = UserDefaults.standard.string(forKey: "profileName") ?? ViewerProfile.defaultName
         return [ViewerProfile(id: ViewerProfile.main, name: name, tint: 0)]
     }
 
@@ -84,6 +80,13 @@ enum ProfileStorage {
                 .flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
         }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "deletedProfiles") }
+    }
+
+    /// Зрители, которых на этом устройстве не показывают. Их библиотека
+    /// остаётся и продолжает синхронизироваться.
+    static var hidden: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "hiddenProfiles") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "hiddenProfiles") }
     }
 
     static var active: String {

@@ -234,7 +234,7 @@ final class ClientTests: XCTestCase {
         let magnet = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel"
         let enriched = PublicTrackers.enrich(magnet)
         XCTAssertTrue(enriched.hasPrefix(magnet))
-        XCTAssertTrue(enriched.contains("&tr=http%3A%2F%tracker.example%2Fann%3Fmagnet"))
+        XCTAssertTrue(enriched.contains("&tr=http%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce"))
         XCTAssertEqual(enriched.components(separatedBy: "&tr=").count - 1, PublicTrackers.all.count)
     }
 

@@ -3,66 +3,6 @@ import WebKit
 import GrainMetadata
 import GrainLibrary
 
-/// Заголовок раздела карточки.
-struct SectionTitle: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.gSection)
-            .tracking(-0.3)
-            .foregroundStyle(GColor.textPrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Плитка второстепенного действия: иконка над подписью.
-struct ActionTile: View {
-    let title: String
-    let systemImage: String
-    var highlighted = false
-    var dimmed = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            ActionTileLabel(title: title, systemImage: systemImage, highlighted: highlighted)
-                .opacity(dimmed ? 0.4 : 1)
-        }
-        .buttonStyle(.pressable)
-    }
-}
-
-struct ActionTileLabel: View {
-    let title: String
-    let systemImage: String
-    var highlighted = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(GColor.textPrimary)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.bounce, value: highlighted)
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(highlighted ? GColor.textPrimary : GColor.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        // Высота закреплена: у ShareLink своя разметка подписи, и без
-        // этого его плитка выходила выше соседних.
-        .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
-        .background(highlighted ? GColor.raised : GColor.surface, in: .rect(cornerRadius: GRadius.l, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: GRadius.l, style: .continuous)
-                .strokeBorder(highlighted ? GColor.hairlineStrong : GColor.hairline)
-        }
-        .hoverLift(1.02)
-    }
-}
-
 /// Серия кадром 16:9 в ленте: номер на кадре, полоса просмотра, галочка у
 /// досмотренной; под кадром — название, длительность и две строки сюжета.
 struct EpisodeCard: View {
@@ -205,8 +145,8 @@ struct SeasonPicker: View {
 
 // MARK: - Трейлер
 
-/// Трейлер с YouTube во встроенном плеере. Если YouTube недоступен,
-/// рядом кнопка открыть его в приложении или браузере.
+/// Трейлер с YouTube во встроенном плеере во всю ширину листа. Если YouTube
+/// недоступен, рядом кнопка открыть его в приложении или браузере.
 struct TrailerSheet: View {
     let trailer: Trailer
     let title: String
@@ -214,35 +154,32 @@ struct TrailerSheet: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("ТРЕЙЛЕР")
-                    .font(.caption2.weight(.heavy))
-                    .tracking(1.2)
-                    .foregroundStyle(Palette.accentSoft)
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-
+        VStack(alignment: .leading, spacing: 0) {
             YouTubePlayer(key: trailer.key, muted: false, controls: true)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 16, style: .continuous))
-                .padding(.horizontal, 12)
-
-            Button {
-                openURL(trailer.watchURL)
-            } label: {
-                Label("Открыть в YouTube", systemImage: "arrow.up.right.square")
-                    .font(.subheadline.weight(.semibold))
+                .background(.black)
+            HStack(spacing: GSpace.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 20, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(GColor.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text("Трейлер")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                }
+                Spacer(minLength: 0)
+                GButton("YouTube", symbol: "arrow.up.right", variant: .secondary, size: .medium) {
+                    openURL(trailer.watchURL)
+                }
+                .fixedSize()
             }
-            .foregroundStyle(Palette.accent)
-            .padding(.horizontal, 20)
+            .padding(GSpace.l + 4)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
+        .background(GColor.surface)
     }
 }
 

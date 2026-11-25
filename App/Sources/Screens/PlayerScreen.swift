@@ -327,15 +327,11 @@ struct PlayerScreen: View {
         }
         .sheet(isPresented: $showsSettings) {
             PlaybackSettingsSheet()
-                .presentationDetents([.medium, .large])
-                .presentationBackground(PlayerChrome.panel)
-                .preferredColorScheme(.dark)
+                .presentationDetents([.height(520), .large])
         }
         .sheet(isPresented: $showsCast) {
             CastSheet()
                 .presentationDetents([.medium])
-                .presentationBackground(PlayerChrome.panel)
-                .preferredColorScheme(.dark)
         }
     }
 
@@ -976,14 +972,17 @@ struct PlayerScreen: View {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Следующая серия")
-                            .gEyebrowStyle(GColor.onImageSecondary)
-                        Text(next.label ?? "С тем же переводом")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text(next.label ?? nextStatus)
+                            .font(.system(size: 17, weight: .bold))
                             .lineLimit(1)
-                        Text(nextStatus)
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.55))
-                            .contentTransition(.opacity)
+                        if next.label != nil {
+                            Text(nextStatus)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .contentTransition(.opacity)
+                        }
                     }
                     Button {
                         playNext()
@@ -1015,10 +1014,6 @@ struct PlayerScreen: View {
                 .padding(.trailing, 12)
                 .padding(.vertical, 12)
                 .playerChrome(.rect(cornerRadius: GRadius.xl, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: GRadius.xl, style: .continuous)
-                        .strokeBorder(.white.opacity(0.16))
-                }
                 .environment(\.colorScheme, .dark)
             }
             .padding(.horizontal, 20)
@@ -1030,9 +1025,9 @@ struct PlayerScreen: View {
         switch center.nextState {
         case .ready:
             let megabytes = center.nextBuffered >> 20
-            return megabytes >= 8 ? "Готова · скачано \(megabytes) МБ" : "Готова — начнётся сразу"
-        case .failed: return "Не нашли тем же переводом"
-        case .idle, .preparing: return "Готовим…"
+            return megabytes >= 8 ? "Готова · \(megabytes) МБ" : "Готова"
+        case .failed: return "Нет в этом переводе"
+        case .idle, .preparing: return "Подготовка"
         }
     }
 

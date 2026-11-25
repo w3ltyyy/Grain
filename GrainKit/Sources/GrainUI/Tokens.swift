@@ -200,11 +200,9 @@ public extension View {
         font(.gDisplay).tracking(-0.8).lineSpacing(-2)
     }
 
-    /// Подпись прописными: «ФИЛЬМ», «СЕГОДНЯ».
-    func gEyebrowStyle(_ color: Color = GColor.textTertiary) -> some View {
-        font(.system(size: GPlatform.isMac ? 11.5 : 12, weight: .semibold))
-            .tracking(0.8)
-            .textCase(.uppercase)
+    /// Строка над заголовком: «Фильм», «Сегодня». Без прописных.
+    func gEyebrowStyle(_ color: Color = GColor.textSecondary) -> some View {
+        font(.system(size: 14, weight: .semibold))
             .foregroundStyle(color)
     }
 }

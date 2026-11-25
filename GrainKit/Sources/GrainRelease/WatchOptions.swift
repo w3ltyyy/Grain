@@ -309,7 +309,7 @@ public struct WatchOptionsBuilder: Sendable {
         let taste = learned.filter { Self.isTaste($0.key) }
         let context = OrderContext(
             remembered: remembered, learned: taste, preferences: preferences, nativeRussian: nativeRussian,
-            anyHealthy: built.contains { Self.isProfessional($0.identity) && Self.isAlive($0) }
+            anyHealthy: built.contains { Self.isProfessional($0.identity, language: preferences.language) && Self.isAlive($0) }
         )
         let voices = built.sorted {
             let a = order($0, context), b = order($1, context)
@@ -341,9 +341,18 @@ public struct WatchOptionsBuilder: Sendable {
         guard !audible.isEmpty else {
             let onlySubtitles = !candidate.parsed.voices.isEmpty
             if onlySubtitles { return [VoiceIdentity(track: VoiceTrack(kind: .original, language: .en))] }
-            return [nativeRussian ? .russianOriginal : .unknown]
+            if nativeRussian { return [.russianOriginal] }
+            // Заграничный релиз («Title.2024.1080p.WEB-DL») перевод не
+            // подписывает, потому что его там нет.
+            return Self.isInternational(candidate) ? [VoiceIdentity(track: VoiceTrack(kind: .original, language: .en))] : [.unknown]
         }
         return Set(audible.map(VoiceIdentity.init(track:)))
+    }
+
+    /// Ни одной русской буквы в названии, и трекер не из русских.
+    static func isInternational(_ candidate: TorrentCandidate) -> Bool {
+        guard candidate.tracker.dialect == .latinCodes, candidate.tracker.trust <= 0.6 else { return false }
+        return !candidate.title.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
     }
 
     private func makeVoice(
@@ -409,8 +418,9 @@ public struct WatchOptionsBuilder: Sendable {
     }
 
     /// Профессиональный перевод — тот, что можно предложить первым.
-    static func isProfessional(_ identity: VoiceIdentity) -> Bool {
-        switch identity.group {
+    static func isProfessional(_ identity: VoiceIdentity, language: Language = .ru) -> Bool {
+        if language == .en { return identity.group == .original }
+        return switch identity.group {
         case .unknown, .original, .subtitles: false
         default: !identity.key.hasPrefix("type:amateur")
         }
@@ -443,6 +453,9 @@ public struct WatchOptionsBuilder: Sendable {
             band = 3
         } else if taste > 0 {
             band = 0
+        } else if c.preferences.language == .en {
+            // Англоязычному зрителю первым нужен оригинал.
+            band = identity.group == .original ? 0 : 2
         } else if identity.group == .original || identity.group == .subtitles || identity.language != c.preferences.language {
             band = 2
         } else if identity.key.hasPrefix("type:amateur") {

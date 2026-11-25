@@ -60,60 +60,6 @@ struct Shelf<Content: View>: View {
     }
 }
 
-// MARK: - Переключатель
-
-/// Сегменты в духе Linear: тонкая рамка, выбранный — светлее, без цвета.
-struct SegmentedPills<Option: Hashable & Identifiable>: View {
-    let options: [Option]
-    @Binding var selection: Option
-    let title: (Option) -> String
-
-    var body: some View {
-        GSegmented(options, selection: $selection, title: title)
-    }
-}
-
-// MARK: - Кнопки
-
-/// Круглая кнопка-значок на стекле — поверх кадра.
-struct GlassIconButton: View {
-    let symbol: String
-    var size: CGFloat = 44
-    var active = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.36, weight: .semibold))
-                .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: size, height: size)
-                .background(.ultraThinMaterial, in: .circle)
-                .overlay { Circle().strokeBorder(.white.opacity(active ? 0.5 : 0.18)) }
-                .environment(\.colorScheme, .dark)
-        }
-        .buttonStyle(.pressable(scale: 0.92))
-    }
-}
-
-/// Светлая кнопка главного действия — на кадре или в карточке.
-struct PrimaryPill: View {
-    let title: String
-    var symbol: String? = "play.fill"
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .bold)) }
-            Text(title).font(.system(size: 15, weight: .semibold))
-        }
-        .foregroundStyle(Color(light: 0x0B0B0C, dark: 0x0B0B0C))
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
-        .background(Color(light: 0xF5F5F7, dark: 0xF5F5F7), in: .capsule)
-    }
-}
-
 // MARK: - Подписи
 
 enum MediaLabel {

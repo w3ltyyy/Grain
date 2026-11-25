@@ -443,16 +443,17 @@ struct MacPlayerView: View {
     private func nextCard(_ next: NextUp) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("СЛЕДУЮЩАЯ СЕРИЯ")
-                    .font(.caption2.weight(.heavy))
-                    .tracking(1)
-                    .foregroundStyle(Color.white)
-                Text(next.label ?? "С тем же переводом")
-                    .font(.headline)
+                Text("Следующая серия")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text(next.label ?? nextStatus)
+                    .font(.system(size: 18, weight: .bold))
                     .lineLimit(1)
-                Text(nextStatus)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
+                if next.label != nil {
+                    Text(nextStatus)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
             }
             Button {
                 playNext(byViewer: true)
@@ -485,9 +486,6 @@ struct MacPlayerView: View {
         .padding(.trailing, 14)
         .padding(.vertical, 14)
         .playerChrome(.rect(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.16))
-        }
         .environment(\.colorScheme, .dark)
     }
 
@@ -495,9 +493,9 @@ struct MacPlayerView: View {
         switch center.nextState {
         case .ready:
             let megabytes = center.nextBuffered >> 20
-            return megabytes >= 8 ? "Готова · скачано \(megabytes) МБ" : "Готова — начнётся сразу"
-        case .failed: return "Не нашли тем же переводом"
-        case .idle, .preparing: return "Готовим…"
+            return megabytes >= 8 ? "Готова · \(megabytes) МБ" : "Готова"
+        case .failed: return "Нет в этом переводе"
+        case .idle, .preparing: return "Подготовка"
         }
     }
 
