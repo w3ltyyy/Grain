@@ -479,7 +479,7 @@ struct SyncSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.xl) {
-            linked
+            if SyncServer.isConfigured { linked }
             if !sync.isLinked { folderGroup }
         }
         .sheet(item: $pairing) { mode in

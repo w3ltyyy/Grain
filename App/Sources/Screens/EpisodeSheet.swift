@@ -34,6 +34,8 @@ struct EpisodeSheet: View {
     @State private var scrollY: CGFloat = 0
 
     private static let compact = PresentationDetent.height(640)
+    /// Невышедшая серия: кроме описания показывать нечего.
+    private static let short = PresentationDetent.height(480)
     private static var frameHeight: CGFloat { GPlatform.isMac ? 250 : 236 }
 
     private var target: EpisodeTarget { EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber) }
@@ -92,10 +94,11 @@ struct EpisodeSheet: View {
             }
         }
         .background(GColor.surface)
-        .presentationDetents([Self.compact, .large], selection: $detent)
+        .presentationDetents(releaseTitle == nil ? [Self.compact, .large] : [Self.short], selection: $detent)
+        .onAppear { if releaseTitle != nil { detent = Self.short } }
         .presentationDragIndicator(.visible)
         .presentationBackground(GColor.surface)
-        .closableSheet(width: 600, height: choosing ? 760 : 620)
+        .closableSheet(width: 600, height: choosing ? 760 : releaseTitle == nil ? 620 : 480)
         .task(id: attempt) { await fetch() }
         .task {
             let url = model.images.url(item.backdropPath, .backdropLarge)
@@ -116,13 +119,15 @@ struct EpisodeSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: GSpace.l) {
                 header
+                // Сначала то, от чего зависит запуск: предупреждение под длинным
+                // описанием пряталось за кнопкой.
+                if releaseTitle == nil { source }
                 if !episode.overview.isEmpty {
                     Text(episode.overview)
                         .font(.system(size: 15))
                         .foregroundStyle(GColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if releaseTitle == nil { source }
             }
             .padding(.horizontal, GSpace.l + 4)
             .padding(.bottom, GSpace.l)
@@ -288,10 +293,17 @@ struct EpisodeSheet: View {
                 }
                 Button("Удалить загрузку", systemImage: "trash", role: .destructive) { model.downloads.delete(record) }
             } label: {
-                DownloadRing(record: record)
-                    .frame(width: 26, height: 26)
-                    .frame(width: 56, height: 56)
-                    .background(GColor.raised, in: .circle)
+                Group {
+                    if record.isFinished {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(GColor.textPrimary)
+                    } else {
+                        DownloadRing(record: record).frame(width: 26, height: 26)
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .background(GColor.raised, in: .circle)
             }
             .menuStyle(.button)
             .buttonStyle(.pressable(scale: 0.9))

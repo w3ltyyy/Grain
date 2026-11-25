@@ -64,13 +64,6 @@ let package = Package(
             dependencies: ["GrainTorrent"],
             resources: [.copy("Fixtures")]
         ),
-        .executableTarget(name: "grain-harvest", dependencies: ["GrainTorrent"]),
-        .executableTarget(
-            name: "grain-e2e",
-            dependencies: ["GrainCore", "GrainRelease", "GrainIndexers", "GrainTorrent"]
-        ),
-        .executableTarget(name: "grain-tsprobe", dependencies: ["GrainTorrent"]),
-        .executableTarget(name: "grain-bench", dependencies: ["GrainCore", "GrainRelease"]),
         .testTarget(
             name: "GrainReleaseTests",
             dependencies: ["GrainRelease"],

@@ -19,12 +19,17 @@ public struct CatalogMirror: Sendable, Hashable {
         api: URL(string: "https://api.themoviedb.org/3/")!,
         images: URL(string: "https://image.tmdb.org/t/p/")!
     )
-    /// Свой прокси Grain — сервер в Финляндии, пересылает запросы в TMDB как есть.
-    public static let grain = CatalogMirror(
-        id: "grain",
-        api: URL(string: "https://tmdb.heartqwwa.lol/3/")!,
-        images: URL(string: "https://tmdb.heartqwwa.lol/t/p/")!
-    )
+    /// Свой прокси: пересылает запросы в TMDB как есть. Адрес задаётся при
+    /// сборке; не задан — пути нет.
+    public static let grain: CatalogMirror? = {
+        guard let address = Bundle.main.object(forInfoDictionaryKey: "GrainCatalogProxy") as? String,
+              let base = URL(string: address), base.host != nil else { return nil }
+        return CatalogMirror(
+            id: "grain",
+            api: base.appendingPathComponent("3", isDirectory: true),
+            images: base.appendingPathComponent("t/p", isDirectory: true)
+        )
+    }()
     /// Зеркала сообщества Lampa — последний запасной путь: чужие серверы
     /// живут непредсказуемо.
     public static let lampa = CatalogMirror(
@@ -33,7 +38,7 @@ public struct CatalogMirror: Sendable, Hashable {
         images: URL(string: "https://imagetmdb.com/t/p/")!
     )
 
-    public static let all: [CatalogMirror] = [.direct, .grain, .lampa]
+    public static let all: [CatalogMirror] = [.direct, grain, .lampa].compactMap { $0 }
 }
 
 /// Какой путь до каталога сейчас работает.

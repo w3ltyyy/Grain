@@ -634,7 +634,9 @@ struct SheetFrame: View {
                         .init(color: .black.opacity(0.25), location: 0),
                         .init(color: .black.opacity(0.05), location: 0.35),
                         .init(color: GColor.surface.opacity(0.85), location: 0.82),
-                        .init(color: GColor.surface, location: 1),
+                        // Чуть раньше края: на дробной высоте последний ряд
+                        // точек просвечивал тонкой линией.
+                        .init(color: GColor.surface, location: 0.98),
                     ],
                     startPoint: .top, endPoint: .bottom
                 )

@@ -150,7 +150,12 @@ enum PairingCode {
 
 /// Клиент сервера синхронизации (`server/sync`).
 struct SyncServer: Sendable {
-    static let base = URL(string: "https://grsync.heartqwwa.lol/sync/v1/")!
+    /// Сервер задан при сборке. Без него остаётся папка iCloud.
+    static var isConfigured: Bool { base.host != "invalid.invalid" }
+
+    /// Адрес задаётся при сборке (`GRAIN_SYNC_URL`).
+    static let base: URL = (Bundle.main.object(forInfoDictionaryKey: "GrainSyncURL") as? String)
+        .flatMap(URL.init(string:)) ?? URL(string: "https://invalid.invalid/")!
 
     let session: URLSession
 

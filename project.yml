@@ -45,6 +45,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Токен каталога приходит из App/Config/Secrets.xcconfig.
         TMDBReadToken: $(TMDB_READ_TOKEN)
+        GrainSyncURL: $(GRAIN_SYNC_URL)
+        GrainCatalogProxy: $(GRAIN_CATALOG_PROXY)
+        GrainUpdateRepository: $(GRAIN_UPDATE_REPOSITORY)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru, en]
         # Чёрный экран запуска: перед заставкой не мелькает белое.
@@ -202,6 +205,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         TMDBReadToken: $(TMDB_READ_TOKEN)
+        GrainSyncURL: $(GRAIN_SYNC_URL)
+        GrainCatalogProxy: $(GRAIN_CATALOG_PROXY)
+        GrainUpdateRepository: $(GRAIN_UPDATE_REPOSITORY)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru, en]
         LSApplicationCategoryType: public.app-category.entertainment

@@ -1,3 +1,11 @@
 // Ключи подтягиваются из необязательного файла: без него проект
 // собирается, просто каталог не загрузится.
+
+// Адреса сервисов. Свои значения впишите в Secrets.xcconfig — он читается
+// последним. Пустое значение выключает сервис. «//» в xcconfig начинает
+// комментарий, поэтому адрес пишется через $().
+GRAIN_SYNC_URL = https:/$()/grsync.heartqwwa.lol/sync/v1/
+GRAIN_CATALOG_PROXY = https:/$()/tmdb.heartqwwa.lol
+GRAIN_UPDATE_REPOSITORY = w3ltyyy/Grain
+
 #include? "Secrets.xcconfig"

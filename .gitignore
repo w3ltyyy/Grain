@@ -2,45 +2,26 @@
 .build/
 .swiftpm/
 DerivedData/
+build/
 *.xcuserstate
 xcuserdata/
 
 # Проект генерируется из project.yml командой `xcodegen generate`
 Grain.xcodeproj/
 
-# Системное
-.DS_Store
-
-# Настройки редактора
-.vscode/
-
-# Личные ключи
+# Личные ключи и адреса
 App/Config/Secrets.xcconfig
 
-# Собранные IPA
-build/
+# Системное и настройки редакторов
+.DS_Store
+.vscode/
+.claude/
+.kilo/
 
-# Черновые рендеры 3D: итоговые лежат в Design/3D/renders
-Design/3D/renders/raw/
-Design/3D/renders/preview-*
-Design/3D/renders/rc-*
-Design/3D/*.blend1
-
-# Моушн: зависимости рендера и тяжёлый мастер 1080p
-Design/Motion/node_modules/
-Design/Motion/grain-promo.mp4
-Design/Motion/.venv/
-Design/Motion/draft*.mp4
-Design/Motion/grain-demo*.mp4
-Design/Motion/*.png
-
-# Фильм HyperFrames: рендер, служебные снимки, трек пользователя и системный шрифт SF
-# (лицензии не позволяют класть их в репозиторий)
-Design/Film/film/*.mp4
-Design/Film/film/.hyperframes/
-Design/Film/film/assets/audio/
-Design/Film/film/assets/fonts/
-Design/Film/promo/*.mp4
-Design/Film/promo/.hyperframes/
-Design/Film/promo/assets/audio/
-Design/Film/promo/assets/fonts/SFNS.ttf
+# Рабочие материалы автора: дизайн, видео, черновики, инструменты
+Design/
+backups/
+PLAN.md
+design.html
+scripts/release.sh
+GrainKit/Sources/grain-*/

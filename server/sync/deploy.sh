@@ -1,13 +1,13 @@
 #!/bin/bash
-# Собирает сервер синхронизации под Linux и выкладывает на домашний сервер.
+# Собирает сервер синхронизации под Linux и выкладывает на сервер по SSH.
 #
-#   server/sync/deploy.sh
+#   GRAIN_SERVER=root@example.com server/sync/deploy.sh
 #
 # Сервис: /opt/grain-sync/grain-sync, база: /var/lib/grain-sync/sync.db,
-# наружу — через Caddy: https://grsync.heartqwwa.lol/sync/v1/…
+# наружу — через обратный прокси с HTTPS (см. docs/self-hosting.md).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-HOST="${GRAIN_SERVER:-root@server.example}"
+HOST="${GRAIN_SERVER:?Укажите сервер: GRAIN_SERVER=root@example.com}"
 
 go vet ./...
 go test -count=1 ./...

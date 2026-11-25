@@ -2,7 +2,7 @@ import XCTest
 import GrainCore
 @testable import GrainIndexers
 
-/// Разбор настоящего ответа tracker.example, сохранённого в фикстуру.
+/// Разбор ответа JacRed, сохранённого в фикстуру. Ссылки и хеши обезличены.
 /// Сеть в тестах не используется: живая проверка вынесена в `LiveTests`.
 final class JacRedTests: XCTestCase {
 

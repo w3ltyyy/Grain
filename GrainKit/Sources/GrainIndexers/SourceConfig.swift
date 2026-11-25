@@ -108,6 +108,18 @@ public struct SourceProbe: Sendable {
             }
         }
 
+        // JacRed — раньше Torznab: он умеет отвечать и как Jackett, но свой
+        // API у него полнее.
+        for path in ["api/v1.0/conf", "version", "lastupdatedb"] {
+            guard let (data, status) = await get(clean.appendingPathComponent(path)) else { continue }
+            reached = true
+            let text = String(decoding: data.prefix(400), as: UTF8.self)
+            let looksRight = path == "api/v1.0/conf" ? text.contains("apikey") : !text.contains("<") && !text.isEmpty && text.count < 80
+            if (200..<300).contains(status), looksRight {
+                return Found(kind: .jacred, name: clean.host ?? "JacRed", address: clean.absoluteString, apiKey: key)
+            }
+        }
+
         // Torznab: `?t=caps` отвечает XML со списком возможностей.
         for candidate in TorznabIndexer.endpoints(for: clean) {
             var request = URLComponents(url: candidate, resolvingAgainstBaseURL: false)
@@ -121,17 +133,6 @@ public struct SourceProbe: Sendable {
             }
             if text.contains("<error"), text.contains("code=\"100\"") || text.contains("code=\"101\"") { unauthorized = true }
             if status == 401 || status == 403 { unauthorized = true }
-        }
-
-        // JacRed: служебный адрес с настройками или версией.
-        for path in ["api/v1.0/conf", "version", "lastupdatedb"] {
-            guard let (data, status) = await get(clean.appendingPathComponent(path)) else { continue }
-            reached = true
-            let text = String(decoding: data.prefix(400), as: UTF8.self)
-            let looksRight = path == "api/v1.0/conf" ? text.contains("apikey") : !text.contains("<") && !text.isEmpty && text.count < 80
-            if (200..<300).contains(status), looksRight {
-                return Found(kind: .jacred, name: clean.host ?? "JacRed", address: clean.absoluteString, apiKey: key)
-            }
         }
 
         if unauthorized { throw Failure.unauthorized }

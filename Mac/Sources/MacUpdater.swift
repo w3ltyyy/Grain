@@ -16,7 +16,8 @@ import SwiftUI
 final class MacUpdater {
     static let shared = MacUpdater()
 
-    static let repository = "w3ltyyy/Grain"
+    /// Откуда брать обновления — задаётся при сборке.
+    static let repository = Bundle.main.object(forInfoDictionaryKey: "GrainUpdateRepository") as? String ?? ""
     static let tokenKey = "githubToken"
     private static let assetName = "Grain-mac.zip"
 
@@ -87,6 +88,7 @@ final class MacUpdater {
     }
 
     func check() async {
+        guard !Self.repository.isEmpty else { return }
         if case .downloading = state { return }
         if state == .installing { return }
         state = .checking

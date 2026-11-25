@@ -419,7 +419,7 @@ struct TitleScreen: View {
     /// «2014 · 2 ч 49 мин · Приключения, Драма» — приглушённо, без жирного.
     private var factsText: some View {
         let genres = (movie?.genres ?? show?.genres ?? []).prefix(2)
-            .map { $0.name.capitalized(with: AppLanguage.locale) }
+            .map(\.name.capitalizedFirst)
         let parts = [facts, genres.joined(separator: ", ")].filter { !$0.isEmpty }
         return Text(parts.joined(separator: " · "))
             .font(.system(size: 14, weight: .medium).monospacedDigit())
