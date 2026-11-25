@@ -17,9 +17,9 @@ struct DownloadPlan {
 /// Загрузки для просмотра без интернета.
 ///
 /// Файл читается из встроенного движка тем же потоком, что и при
-/// просмотре, и пишется на диск. Движок живёт внутри приложения, поэтому
-/// качается, пока приложение открыто: на это время экран не гаснет сам.
-/// Оборванная загрузка продолжается с того же байта, а после перезапуска
+/// просмотре, и пишется на диск. Движок живёт внутри приложения: свёрнутому
+/// оно качает, пока время даёт система (``BackgroundDownloads``), а где она
+/// его не даёт — экран на время загрузки не гаснет сам. Оборванная загрузка продолжается с того же байта, а после перезапуска
 /// приложения — сама.
 ///
 /// В очереди бывают и записи без файла — серии, выбранные в карточке
@@ -67,6 +67,10 @@ final class DownloadManager {
     #if os(macOS)
     /// Mac не засыпает, пока идут загрузки.
     @ObservationIgnored private var sleepGuard: NSObjectProtocol?
+    #else
+    @ObservationIgnored private let background = BackgroundDownloads()
+    /// Что уже было в очереди с её начала.
+    @ObservationIgnored private var batch: Set<UUID> = []
     #endif
 
     static let cellularKey = "downloadsOnCellular"
@@ -95,6 +99,9 @@ final class DownloadManager {
             Task { @MainActor in self?.networkChanged(online: online, cellular: cellular) }
         }
         pathMonitor.start(queue: DispatchQueue(label: "app.grain.downloads.network"))
+        #if os(iOS)
+        background.onExpire = { [weak self] in self?.suspend() }
+        #endif
     }
 
     // MARK: - Состояние
@@ -262,6 +269,15 @@ final class DownloadManager {
     /// Вызывается при возврате приложения на экран: движок мог остановиться.
     func wake() { startNext() }
 
+    /// Время в фоне кончилось: текущая загрузка встаёт в очередь на том же
+    /// байте и продолжится, когда приложение откроют.
+    private func suspend() {
+        guard let id = worker?.id ?? preparingID else { return }
+        stop(id)
+        if current(id)?.status == .downloading { update(id) { $0.status = .queued } }
+        save()
+    }
+
     /// Настройка «По сотовой сети» поменялась.
     func policyChanged() { networkChanged(online: online, cellular: cellular) }
 
@@ -418,6 +434,7 @@ final class DownloadManager {
         } else if lastSample == nil {
             lastSample = (now, bytes)
         }
+        reportBackground()
         // Индекс на диск — не чаще раза в пять секунд: байты и так на месте.
         if now.timeIntervalSince(lastSave) > 5 { save() }
     }
@@ -525,8 +542,10 @@ final class DownloadManager {
     /// движок остановится вместе с приложением и загрузка встанет.
     private func refreshIdleTimer() {
         let busy = records.contains { $0.isActive } && currentHold == nil
+        reportBackground()
         #if os(iOS)
-        UIApplication.shared.isIdleTimerDisabled = busy
+        // Время в фоне есть — экрану можно гаснуть.
+        UIApplication.shared.isIdleTimerDisabled = busy && !background.isRunning
         #else
         // Mac не засыпает, пока качаются загрузки.
         if busy, sleepGuard == nil {
@@ -537,6 +556,29 @@ final class DownloadManager {
             ProcessInfo.processInfo.endActivity(guardToken)
             sleepGuard = nil
         }
+        #endif
+    }
+
+    /// Что качается сейчас — для прогресса на экране блокировки.
+    private func reportBackground() {
+        #if os(iOS)
+        let active = records.filter(\.isActive)
+        guard let shown = active.first(where: { $0.status == .downloading }) ?? active.first, currentHold == nil else {
+            batch = []
+            return background.update(nil)
+        }
+        // Доля — по всей очереди вместе с уже скачанным из неё: полоса не
+        // прыгает назад после каждой серии.
+        batch.formUnion(active.map(\.id))
+        let whole = records.filter { batch.contains($0.id) && ($0.isActive || $0.isFinished) }
+        let total = whole.reduce(0) { $0 + $1.totalBytes }
+        let received = whole.reduce(0) { $0 + $1.receivedBytes }
+        var details = [shown.details].filter { !$0.isEmpty }
+        if active.count > 1 { details.append(String(localized: "Осталось загрузок: \(active.count)")) }
+        if details.isEmpty {
+            details = [ByteCountFormatter.string(fromByteCount: total, countStyle: .file)]
+        }
+        background.update(.init(title: shown.title, subtitle: details.joined(separator: " · "), received: received, total: total))
         #endif
     }
 

@@ -27,7 +27,7 @@
 | Use cellular data | Allows downloads without Wi‑Fi (iPhone, iPad) |
 | Cache | Data for fast start and seeking. Safe to clear |
 
-Downloads run while Grain is open. An interrupted download resumes from the same place.
+On iOS 26 and later downloads continue in the background, with progress on the Lock Screen. On iOS 18 they run while Grain is open. An interrupted download resumes from the same place.
 
 ## Notifications
 

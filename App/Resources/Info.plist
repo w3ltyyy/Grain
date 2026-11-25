@@ -6,6 +6,7 @@
 	<array>
 		<string>app.grain.episodes</string>
 		<string>app.grain.quality</string>
+		<string>app.grain.Grain.*</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ru</string>

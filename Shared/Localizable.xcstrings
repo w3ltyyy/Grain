@@ -6581,6 +6581,23 @@
         }
       }
     },
+    "Осталось загрузок: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads left: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось загрузок: %lld"
+          }
+        }
+      }
+    },
     "Отвечает": {
       "extractionState": "manual",
       "localizations": {
