@@ -1,5 +1,6 @@
-import Foundation
+import SwiftUI
 import GrainIndexers
+import GrainUI
 
 /// Источники раздач, которые добавил пользователь.
 ///
@@ -47,6 +48,35 @@ final class SourceStore {
     /// Все включённые источники одним поисковиком.
     var indexer: AggregateIndexer {
         AggregateIndexer(enabled.compactMap { $0.indexer(apiKey: key(for: $0), session: AppNetwork.session) })
+    }
+
+    // MARK: - Как отвечают
+
+    /// Последний замер поиска по каждому источнику.
+    private(set) var status: [UUID: SourceStatus] = [:]
+    private(set) var measuring: Set<UUID> = []
+    @ObservationIgnored private var measuredAt: [UUID: Date] = [:]
+
+    /// Замер держится пять минут: перегруженный сервер проверками добивать
+    /// незачем.
+    func measure(_ targets: [SourceConfig], force: Bool = false) async {
+        let due = targets.filter { source in
+            guard !measuring.contains(source.id) else { return false }
+            return force || Date().timeIntervalSince(measuredAt[source.id] ?? .distantPast) > 300
+        }
+        guard !due.isEmpty else { return }
+        measuring.formUnion(due.map(\.id))
+        // Экран закрыли — замер доводится до конца: он пригодится.
+        for source in due {
+            let key = key(for: source)
+            Task {
+                let result = await source.measure(apiKey: key, session: AppNetwork.session)
+                measuring.remove(source.id)
+                guard let result else { return }
+                status[source.id] = result
+                measuredAt[source.id] = Date()
+            }
+        }
     }
 
     // MARK: - Изменения
@@ -116,6 +146,25 @@ final class SourceStore {
         list = other.list
         changedAt = other.changedAt
         UserDefaults.standard.set(changedAt, forKey: Self.dateKey)
+    }
+}
+
+extension SourceStatus {
+    var label: String {
+        switch self {
+        case .responding: String(localized: "Отвечает")
+        case .slow(let seconds): String(localized: "Медленно, \(Int(seconds.rounded())) с")
+        case .unauthorized: String(localized: "Неверный ключ доступа")
+        case .failed: String(localized: "Не отвечает")
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .responding: GColor.positive
+        case .slow: GColor.warning
+        case .unauthorized, .failed: GColor.negative
+        }
     }
 }
 

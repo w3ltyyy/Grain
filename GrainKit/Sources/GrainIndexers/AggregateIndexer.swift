@@ -80,6 +80,7 @@ public struct TrackerAddingIndexer: Indexer, Sendable {
     }
 
     public func health() async -> IndexerHealth { await base.health() }
+    public func ping() async throws { try await base.ping() }
 }
 
 /// Сборка магнит-ссылок.

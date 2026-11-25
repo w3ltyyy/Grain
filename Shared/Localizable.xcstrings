@@ -1906,6 +1906,23 @@
         }
       }
     },
+    "Выключен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключен"
+          }
+        }
+      }
+    },
     "Выключена": {
       "extractionState": "manual",
       "localizations": {
@@ -4796,6 +4813,23 @@
         }
       }
     },
+    "Медленно, %lld с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slow, %lld s"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Медленно, %lld с"
+          }
+        }
+      }
+    },
     "Мелодрама": {
       "extractionState": "manual",
       "localizations": {
@@ -6343,6 +6377,23 @@
         }
       }
     },
+    "Отвечает": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responding"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечает"
+          }
+        }
+      }
+    },
     "Отвязать": {
       "extractionState": "manual",
       "localizations": {
@@ -7652,6 +7703,23 @@
         }
       }
     },
+    "Проверить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить"
+          }
+        }
+      }
+    },
     "Проверить обновления": {
       "extractionState": "manual",
       "localizations": {
@@ -7682,6 +7750,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checking"
+          }
+        }
+      }
+    },
+    "Проверка…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка…"
           }
         }
       }

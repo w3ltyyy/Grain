@@ -200,6 +200,11 @@ public struct TorznabIndexer: Indexer, Sendable {
         )
     }
 
+    public func ping() async throws {
+        let query = SourceStatus.sample
+        _ = try await fetch(parameters(for: query, title: query.title))
+    }
+
     public func health() async -> IndexerHealth {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "t", value: "caps")]

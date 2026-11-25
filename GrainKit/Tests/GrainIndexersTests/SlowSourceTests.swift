@@ -55,7 +55,7 @@ final class SlowSourceTests: XCTestCase {
     private func torrents(_ count: Int, from start: Int = 0) -> String {
         let list = (start..<(start + count)).map { n in
             let hash = String(format: "%040X", n + 1)
-            return #"{"tracker":"rutor","title":"Начало / Inception (2010) BDRip 1080p \#(n)","size":8000000000,"sid":5,"pir":1,"relased":2010,"magnet":"magnet:?xt=urn:btih:\#(hash)"}"#
+            return #"{"tracker":"rutor","title":"Начало / Inception (2010) BDRip 1080p \#(n)","size":\#(8_000_000_000 + n * 50_000_000),"sid":5,"pir":1,"relased":2010,"magnet":"magnet:?xt=urn:btih:\#(hash)"}"#
         }
         return "[" + list.joined(separator: ",") + "]"
     }
@@ -156,5 +156,40 @@ final class SlowSourceTests: XCTestCase {
         let found = try await all.search(query)
         XCTAssertEqual(found.count, 1)
         XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    // MARK: - Статус источника
+
+    private var stubbed: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    private let source = SourceConfig(kind: .jacred, name: "test", address: "https://example.org")
+
+    /// Меряется поиск, и ровно одним запросом.
+    func testStatusMeasuresSearch() async throws {
+        StubProtocol.answers["tt1727587"] = .init(delay: 0.3, body: torrents(1))
+        let status = await source.measure(apiKey: nil, session: stubbed)
+        guard case .responding(let seconds) = status else { return XCTFail("\(String(describing: status))") }
+        XCTAssertGreaterThan(seconds, 0.25)
+        XCTAssertEqual(StubProtocol.calls, ["tt1727587"])
+    }
+
+    func testStatusFailsWhenSearchFails() async {
+        StubProtocol.answers["tt1727587"] = .init(failure: .timedOut)
+        let status = await source.measure(apiKey: nil, session: stubbed)
+        XCTAssertEqual(status, .failed)
+    }
+
+    func testEmptyAnswerIsStillAnAnswer() async {
+        StubProtocol.answers["tt1727587"] = .init(body: "[]")
+        guard case .responding = await source.measure(apiKey: nil, session: stubbed) else { return XCTFail() }
+    }
+
+    func testSlowThreshold() {
+        XCTAssertEqual(SourceStatus(seconds: 12), .slow(12))
+        XCTAssertEqual(SourceStatus(seconds: 2), .responding(2))
     }
 }

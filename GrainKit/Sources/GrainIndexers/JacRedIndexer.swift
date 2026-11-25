@@ -310,6 +310,10 @@ public struct JacRedIndexer: Indexer, Sendable {
 
     // MARK: - Доступность
 
+    public func ping() async throws {
+        _ = try await fetch(search: SourceStatus.sample.imdbID ?? "", exact: true)
+    }
+
     public func health() async -> IndexerHealth {
         async let version = plainRequest("version")
         async let updated = plainRequest("lastupdatedb")

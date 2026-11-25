@@ -14,7 +14,6 @@ struct SourcesPanel: View {
     @State private var key = ""
     @State private var adding = false
     @State private var error: String?
-    @State private var health: [UUID: Bool] = [:]
     @State private var guide: Guide?
 
     private var sources: SourceStore { model.sources }
@@ -56,7 +55,8 @@ struct SourcesPanel: View {
         .animation(GMotion.snappy, value: sources.list)
         .animation(GMotion.snappy, value: error)
         .animation(GMotion.snappy, value: guide)
-        .task(id: sources.list.map(\.id)) { await check() }
+        .task(id: sources.enabled.map(\.id)) { await sources.measure(sources.enabled) }
+        .animation(GMotion.fade, value: sources.status)
     }
 
     // MARK: - Список
@@ -78,8 +78,8 @@ struct SourcesPanel: View {
                             .foregroundStyle(GColor.textPrimary)
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            if let ok = health[source.id], source.isEnabled {
-                                Circle().fill(ok ? GColor.positive : GColor.warning).frame(width: 7, height: 7)
+                            if source.isEnabled, let color = sources.status[source.id]?.color {
+                                Circle().fill(color).frame(width: 8, height: 8)
                             }
                             Text(status(source))
                                 .font(.system(size: 14))
@@ -93,6 +93,8 @@ struct SourcesPanel: View {
                         .fixedSize()
                         .accessibilityLabel(source.name)
                     Menu {
+                        Button("Проверить", systemImage: "arrow.clockwise") { Task { await sources.measure([source], force: true) } }
+                            .disabled(!source.isEnabled || sources.measuring.contains(source.id))
                         Button("Удалить", systemImage: "trash", role: .destructive) { sources.remove(source) }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -116,10 +118,13 @@ struct SourcesPanel: View {
     }
 
     private func status(_ source: SourceConfig) -> String {
-        if source.isEnabled, health[source.id] == false { return String(localized: "Не отвечает") }
         // Адрес нужен, только когда названия совпали.
         let ambiguous = sources.list.contains { $0.id != source.id && $0.name == source.name && $0.kind == source.kind }
-        return ambiguous ? "\(source.kind.label) · \(source.host)" : source.kind.label
+        let origin = ambiguous ? source.host : source.kind.label
+        guard source.isEnabled else { return "\(origin) · \(String(localized: "Выключен"))" }
+        if sources.measuring.contains(source.id) { return "\(origin) · \(String(localized: "Проверка…"))" }
+        guard let status = sources.status[source.id] else { return origin }
+        return "\(origin) · \(status.label)"
     }
 
     private static func symbol(_ kind: SourceConfig.Kind) -> String {
@@ -127,16 +132,6 @@ struct SourcesPanel: View {
         case .jacred: "magnifyingglass"
         case .torznab: "point.3.connected.trianglepath.dotted"
         case .stremio: "puzzlepiece.extension.fill"
-        }
-    }
-
-    private func check() async {
-        await withTaskGroup(of: (UUID, Bool).self) { group in
-            for source in sources.enabled {
-                guard let indexer = source.indexer(apiKey: sources.key(for: source), session: AppNetwork.session) else { continue }
-                group.addTask { (source.id, await indexer.health().isReachable) }
-            }
-            for await (id, ok) in group { withAnimation(GMotion.fade) { health[id] = ok } }
         }
     }
 

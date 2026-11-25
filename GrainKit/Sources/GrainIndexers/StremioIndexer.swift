@@ -202,6 +202,10 @@ public struct StremioIndexer: Indexer, Sendable {
         return Int64(number * unit)
     }
 
+    public func ping() async throws {
+        _ = try await fetch("stream/movie/\(SourceStatus.sample.imdbID ?? "").json")
+    }
+
     public func health() async -> IndexerHealth {
         let url = baseURL.appendingPathComponent("manifest.json")
         let ok = (try? await session.data(from: url)).flatMap { SourceProbe.stremioName($0.0) } != nil

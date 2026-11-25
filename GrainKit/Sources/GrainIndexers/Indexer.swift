@@ -85,4 +85,6 @@ public protocol Indexer: Sendable {
     var displayName: String { get }
     func search(_ query: IndexerQuery) async throws -> [TorrentCandidate]
     func health() async -> IndexerHealth
+    /// Один поисковый запрос — для замера, как быстро источник отвечает.
+    func ping() async throws
 }
