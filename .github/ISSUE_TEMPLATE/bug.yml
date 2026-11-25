@@ -1,0 +1,32 @@
+name: Bug report / Ошибка
+description: Something does not work / Что-то не работает
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / Что произошло
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps / Шаги
+  - type: input
+    id: version
+    attributes:
+      label: Grain version / Версия
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device / Устройство
+      options: [iPhone, iPad, Mac]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report / Отчёт
+      description: Settings → About → Bug report

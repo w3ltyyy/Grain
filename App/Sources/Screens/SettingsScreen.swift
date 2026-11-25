@@ -433,6 +433,7 @@ private struct AboutPanel: View {
                 note("Каталог", "Сведения о фильмах предоставлены TMDB. Продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.",
                      link: "https://www.themoviedb.org")
                 note("Где посмотреть", "Данные о легальных сервисах предоставлены JustWatch.", link: "https://www.justwatch.com")
+                note("Лицензия", "Grain распространяется по лицензии GPL‑3.0.", link: "https://www.gnu.org/licenses/gpl-3.0.html")
                 note("Компоненты", "TorrServer (GPL‑3.0), VLCKit (LGPL‑2.1).", link: "https://github.com/YouROK/TorrServer")
                 note("Материалы", "Grain не содержит и не распространяет материалы. Пользователь сам выбирает источники и отвечает за их использование.", link: nil)
             }

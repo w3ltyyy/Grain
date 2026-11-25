@@ -4,7 +4,7 @@
 #   GRAIN_SERVER=root@example.com server/sync/deploy.sh
 #
 # Сервис: /opt/grain-sync/grain-sync, база: /var/lib/grain-sync/sync.db,
-# наружу — через обратный прокси с HTTPS (см. docs/self-hosting.md).
+# наружу — через обратный прокси с HTTPS (см. docs/ru/self-hosting.md).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 HOST="${GRAIN_SERVER:?Укажите сервер: GRAIN_SERVER=root@example.com}"

@@ -614,6 +614,23 @@
         }
       }
     },
+    "Grain распространяется по лицензии GPL‑3.0.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grain распространяется по лицензии GPL‑3.0."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grain is distributed under the GPL‑3.0 license."
+          }
+        }
+      }
+    },
     "QR-код для привязки": {
       "extractionState": "manual",
       "localizations": {
@@ -4503,6 +4520,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cache"
+          }
+        }
+      }
+    },
+    "Лицензия": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
           }
         }
       }

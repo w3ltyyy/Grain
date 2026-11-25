@@ -117,7 +117,9 @@ struct SourcesPanel: View {
 
     private func status(_ source: SourceConfig) -> String {
         if source.isEnabled, health[source.id] == false { return String(localized: "Не отвечает") }
-        return source.name == source.host ? source.kind.label : "\(source.kind.label) · \(source.host)"
+        // Адрес нужен, только когда названия совпали.
+        let ambiguous = sources.list.contains { $0.id != source.id && $0.name == source.name && $0.kind == source.kind }
+        return ambiguous ? "\(source.kind.label) · \(source.host)" : source.kind.label
     }
 
     private static func symbol(_ kind: SourceConfig.Kind) -> String {

@@ -1,82 +1,106 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" alt="Grain">
+
 # Grain
 
-Кинотеатр для iPhone, iPad и Mac: каталог, собственные источники, встроенный торрент-движок и плеер в одном приложении.
+**Кинотеатр для iPhone, iPad и Mac.**<br>
+Каталог, собственные источники, встроенный торрент-движок и плеер в одном приложении.
 
-[English version](README.md)
+[![Release](https://img.shields.io/github/v/release/w3ltyyy/grain-app?style=flat-square&color=1f1f22&label=release)](../../releases/latest)
+![iOS 18+](https://img.shields.io/badge/iOS-18%2B-1f1f22?style=flat-square&logo=apple)
+![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
+![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
+[![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1f1f22?style=flat-square)](LICENSE)
 
-Grain не хранит, не индексирует и не распространяет материалы и не содержит адресов источников. Источники добавляет пользователь; он же отвечает за наличие прав на просмотр.
+[English](README.md) · **Русский**
 
-## Возможности
+[Скачать](../../releases/latest) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md)
 
-- Каталог TMDB: поиск, фильтры, рекомендации и «Где посмотреть» с легальными сервисами
-- Источники: JacRed, Torznab (Jackett, Prowlarr), дополнения Stremio
-- Автоматический выбор раздачи по переводу, качеству, размеру и скорости; запасные раздачи
-- Плеер на VLC: HDR, внешние дорожки, субтитры, пропуск заставки, картинка в картинке, AirPlay, Chromecast
-- Загрузки для просмотра без интернета: фильмы, серии и сезоны
-- Профили с аватарами и зашифрованная синхронизация между устройствами
-- Виджеты на iPhone и Mac
-- Русский и английский язык
+<img src="docs/images/cover-ru.webp" width="900" alt="Grain на Mac и iPhone">
 
-## Установка
+</div>
 
-Последняя сборка — в разделе [Releases](../../releases).
+> [!IMPORTANT]
+> Grain не хранит, не индексирует и не распространяет материалы и не содержит адресов источников. Источники выбирает пользователь; он же отвечает за наличие прав на просмотр. На снимках — открытые фильмы Blender Foundation.
 
-**iPhone и iPad** (iOS 18 и новее). Установите `Grain.ipa` через AltStore, SideStore или Sideloadly.
+## Почему Grain
 
-**Mac** (macOS 15 и новее, Apple silicon). Распакуйте `Grain-mac.zip`, переместите Grain в «Программы» и откройте. Сборка не заверена Apple: при первом запуске разрешите её в «Системные настройки → Конфиденциальность и безопасность».
-
-## Первые шаги
-
-1. Откройте **Настройки → Источники**.
-2. Вставьте адрес источника и, если требуется, ключ. Тип определится сам.
-3. Откройте фильм или сериал и нажмите **Смотреть**.
-
-Подробнее: [docs/sources.ru.md](docs/sources.ru.md).
-
-## Сборка
-
-Нужны Xcode 26 или новее и [XcodeGen](https://github.com/yonaskolb/XcodeGen).
-
-```bash
-GrainKit/Frameworks/fetch.sh
-cp App/Config/Secrets.example.xcconfig App/Config/Secrets.xcconfig
-xcodegen generate
-open Grain.xcodeproj
-```
-
-В `App/Config/Secrets.xcconfig` впишите токен чтения TMDB (v4). Он бесплатный: themoviedb.org → Настройки → API.
-
-Готовые сборки:
-
-```bash
-scripts/build-ipa.sh
-scripts/build-mac.sh
-```
-
-Для `build-ipa.sh` нужен `ldid` (`brew install ldid`).
-
-Тесты запускаются без симулятора:
-
-```bash
-cd GrainKit && swift test
-```
-
-## Серверы
-
-Grain работает без сервера. При желании можно развернуть два сервиса: синхронизацию устройств и прокси TMDB для стран, где каталог недоступен. Адреса задаются при сборке. См. [docs/self-hosting.ru.md](docs/self-hosting.ru.md).
-
-## Структура
-
-| Путь | Содержимое |
+| | |
 | --- | --- |
-| `App` | Экраны и логика, общие для iPhone и Mac |
-| `Mac` | Окно, меню, плеер и обновления для Mac |
-| `Widget`, `Shared` | Виджеты и общий с ними код |
-| `GrainKit` | Пакет: разбор раздач, источники, клиент движка, каталог, плеер, дизайн-система |
-| `server/sync` | Сервер синхронизации на Go |
+| **Нажали «Смотреть» — идёт** | Grain сравнивает раздачи по переводу, качеству, размеру и сидам, запускает лучшую и переходит на запасную, если она остановилась. |
+| **Ваши источники** | Jackett, Prowlarr, дополнения Stremio и JacRed. Вставьте адрес — тип определится сам. |
+| **Играет всё** | Плеер на VLC: MKV, HDR, внешние дорожки, субтитры, пропуск заставки, картинка в картинке, AirPlay, Chromecast. |
+| **Без интернета** | Загружайте фильм, несколько серий или целые сезоны. Очередь продолжается сама. |
+| **У каждого зрителя своё** | История, списки, переводы и аватар, который создаётся автоматически. |
+| **Одна библиотека на всех устройствах** | Сквозное шифрование, привязка по QR-коду, без регистрации. |
+| **Легальные сервисы** | «Где посмотреть» показывает сервисы в вашей стране. |
+| **Без рекламы и слежки** | Ни аналитики, ни регистрации. |
+
+## Снимки
+
+<div align="center">
+<img src="docs/images/title-ru.webp" width="200" alt="Фильм">
+<img src="docs/images/sources-ru.webp" width="200" alt="Источники">
+<img src="docs/images/downloads-ru.webp" width="200" alt="Загрузки">
+<img src="docs/images/viewers-ru.webp" width="200" alt="Зрители">
+</div>
+
+## Быстрый старт
+
+**1. Установите**
+
+| Устройство | Файл | Как |
+| --- | --- | --- |
+| iPhone, iPad | [`Grain.ipa`](../../releases/latest) | AltStore, SideStore или Sideloadly. [Инструкция](docs/ru/install.md#iphone-и-ipad) |
+| Mac | [`Grain-mac.zip`](../../releases/latest) | Распакуйте и переместите в «Программы». [Инструкция](docs/ru/install.md#mac) |
+
+**2. Добавьте источник**
+
+Откройте **Настройки → Источники**, вставьте адрес и нажмите **Добавить**.
+
+| Источник | Адрес | Ключ |
+| --- | --- | --- |
+| [Jackett](docs/ru/sources.md#jackett) | `http://192.168.1.10:9117` | API Key |
+| [Prowlarr](docs/ru/sources.md#prowlarr) | `http://192.168.1.10:9696/1/api` | API Key |
+| [Дополнение Stremio](docs/ru/sources.md#дополнения-stremio) | ссылка на `manifest.json` | — |
+| [JacRed](docs/ru/sources.md#jacred) | адрес сервера | если закрыт |
+
+Делаете это впервые? [Пошаговая инструкция](docs/ru/sources.md) займёт около пяти минут.
+
+**3. Смотрите**
+
+Откройте фильм или сериал и нажмите **Смотреть**. Перевод и качество можно задать самостоятельно: **Выбрать перевод и качество**.
+
+## Документация
+
+| Раздел | Содержание |
+| --- | --- |
+| [Установка](docs/ru/install.md) | iPhone, iPad, Mac, обновления, удаление |
+| [Источники](docs/ru/sources.md) | Jackett, Prowlarr, Stremio, JacRed по шагам |
+| [Настройки](docs/ru/settings.md) | Описание всех настроек, клавиши, ссылки |
+| [Вопросы](docs/ru/faq.md) | Ничего не найдено, долгий запуск, VPN, синхронизация |
+| [Сборка](docs/ru/build.md) | Сборка из исходников, релизы, структура |
+| [Свои серверы](docs/ru/self-hosting.md) | Синхронизация и прокси TMDB |
+
+## Конфиденциальность
+
+- Нет учётных записей, аналитики и рекламы.
+- История и списки хранятся на ваших устройствах. Синхронизация необязательна и шифруется ключом, который есть только у них.
+- Ключи источников хранятся в связке ключей на iOS и в закрытом файле на Mac.
+- Grain обращается к TMDB за каталогом, к добавленным источникам и к участникам раздач. Ваш IP-адрес виден участникам, как в любом торрент-клиенте.
+
+## Участие
+
+Сообщения об ошибках и запросы на слияние приветствуются. См. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Благодарности
 
 - Сведения о фильмах: [TMDB](https://www.themoviedb.org). Продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.
 - Данные о легальных сервисах: [JustWatch](https://www.justwatch.com).
-- [TorrServer](https://github.com/YouROK/TorrServer) (GPL-3.0), [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL-2.1).
+- [TorrServer](https://github.com/YouROK/TorrServer) (GPL-3.0) и [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL-2.1).
+- Снимки: [Sintel](https://durian.blender.org) и [Big Buck Bunny](https://peach.blender.org), © Blender Foundation, CC BY 3.0.
+
+## Лицензия
+
+[GPL-3.0](LICENSE)

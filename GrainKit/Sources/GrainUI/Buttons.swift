@@ -167,7 +167,8 @@ private struct GButtonBody: View {
             .contentShape(.rect(cornerRadius: radius, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .brightness(configuration.isPressed ? -0.06 : (hovering ? 0.04 : 0))
-            .opacity(isEnabled ? 1 : 0.4)
+            // Неактивная главная — спокойный графит, а не мутная светлая.
+            .opacity(isEnabled || variant == .primary ? 1 : 0.4)
             .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
             #if os(iOS)
             // Главные действия отзываются лёгким толчком — не каждое касание.
@@ -189,7 +190,7 @@ private struct GButtonBody: View {
 
     private var foreground: Color {
         switch variant {
-        case .primary: GColor.onPrimary
+        case .primary: isEnabled ? GColor.onPrimary : GColor.textTertiary
         case .secondary: GColor.textPrimary
         case .ghost: hovering ? GColor.textPrimary : GColor.textSecondary
         case .glass: GColor.onImage
@@ -203,7 +204,7 @@ private struct GButtonBody: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         switch variant {
         case .primary:
-            shape.fill(GColor.primaryFill)
+            shape.fill(isEnabled ? GColor.primaryFill : GColor.raised)
         case .secondary:
             shape.fill(GColor.raised)
         case .ghost:

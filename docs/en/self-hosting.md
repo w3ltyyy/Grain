@@ -1,5 +1,7 @@
 # Self-hosting
 
+[← README](../../README.md)
+
 Both services are optional. Addresses are set in `App/Config/Secrets.xcconfig`; an empty value turns the service off.
 
 ```
