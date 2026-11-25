@@ -71,7 +71,10 @@ enum WidgetPublisher {
             guard let (data, _) = try? await AppNetwork.session.data(from: source) else { continue }
             if await Task.detached(priority: .utility, operation: { shrink(data, to: target, side: side) }).value { fetched = true }
         }
-        prune(folder, keeping: Set(wanted.map(\.1)))
+        // Картинки — по снимку, а не по загруженному сейчас: прежние
+        // рекомендации показываются, пока лента не загрузилась, и без
+        // постеров стали бы серыми плитками.
+        prune(folder, keeping: snapshot.imageFiles)
 
         var comparable = snapshot
         comparable.entries = snapshot.entries.map {

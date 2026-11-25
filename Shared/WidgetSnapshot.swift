@@ -47,6 +47,11 @@ struct WidgetSnapshot: Codable, Equatable {
     var viewers: [Viewer]? = nil
     var activeViewer: String? = nil
 
+    /// Картинки, на которые снимок ссылается.
+    var imageFiles: Set<String> {
+        Set((entries.map(\.imageFile) + (recommended ?? []).map(\.imageFile) + (watchlist ?? []).map(\.imageFile)).compactMap { $0 })
+    }
+
     enum Kind {
         static let resume = "ContinueWatching"
         static let recommended = "Recommended"
