@@ -1,0 +1,98 @@
+{
+  "sourceLanguage": "ru",
+  "version": "1.0",
+  "strings": {
+    "Продолжи просмотр в ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Продолжи просмотр в ${applicationName}",
+              "Продолжи ${target} в ${applicationName}",
+              "Включи ${target} в ${applicationName}"
+            ]
+          }
+        },
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Continue watching in ${applicationName}",
+              "Continue ${target} in ${applicationName}",
+              "Play ${target} in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Найди в ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Найди в ${applicationName}",
+              "Поиск в ${applicationName}"
+            ]
+          }
+        },
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Find in ${applicationName}",
+              "Search ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Добавь в список ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Добавь в список ${applicationName}",
+              "Отложи фильм в ${applicationName}"
+            ]
+          }
+        },
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Add to my ${applicationName} list",
+              "Save a movie in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Открой ${target} в ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Открой ${target} в ${applicationName}"
+            ]
+          }
+        },
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Open ${target} in ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -733,6 +733,40 @@
         }
       }
     },
+    "«%@» уже в списке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already in the list."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» уже в списке."
+          }
+        }
+      }
+    },
+    "«%@» — в списке «Буду смотреть».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” added to Watchlist."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» — в списке «Буду смотреть»."
+          }
+        }
+      }
+    },
     "«%@» — посмотри": {
       "extractionState": "manual",
       "localizations": {
@@ -2416,6 +2450,57 @@
         }
       }
     },
+    "Добавить ${target} в «Буду смотреть»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add ${target} to Watchlist"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить ${target} в «Буду смотреть»"
+          }
+        }
+      }
+    },
+    "Добавить %@ в «Буду смотреть»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@ to Watchlist"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить %@ в «Буду смотреть»"
+          }
+        }
+      }
+    },
+    "Добавить в «Буду смотреть»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Watchlist"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить в «Буду смотреть»"
+          }
+        }
+      }
+    },
     "Добавить источник?": {
       "extractionState": "manual",
       "localizations": {
@@ -3283,6 +3368,23 @@
         }
       }
     },
+    "Запрос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Query"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос"
+          }
+        }
+      }
+    },
     "Запускаем движок": {
       "extractionState": "manual",
       "localizations": {
@@ -3296,6 +3398,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starting the engine"
+          }
+        }
+      }
+    },
+    "Запускает фильм или сериал с того места, где вы остановились.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plays a movie or show from where you left off."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает фильм или сериал с того места, где вы остановились."
           }
         }
       }
@@ -5221,6 +5340,57 @@
         }
       }
     },
+    "Найти ${text}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find ${text}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти ${text}"
+          }
+        }
+      }
+    },
+    "Найти %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти %@"
+          }
+        }
+      }
+    },
+    "Найти в Grain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Grain"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти в Grain"
+          }
+        }
+      }
+    },
     "Найти фильм": {
       "extractionState": "manual",
       "localizations": {
@@ -5489,6 +5659,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Do not notify"
+          }
+        }
+      }
+    },
+    "Не удалось найти «%@».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find “%@”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось найти «%@»."
           }
         }
       }
@@ -6462,6 +6649,23 @@
         }
       }
     },
+    "Откладывает фильм или сериал.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves a movie or show for later."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откладывает фильм или сериал."
+          }
+        }
+      }
+    },
     "Отключить": {
       "extractionState": "manual",
       "localizations": {
@@ -6530,6 +6734,40 @@
         }
       }
     },
+    "Открывает карточку в Grain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the title in Grain."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает карточку в Grain."
+          }
+        }
+      }
+    },
+    "Открывает поиск по каталогу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens catalog search."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает поиск по каталогу."
+          }
+        }
+      }
+    },
     "Открыть": {
       "extractionState": "manual",
       "localizations": {
@@ -6543,6 +6781,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Открыть ${target}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${target}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть ${target}"
+          }
+        }
+      }
+    },
+    "Открыть %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть %@"
           }
         }
       }
@@ -6628,6 +6900,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть торрент…"
+          }
+        }
+      }
+    },
+    "Открыть фильм или сериал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Movie or Show"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть фильм или сериал"
           }
         }
       }
@@ -7852,6 +8141,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resume"
+          }
+        }
+      }
+    },
+    "Продолжить ${target}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue ${target}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить ${target}"
+          }
+        }
+      }
+    },
+    "Продолжить %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить %@"
           }
         }
       }
@@ -10644,6 +10967,23 @@
         }
       }
     },
+    "Фильм или сериал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movie or show"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильм или сериал"
+          }
+        }
+      }
+    },
     "Фильм, сериал, актёр или режиссёр": {
       "extractionState": "manual",
       "localizations": {
@@ -10929,6 +11269,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "What do you like to watch?"
+          }
+        }
+      }
+    },
+    "Что найти?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should I look for?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что найти?"
           }
         }
       }

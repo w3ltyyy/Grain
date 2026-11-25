@@ -87,6 +87,13 @@ struct SearchScreen: View {
                 guard !path.isEmpty else { return }
                 withAnimation(Motion.spring) { _ = path.removeLast() }
             }
+            // Запрос из Siri или «Команд».
+            .onChange(of: model.requestedSearch, initial: true) { _, text in
+                guard let text else { return }
+                model.requestedSearch = nil
+                path = []
+                query = text
+            }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: .debugSearch)) { note in
                 query = note.object as? String ?? ""

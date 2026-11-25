@@ -364,6 +364,72 @@ final class AppModel {
         themeRevision += 1
     }
 
+    /// Недосмотренное продолжается на той же раздаче. Следующая серия
+    /// открывается через карточку: её ещё надо найти, возможно в другой
+    /// раздаче, но с тем же переводом.
+    func route(for item: ContinueItem) -> Route {
+        switch item {
+        case .resume(let progress):
+            return .preparation(WatchSession(
+                item: progress.item,
+                candidate: progress.candidate,
+                target: progress.season.flatMap { s in progress.episode.map { EpisodeTarget(season: s, episode: $0) } },
+                voice: progress.voice
+            ))
+        case .next(let progress, let season, let episode):
+            let target = EpisodeTarget(season: season, episode: episode)
+            if let catalog = progress.item {
+                return .title(catalog, autoplay: target)
+            }
+            // Магнит без карточки: следующая серия ищется в той же раздаче.
+            return .preparation(WatchSession(
+                item: nil, candidate: progress.candidate, target: target, voice: progress.voice
+            ))
+        }
+    }
+
+    /// Продолжает тайтл, а без него — последнее, что смотрели. `false` —
+    /// продолжать нечего.
+    @discardableResult
+    func resume(titleKey: String? = nil) -> Bool {
+        let items = history.continueWatching(limit: WatchHistory.limit)
+        let found = titleKey.map { key in items.first { $0.progress.titleKey == key } } ?? items.first
+        guard let found else { return false }
+        open(route(for: found))
+        return true
+    }
+
+    /// Карточка каталога по ключу `movie:27205`: из библиотеки, а чего
+    /// там нет — из каталога.
+    func summary(forKey key: String) async -> MediaSummary? {
+        if let known = libraryItems.first(where: { "\($0.kind.rawValue):\($0.id)" == key }) { return known }
+        let parts = key.split(separator: ":")
+        guard parts.count == 2, let kind = MediaKind(rawValue: String(parts[0])), let id = Int(parts[1]) else { return nil }
+        return switch kind {
+        case .movie: try? await catalog.movie(id: id).summary
+        case .tv: try? await catalog.show(id: id).summary
+        }
+    }
+
+    /// Всё, что зритель смотрел или отложил: недавнее первым.
+    var libraryItems: [MediaSummary] {
+        var seen: Set<String> = []
+        return (history.recentTitles.compactMap(\.item) + watchlist.items)
+            .filter { seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
+    }
+
+    /// Поиск, с которым открыть приложение, — из Siri или «Команд».
+    var requestedSearch: String?
+
+    func search(for text: String) {
+        player.minimize()
+        selectedTab = "search"
+        requestedSearch = text
+    }
+
+    /// Модель этого запуска: у команд Siri своего окружения нет.
+    private(set) static weak var current: AppModel?
+
     func open(_ route: Route) {
         player.minimize()
         selectedTab = "home"
@@ -591,6 +657,7 @@ final class AppModel {
         preferences.compactScreen = Self.isPhone
         preferences.avoidsHDR = Self.isPhone
         player.model = self
+        Self.current = self
         WidgetPublisher.publish(model: self)
         sources.onChange = { [weak self] in self?.sync.schedule() }
         sync.model = self

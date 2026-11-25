@@ -47,6 +47,7 @@ struct GrainMacApp: App {
                     #endif
                 }
                 .onOpenURL { model.open(external: $0) }
+                .opensSpotlightResults(model: model)
                 .modifier(PairingLinkPrompt(model: model))
                 .modifier(SourceLinkPrompt(model: model))
                 .modifier(TorrentDrop(model: model))

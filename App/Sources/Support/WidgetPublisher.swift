@@ -19,6 +19,7 @@ enum WidgetPublisher {
 
     /// Вызовы частые — публикация одна, чуть погодя.
     static func publish(model: AppModel) {
+        SpotlightIndex.publish(model: model)
         pending?.cancel()
         pending = Task { [weak model] in
             try? await Task.sleep(for: .seconds(1))

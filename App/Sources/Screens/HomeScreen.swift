@@ -258,7 +258,7 @@ struct HomeScreen: View {
         if !items.isEmpty {
             GShelf(String(localized: "Продолжить просмотр")) {
                 ForEach(items) { item in
-                    NavigationLink(value: route(for: item)) {
+                    NavigationLink(value: model.route(for: item)) {
                         ContinueCard(item: item, images: model.images)
                     }
                     .buttonStyle(.pressable)
@@ -312,30 +312,6 @@ struct HomeScreen: View {
     private var tasteSignature: String {
         (model.history.recentTitles.prefix(5).map(\.titleKey) + model.watchlist.entries.prefix(5).map(\.id))
             .joined(separator: ",")
-    }
-
-    /// Недосмотренное продолжается на той же раздаче. Следующая серия
-    /// открывается через карточку: её ещё надо найти, возможно в другой
-    /// раздаче, но с тем же переводом.
-    private func route(for item: ContinueItem) -> Route {
-        switch item {
-        case .resume(let progress):
-            return .preparation(WatchSession(
-                item: progress.item,
-                candidate: progress.candidate,
-                target: progress.season.flatMap { s in progress.episode.map { EpisodeTarget(season: s, episode: $0) } },
-                voice: progress.voice
-            ))
-        case .next(let progress, let season, let episode):
-            let target = EpisodeTarget(season: season, episode: episode)
-            if let catalog = progress.item {
-                return .title(catalog, autoplay: target)
-            }
-            // Магнит без карточки: следующая серия ищется в той же раздаче.
-            return .preparation(WatchSession(
-                item: nil, candidate: progress.candidate, target: target, voice: progress.voice
-            ))
-        }
     }
 
     private func shelf(_ row: Row) -> some View {
