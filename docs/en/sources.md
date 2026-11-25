@@ -106,7 +106,7 @@ Only `url` is required. `tr` adds an announce tracker and can repeat. Values mus
 
 - The switch turns a source off without deleting it.
 - **…** deletes it.
-- Green dot: responding. Yellow: not responding.
+- The dot shows how the source answers searches: green is fast, yellow is slow, red is not responding.
 - On linked devices sources sync automatically, encrypted end to end.
 
 ## Troubleshooting

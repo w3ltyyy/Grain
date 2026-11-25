@@ -96,6 +96,8 @@ final class PlayerCenter {
     // MARK: - Управление
 
     func play(_ request: PlaybackRequest) {
+        // Последний рубеж: в детском профиле — только проверенное.
+        if let model, !model.isVisible(request.item) { return }
         if self.request != nil { saveProgress() }
         start(request)
         withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) { mode = .full }

@@ -56,7 +56,9 @@ extension UTType {
 extension AppModel {
     /// Всё, что пришло извне: свои ссылки, магниты и файлы `.torrent`.
     func open(external url: URL) {
-        if url.isFileURL {
+        if isChild, url.isFileURL || url.scheme?.lowercased() == "magnet" {
+            openFailure = String(localized: "Недоступно в детском профиле")
+        } else if url.isFileURL {
             openTorrent(file: url)
         } else if !handle(url) {
             openedMagnet = TorrentCandidate.fromMagnet(url)

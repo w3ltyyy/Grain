@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainMetadata
 
 /// Аватар зрителя кругом.
 struct ProfileAvatar: View {
@@ -27,9 +28,26 @@ struct ProfilePicker: View {
         let profile: ViewerProfile?
     }
 
+    /// Что сделать, когда взрослый введёт PIN.
+    @State private var afterPIN: AfterPIN?
+
+    private enum AfterPIN {
+        case choose(ViewerProfile)
+        case edit(ViewerProfile?)
+    }
+
     var body: some View {
         ZStack {
-            if let editing {
+            if let afterPIN {
+                PINGate {
+                    withAnimation(GMotion.grow) {
+                        self.afterPIN = nil
+                        if case .edit(let profile) = afterPIN { editing = Editing(profile: profile) }
+                    }
+                    if case .choose(let profile) = afterPIN { commit(profile) }
+                }
+                .transition(.opacity)
+            } else if let editing {
                 ProfileEditor(profile: editing.profile) { created in
                     withAnimation(GMotion.grow) { self.editing = nil }
                     if let created { choose(created) }
@@ -44,9 +62,9 @@ struct ProfilePicker: View {
         .presentationBackground(GColor.surface)
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
-        .closableSheet(width: 560, height: editing != nil ? 660 : model.visibleProfiles.count > 3 ? 520 : 360)
+        .closableSheet(width: 560, height: editing != nil || afterPIN != nil ? 660 : model.visibleProfiles.count > 3 ? 520 : 360)
         // Редактору мало половины экрана.
-        .onChange(of: editing == nil) { _, closed in detent = closed ? .medium : .large }
+        .onChange(of: editing == nil && afterPIN == nil) { _, closed in detent = closed ? .medium : .large }
         .sensoryFeedback(.selection, trigger: model.activeProfile)
     }
 
@@ -58,7 +76,7 @@ struct ProfilePicker: View {
                     .tracking(-0.7)
                     .foregroundStyle(GColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 132), spacing: GSpace.l)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 132), spacing: GSpace.l, alignment: .top)],
                           alignment: .leading, spacing: GSpace.xl) {
                     ForEach(model.visibleProfiles) { profile in
                         profileButton(profile)
@@ -87,8 +105,15 @@ struct ProfilePicker: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
+    /// Из детского профиля зрителей меняет только взрослый.
     private func edit(_ profile: ViewerProfile?) {
-        withAnimation(GMotion.grow) { editing = Editing(profile: profile) }
+        withAnimation(GMotion.grow) {
+            if model.isChild, model.guardian.isSet {
+                afterPIN = .edit(profile)
+            } else {
+                editing = Editing(profile: profile)
+            }
+        }
     }
 
     private func profileButton(_ profile: ViewerProfile) -> some View {
@@ -111,6 +136,11 @@ struct ProfilePicker: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(GColor.textPrimary)
                         .lineLimit(1)
+                    if let limit = profile.ageLimit {
+                        Text(verbatim: "\(limit)+")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(GColor.textSecondary)
+                    }
                     let elsewhere = model.sync.devices(watching: profile.id)
                     if !elsewhere.isEmpty {
                         Text(elsewhere.joined(separator: ", "))
@@ -138,6 +168,13 @@ struct ProfilePicker: View {
     }
 
     private func choose(_ profile: ViewerProfile) {
+        guard !model.needsPIN(toSwitchTo: profile) else {
+            return withAnimation(GMotion.grow) { afterPIN = .choose(profile) }
+        }
+        commit(profile)
+    }
+
+    private func commit(_ profile: ViewerProfile) {
         withAnimation(GMotion.grow) { model.switchProfile(to: profile.id) }
         model.sync.asksWhoIsWatching = false
         Task {
@@ -159,15 +196,67 @@ struct ProfileEditor: View {
     @State private var look: ProfileLook
     @State private var confirmRemoval = false
     @State private var rolls = 0
+    @State private var ageLimit: Int?
+    /// Экран PIN поверх правки: первый детский профиль или смена.
+    @State private var settingPIN: SettingPIN?
+
+    private enum SettingPIN { case first, change }
 
     init(profile: ViewerProfile?, done: @escaping (ViewerProfile?) -> Void) {
         self.profile = profile
         self.done = done
         _name = State(initialValue: profile.map { $0.hasDefaultName ? "" : $0.name } ?? "")
         _look = State(initialValue: profile?.look ?? .random())
+        _ageLimit = State(initialValue: profile?.ageLimit)
     }
 
     var body: some View {
+        if let settingPIN {
+            PINSetup {
+                withAnimation(GMotion.grow) { self.settingPIN = nil }
+                if settingPIN == .first { store() }
+            }
+            .transition(.opacity)
+        } else {
+            form.transition(.opacity)
+        }
+    }
+
+    /// Возраст: без ограничений или порог. Последнего взрослого ребёнком
+    /// не сделать.
+    @ViewBuilder
+    private var ageSection: some View {
+        if model.canBeChild(profile) || ageLimit != nil {
+            section("Возраст") {
+                VStack(alignment: .leading, spacing: GSpace.m) {
+                    FlowLayout(spacing: GSpace.s) {
+                        GChip(String(localized: "Любой"), isSelected: ageLimit == nil) { setLimit(nil) }
+                        ForEach(AgeGate.limits, id: \.self) { limit in
+                            GChip("\(limit)+", isSelected: ageLimit == limit) { setLimit(limit) }
+                        }
+                    }
+                    if ageLimit != nil {
+                        Text("Только фильмы и сериалы до этого возраста. Выход в другие профили и настройки — по PIN.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(GColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if model.guardian.isSet {
+                            GButton(String(localized: "Сменить PIN"), symbol: "lock.fill", variant: .secondary) {
+                                withAnimation(GMotion.grow) { settingPIN = .change }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func setLimit(_ limit: Int?) {
+        withAnimation(GMotion.snappy) { ageLimit = limit }
+    }
+
+    private var form: some View {
         ScrollView {
             VStack(spacing: GSpace.xl) {
                 VStack(spacing: GSpace.l) {
@@ -184,6 +273,7 @@ struct ProfileEditor: View {
 
                 GTextField(String(localized: "Имя"), text: $name) { save() }
 
+                ageSection
                 section("Значок") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 6)], spacing: 6) {
                         ForEach(ProfileLook.emojis, id: \.self) { emoji in
@@ -285,12 +375,21 @@ struct ProfileEditor: View {
     }
 
     private func save() {
+        // Первый детский профиль — сначала PIN: без него запирать нечем.
+        if ageLimit != nil, !model.guardian.isSet {
+            withAnimation(GMotion.grow) { settingPIN = .first }
+        } else {
+            store()
+        }
+    }
+
+    private func store() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if let profile {
-            model.updateProfile(profile.id, name: trimmed, look: look)
+            model.updateProfile(profile.id, name: trimmed, look: look, ageLimit: ageLimit)
             done(nil)
         } else {
-            done(model.addProfile(named: trimmed, look: look))
+            done(model.addProfile(named: trimmed, look: look, ageLimit: ageLimit))
         }
     }
 }

@@ -30,7 +30,7 @@ enum WidgetPublisher {
 
     private static func write(_ model: AppModel) async {
         guard let folder = WidgetSnapshot.folder else { return }
-        let items = model.history.continueWatching(limit: 4)
+        let items = Array(model.history.continueWatching().filter { model.isVisible($0.progress.item) }.prefix(4))
         let entries = items.map { item -> WidgetSnapshot.Entry in
             let progress = item.progress
             return WidgetSnapshot.Entry(
@@ -42,7 +42,7 @@ enum WidgetPublisher {
             )
         }
         let recommended = model.recommendations.forYou.prefix(8).map(\.item)
-        let saved = model.watchlist.items.prefix(8)
+        let saved = model.watchlist.items.filter { model.isVisible($0) }.prefix(8)
         var snapshot = WidgetSnapshot(
             entries: entries,
             recommended: recommended.map(poster),
@@ -50,8 +50,9 @@ enum WidgetPublisher {
             viewers: model.visibleProfiles.prefix(8).map { .init(id: $0.id, name: $0.displayName, look: $0.look) },
             activeViewer: model.activeProfile
         )
-        // Лента ещё не загружена — показываем прежние рекомендации.
-        if recommended.isEmpty { snapshot.recommended = last.recommended ?? WidgetSnapshot.load().recommended }
+        // Лента ещё не загружена — показываем прежние рекомендации, если
+        // они этого же зрителя.
+        if recommended.isEmpty, (last.activeViewer ?? WidgetSnapshot.load().activeViewer) == model.activeProfile { snapshot.recommended = last.recommended ?? WidgetSnapshot.load().recommended }
         snapshot.save()
 
         // Картинки качаются один раз и уменьшаются: память у виджета

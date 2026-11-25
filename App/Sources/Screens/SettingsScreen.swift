@@ -39,7 +39,28 @@ struct SettingsScreen: View {
         }
     }
 
+    /// Из детского профиля — только с PIN, и на один раз.
+    @State private var unlocked = false
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
+        if model.isChild, model.guardian.isSet, !unlocked {
+            PINGate { withAnimation(GMotion.grow) { unlocked = true } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(GColor.ground)
+                .navigationTitle("")
+                .inlineNavigationTitle()
+        } else {
+            content
+                .onDisappear { unlocked = false }
+                // На Mac разделы живут всегда: ушли с настроек — заперто.
+                .onChange(of: model.selectedTab) { unlocked = false }
+                .onChange(of: model.activeProfile) { unlocked = false }
+                .onChange(of: scenePhase) { _, phase in if phase == .background { unlocked = false } }
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GSpace.xl) {
                 Text("Настройки")

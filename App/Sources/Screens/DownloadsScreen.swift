@@ -14,8 +14,12 @@ struct DownloadsScreen: View {
 
     private var downloads: DownloadManager { model.downloads }
 
+    /// Детскому зрителю — только дозволенное, в том числе из скачанного
+    /// другими.
+    private var records: [DownloadRecord] { downloads.records.filter { model.isVisible($0.item) } }
+
     private var queue: [DownloadRecord] {
-        downloads.records.filter { !$0.isFinished }.sorted { $0.createdAt < $1.createdAt }
+        records.filter { !$0.isFinished }.sorted { $0.createdAt < $1.createdAt }
     }
     private var current: DownloadRecord? { queue.first { $0.status == .downloading } ?? queue.first }
 
@@ -31,7 +35,7 @@ struct DownloadsScreen: View {
     }
 
     private var groups: [Group] {
-        Dictionary(grouping: downloads.records.filter(\.isFinished), by: \.titleKey)
+        Dictionary(grouping: records.filter(\.isFinished), by: \.titleKey)
             .map { key, list in
                 Group(id: key, records: list.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) })
             }
@@ -50,7 +54,7 @@ struct DownloadsScreen: View {
                             .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
                         StorageMeter(used: used, active: downloads.activeCount > 0)
                     }
-                    if downloads.records.isEmpty {
+                    if records.isEmpty {
                         empty
                     } else {
                         if !queue.isEmpty { queueSection }

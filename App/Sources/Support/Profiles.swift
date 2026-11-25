@@ -12,6 +12,10 @@ struct ViewerProfile: Codable, Identifiable, Hashable {
     var renamedAt: Date?
     /// Заданная внешность; у старых записей нет — выводится из номера.
     var customLook: ProfileLook?
+    /// Детский: до какого возраста можно. `nil` — взрослый.
+    var ageLimit: Int? = nil
+
+    var isChild: Bool { ageLimit != nil }
 
     var look: ProfileLook { customLook ?? ProfileLook.generated(from: id) }
 

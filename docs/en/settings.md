@@ -47,6 +47,23 @@ Theme, accent color, and language. The language changes after a restart.
 | Updates | Version check (Mac) |
 | About | Version, bug report, credits |
 
+## Child profile
+
+Profile → Switch profile → pencil → Age. The viewer sees only movies and shows up to that age, based on the Russian rating or, if there is none, on ratings from other countries. Unrated titles appear only if they are for children or families.
+
+Other profiles, viewer editing, and settings require a PIN. A forgotten PIN can be changed on another linked device, or with the device password if there is only one device.
+
+## Siri and Shortcuts
+
+| Command | What it does |
+| --- | --- |
+| “Continue watching in Grain” | The last movie or episode from the same place |
+| “Continue *title* in Grain” | That movie or show |
+| “Search Grain” | Search |
+| “Save a movie in Grain” | Adds to Watchlist without opening the app |
+
+Your library is also available in Spotlight.
+
 ## Player shortcuts on Mac
 
 | Key | Action |
@@ -65,5 +82,6 @@ Theme, accent color, and language. The language changes after a restart.
 | Link | Action |
 | --- | --- |
 | `magnet:?xt=…` | Opens a release |
+| `.torrent` file | Opens from Files and Finder; on Mac also by dragging into the window or ⌘O |
 | `grain://title?kind=movie&id=45745` | Opens a title by its TMDB number (`movie` or `tv`) |
 | `grain://source?url=…` | [Adds a source](sources.md#adding-by-link) |

@@ -33,6 +33,8 @@ final class LibrarySync {
         var activeProfile: String?
         /// Источники раздач. В файлах первых версий нет.
         var sources: SourceStore.Shared?
+        /// PIN взрослых. В файлах прежних версий нет.
+        var guardian: ParentalLock.Record?
     }
 
     /// Библиотека одного зрителя.
@@ -44,6 +46,9 @@ final class LibrarySync {
         var renamedAt: Date?
         /// Внешность зрителя. В файлах первых версий её нет.
         var look: ProfileLook?
+        /// Возрастной порог: −1 — взрослый. В файлах прежних версий нет, и
+        /// их молчание порог не снимает.
+        var ageLimit: Int?
         var history: WatchHistory
         var watchlist: Watchlist
         var memory: ChoiceMemory
@@ -327,6 +332,7 @@ final class LibrarySync {
         case .success(let others):
             for snapshot in others {
                 if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
+                if let guardian = snapshot.guardian { model.guardian.absorb(guardian) }
                 model.absorb(snapshot.profiles)
             }
             otherDevices = others.map(\.deviceName)
@@ -336,7 +342,8 @@ final class LibrarySync {
             device: Self.deviceID, deviceName: Self.deviceName, savedAt: Date(),
             profiles: model.syncProfiles,
             deletedProfiles: ProfileStorage.deleted,
-            activeProfile: model.activeProfile
+            activeProfile: model.activeProfile,
+            guardian: model.guardian.record
         )
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         if let error = await Task.detached(operation: { Self.write(data, to: folder.appendingPathComponent(own), folder: folder) }).value {
@@ -361,6 +368,7 @@ final class LibrarySync {
                       let snapshot = try? JSONDecoder().decode(Snapshot.self, from: plain)
                 else { continue }
                 if let deleted = snapshot.deletedProfiles { model.absorbDeletedProfiles(deleted) }
+                if let guardian = snapshot.guardian { model.guardian.absorb(guardian) }
                 model.absorb(snapshot.profiles)
                 if let sources = snapshot.sources { model.sources.absorb(sources) }
                 devices[remote.device] = snapshot.deviceName
@@ -392,10 +400,12 @@ final class LibrarySync {
             let deleted = ProfileStorage.deleted
             let hash = Self.fingerprint(profiles: profiles, deleted: deleted) + model.activeProfile
                 + String(model.sources.changedAt?.timeIntervalSince1970 ?? 0)
+                + String(model.guardian.record?.changedAt.timeIntervalSince1970 ?? 0)
             if hash != uploadedHash {
                 let snapshot = Snapshot(device: own, deviceName: Self.deviceName, savedAt: Date(),
                                         profiles: profiles, deletedProfiles: deleted,
-                                        activeProfile: model.activeProfile, sources: model.sources.shared)
+                                        activeProfile: model.activeProfile, sources: model.sources.shared,
+                                        guardian: model.guardian.record)
                 let sealed = try space.seal(try JSONEncoder().encode(snapshot))
                 try await server.upload(space: space.id, device: own, sealed: sealed)
                 uploadedHash = hash

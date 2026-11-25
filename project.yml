@@ -98,6 +98,7 @@ targets:
               public.mime-type: [application/x-bittorrent]
         LSSupportsOpeningDocumentsInPlace: false
         NSLocalNetworkUsageDescription: Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.
+        NSFaceIDUsageDescription: Face ID подтверждает сброс PIN детского профиля.
         NSCameraUsageDescription: Камера нужна, чтобы отсканировать QR-код и связать iPhone с другим устройством.
         # Chromecast и другие приёмники объявляют себя через Bonjour.
         NSBonjourServices: [_googlecast._tcp]

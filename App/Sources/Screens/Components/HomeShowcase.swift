@@ -232,6 +232,8 @@ struct HomeShowcase: View {
 
     private func eyebrow(_ item: MediaSummary) -> String {
         let kind = item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")
+        // Под возрастным порогом это подборка, а не тренды.
+        if model.isChild { return kind }
         return String(localized: "\(kind) · №\(index + 1) в трендах недели")
     }
 

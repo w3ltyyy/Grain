@@ -36,7 +36,7 @@ final class AppModel {
     let downloads = DownloadManager()
     /// Вкладка «Загрузки» появляется с первой загрузкой. Удалили последнюю —
     /// вкладка остаётся, пока зритель на ней: исчезать из-под пальца нельзя.
-    var showsDownloadsTab: Bool { !downloads.records.isEmpty || selectedTab == "downloads" }
+    var showsDownloadsTab: Bool { downloads.records.contains { isVisible($0.item) } || selectedTab == "downloads" }
     /// «Для вас» — лента рекомендаций по вкусу зрителя.
     let recommendations = RecommendationsStore()
 
@@ -61,7 +61,62 @@ final class AppModel {
         ProfileStorage.active = id
         loadLibrary()
         profilePath = []
+        applyAgeLimit()
         WidgetPublisher.publish(model: self)
+    }
+
+    // MARK: - Детский профиль
+
+    /// PIN взрослых.
+    let guardian = ParentalLock()
+    var isChild: Bool { currentProfile.isChild }
+    /// Зритель, на которого просят переключиться, а для этого нужен PIN.
+    var pendingSwitch: ViewerProfile?
+    /// Меняется, когда стало известно, что из библиотеки дозволено.
+    private(set) var ageRevision = 0
+
+    /// Уйти из детского профиля туда, где можно больше, — только с PIN.
+    func needsPIN(toSwitchTo target: ViewerProfile) -> Bool {
+        guard guardian.isSet, let current = currentProfile.ageLimit, target.id != activeProfile else { return false }
+        return target.ageLimit.map { $0 > current } ?? true
+    }
+
+    /// Ссылка или виджет просит зрителя.
+    func requestSwitch(to id: String) {
+        guard let target = visibleProfiles.first(where: { $0.id == id }) else { return }
+        if needsPIN(toSwitchTo: target) { pendingSwitch = target } else { switchProfile(to: id) }
+    }
+
+    /// Последнего взрослого сделать ребёнком нельзя: выйти было бы некуда.
+    func canBeChild(_ profile: ViewerProfile?) -> Bool {
+        profiles.contains { !$0.isChild && $0.id != profile?.id }
+    }
+
+    /// Видно ли это зрителю. Детскому — только то, что точно дозволено.
+    func isVisible(_ item: MediaSummary?) -> Bool {
+        guard isChild else { return true }
+        _ = ageRevision
+        return item.flatMap { catalog.age.known($0) } ?? false
+    }
+
+    /// Порог нынешнего зрителя — каталогу; сменился — ленты и экраны
+    /// собираются заново.
+    private func applyAgeLimit() {
+        let limit = currentProfile.ageLimit
+        let changed = catalog.age.limit != limit
+        catalog.age.limit = limit
+        if changed {
+            recommendations.reset()
+            CategoryArt.shared.reset()
+            themeRevision += 1
+        }
+        guard limit != nil else { return }
+        let items = history.recentTitles.compactMap(\.item) + watchlist.items + downloads.records.compactMap(\.item)
+        Task {
+            _ = await catalog.allowed(items)
+            ageRevision += 1
+            WidgetPublisher.publish(model: self)
+        }
     }
 
     /// Зрители, которых показывает это устройство.
@@ -81,10 +136,10 @@ final class AppModel {
     }
 
     @discardableResult
-    func addProfile(named name: String, look: ProfileLook) -> ViewerProfile {
+    func addProfile(named name: String, look: ProfileLook, ageLimit: Int? = nil) -> ViewerProfile {
         let profile = ViewerProfile(
             id: UUID().uuidString.prefix(8).lowercased(), name: name.isEmpty ? ViewerProfile.defaultName : name,
-            tint: look.color, renamedAt: Date(), customLook: look
+            tint: look.color, renamedAt: Date(), customLook: look, ageLimit: ageLimit
         )
         profiles.append(profile)
         ProfileStorage.saveList(profiles)
@@ -93,20 +148,28 @@ final class AppModel {
         return profile
     }
 
-    func updateProfile(_ id: String, name: String, look: ProfileLook) {
+    func updateProfile(_ id: String, name: String, look: ProfileLook, ageLimit: Int?) {
         guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
         profiles[index].name = name.isEmpty ? ViewerProfile.defaultName : name
         profiles[index].customLook = look
         profiles[index].tint = look.color
+        profiles[index].ageLimit = ageLimit
         profiles[index].renamedAt = Date()
         ProfileStorage.saveList(profiles)
+        dropLockIfUnused()
+        if id == activeProfile { applyAgeLimit() }
         sync.schedule()
         WidgetPublisher.publish(model: self)
     }
 
+    /// Детей не осталось — PIN больше ничего не закрывает.
+    private func dropLockIfUnused() {
+        if !profiles.contains(where: \.isChild) { guardian.remove() }
+    }
+
     func renameProfile(_ id: String, to name: String) {
         guard let profile = profiles.first(where: { $0.id == id }) else { return }
-        updateProfile(id, name: name.trimmingCharacters(in: .whitespaces), look: profile.look)
+        updateProfile(id, name: name.trimmingCharacters(in: .whitespaces), look: profile.look, ageLimit: profile.ageLimit)
     }
 
     /// Удаляется только не основной и не тот, кто смотрит сейчас.
@@ -116,6 +179,7 @@ final class AppModel {
         ProfileStorage.saveList(profiles)
         ProfileStorage.erase(id)
         ProfileStorage.deleted[id] = Date()
+        dropLockIfUnused()
         sync.schedule()
     }
 
@@ -144,7 +208,8 @@ final class AppModel {
     /// Показать знакомство: зритель новый — ни истории, ни списка, и
     /// знакомства ещё не было.
     var needsOnboarding: Bool {
-        guard !UserDefaults.standard.bool(forKey: ProfileStorage.key("onboarded", for: activeProfile)) else { return false }
+        // Ребёнку жанры и перевод выбирать незачем.
+        guard !isChild, !UserDefaults.standard.bool(forKey: ProfileStorage.key("onboarded", for: activeProfile)) else { return false }
         return history.entries.isEmpty && watchlist.entries.isEmpty
     }
 
@@ -227,6 +292,7 @@ final class AppModel {
             if profile.id == activeProfile {
                 result[profile.id] = LibrarySync.Profile(
                     name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt, look: profile.customLook,
+                    ageLimit: profile.ageLimit ?? -1,
                     history: history, watchlist: watchlist, memory: memory,
                     removedHistory: removed.history, removedWatchlist: removed.watchlist
                 )
@@ -234,6 +300,7 @@ final class AppModel {
                 let stored = ProfileStorage.load(Removals.self, key: "syncRemovals", for: profile.id) ?? Removals()
                 result[profile.id] = LibrarySync.Profile(
                     name: profile.name, tint: profile.tint, renamedAt: profile.renamedAt, look: profile.customLook,
+                    ageLimit: profile.ageLimit ?? -1,
                     history: Self.loadHistory(for: profile.id),
                     watchlist: ProfileStorage.load(Watchlist.self, key: "watchlist", for: profile.id) ?? Watchlist(),
                     memory: ChoiceMemory.load(for: profile.id),
@@ -261,18 +328,21 @@ final class AppModel {
                     if let name = other.name { profiles[index].name = name }
                     if let tint = other.tint { profiles[index].tint = tint }
                     if let look = other.look { profiles[index].customLook = look }
+                    if let limit = other.ageLimit { profiles[index].ageLimit = limit < 0 ? nil : limit }
                     profiles[index].renamedAt = renamed
                     ProfileStorage.saveList(profiles)
                 } else if localIsDefault, remoteIsReal, let name = other.name {
                     profiles[index].name = name
                     if let tint = other.tint { profiles[index].tint = tint }
                     if let look = other.look { profiles[index].customLook = look }
+                    if let limit = other.ageLimit { profiles[index].ageLimit = limit < 0 ? nil : limit }
                     profiles[index].renamedAt = other.renamedAt
                     ProfileStorage.saveList(profiles)
                 }
             } else {
                 profiles.append(ViewerProfile(id: id, name: other.name ?? ViewerProfile.defaultName, tint: other.tint ?? profiles.count,
-                                              renamedAt: other.renamedAt, customLook: other.look))
+                                              renamedAt: other.renamedAt, customLook: other.look,
+                                              ageLimit: other.ageLimit.flatMap { $0 < 0 ? nil : $0 }))
                 ProfileStorage.saveList(profiles)
             }
             if id == activeProfile {
@@ -281,6 +351,7 @@ final class AppModel {
                 absorbStored(other, into: id)
             }
         }
+        if catalog.age.limit != currentProfile.ageLimit { applyAgeLimit() }
         WidgetPublisher.publish(model: self)
     }
 
@@ -355,7 +426,8 @@ final class AppModel {
     var nextFailure: String?
     /// Экраны, открытые в профиле, — переживают перекраску интерфейса.
     var profilePath: [Route] = []
-    /// Меняется при смене акцентного цвета — интерфейс пересобирается.
+    /// Меняется при смене акцентного цвета или возрастного порога —
+    /// интерфейс пересобирается.
     private(set) var themeRevision = 0
 
     func selectTheme(_ theme: AccentTheme) {
@@ -392,7 +464,7 @@ final class AppModel {
     /// продолжать нечего.
     @discardableResult
     func resume(titleKey: String? = nil) -> Bool {
-        let items = history.continueWatching(limit: WatchHistory.limit)
+        let items = history.continueWatching(limit: WatchHistory.limit).filter { isVisible($0.progress.item) }
         let found = titleKey.map { key in items.first { $0.progress.titleKey == key } } ?? items.first
         guard let found else { return false }
         open(route(for: found))
@@ -415,7 +487,7 @@ final class AppModel {
     var libraryItems: [MediaSummary] {
         var seen: Set<String> = []
         return (history.recentTitles.compactMap(\.item) + watchlist.items)
-            .filter { seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
+            .filter { isVisible($0) && seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
     }
 
     /// Поиск, с которым открыть приложение, — из Siri или «Команд».
@@ -431,6 +503,17 @@ final class AppModel {
     private(set) static weak var current: AppModel?
 
     func open(_ route: Route) {
+        guard isChild else { return show(route) }
+        let item: MediaSummary? = switch route {
+        case .title(let item, _, _): item
+        case .preparation(let session): session.item
+        default: nil
+        }
+        guard let item else { return }
+        Task { if await catalog.allows(item) { show(route) } }
+    }
+
+    private func show(_ route: Route) {
         player.minimize()
         selectedTab = "home"
         pendingRoute = route
@@ -442,6 +525,10 @@ final class AppModel {
     /// Ссылка `grain://continue?key=tv:123` из виджета «Продолжить просмотр».
     func handle(_ url: URL) -> Bool {
         guard url.scheme == "grain" || url.scheme == WidgetSnapshot.scheme else { return false }
+        if isChild, url.host == "pair" || url.host == "source" {
+            openFailure = String(localized: "Недоступно в детском профиле")
+            return true
+        }
         if url.host == "pair" {
             if let (space, name) = SyncSpace.fromPairingLink(url), space != sync.space {
                 pendingPairing = PendingPairing(space: space, deviceName: name)
@@ -450,7 +537,7 @@ final class AppModel {
         }
         if url.host == "profile" {
             let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
-            if let id, visibleProfiles.contains(where: { $0.id == id }) { switchProfile(to: id) }
+            if let id { requestSwitch(to: id) }
             selectedTab = "home"
             return true
         }
@@ -627,8 +714,10 @@ final class AppModel {
         let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String ?? ""
         let route = CatalogRoute()
         catalog = TMDBClient(
-            token: token, route: route, language: AppLanguage.isRussian ? "ru-RU" : "en-US", session: AppNetwork.session
+            token: token, route: route, language: AppLanguage.isRussian ? "ru-RU" : "en-US", session: AppNetwork.session,
+            age: AgeGate()
         )
+
         images = TMDBImages(base: route.current.images)
 
         let defaults = UserDefaults.standard
@@ -658,6 +747,8 @@ final class AppModel {
         preferences.avoidsHDR = Self.isPhone
         player.model = self
         Self.current = self
+        guardian.onChange = { [weak self] in self?.sync.schedule() }
+        applyAgeLimit()
         WidgetPublisher.publish(model: self)
         sources.onChange = { [weak self] in self?.sync.schedule() }
         sync.model = self

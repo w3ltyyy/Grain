@@ -631,6 +631,23 @@
         }
       }
     },
+    "PIN не совпал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PINs don’t match"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN не совпал"
+          }
+        }
+      }
+    },
     "QR-код для привязки": {
       "extractionState": "manual",
       "localizations": {
@@ -1362,6 +1379,23 @@
         }
       }
     },
+    "Введите PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите PIN"
+          }
+        }
+      }
+    },
     "Ввести код": {
       "extractionState": "manual",
       "localizations": {
@@ -1545,6 +1579,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "War"
+          }
+        }
+      }
+    },
+    "Возраст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Age"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возраст"
           }
         }
       }
@@ -2922,6 +2973,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Health %lld of 4"
+          }
+        }
+      }
+    },
+    "Забыли PIN?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forgot PIN?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыли PIN?"
           }
         }
       }
@@ -4833,16 +4901,16 @@
     "Любой": {
       "extractionState": "manual",
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Любой"
-          }
-        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Any"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любой"
           }
         }
       }
@@ -5816,6 +5884,23 @@
         }
       }
     },
+    "Неверный PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный PIN"
+          }
+        }
+      }
+    },
     "Неверный ключ доступа": {
       "extractionState": "manual",
       "localizations": {
@@ -5914,6 +5999,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not enough space: %@ needed, %@ available."
+          }
+        }
+      }
+    },
+    "Недоступно в детском профиле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in a child profile"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступно в детском профиле"
           }
         }
       }
@@ -6169,6 +6271,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "New"
+          }
+        }
+      }
+    },
+    "Новое": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое"
           }
         }
       }
@@ -7363,6 +7482,40 @@
         }
       }
     },
+    "Повторите PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeat PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторите PIN"
+          }
+        }
+      }
+    },
+    "Повторите через %lld с": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again in %lld s"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторите через %lld с"
+          }
+        }
+      }
+    },
     "Повторить": {
       "extractionState": "manual",
       "localizations": {
@@ -8005,6 +8158,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The previous audio"
+          }
+        }
+      }
+    },
+    "Придумайте PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Придумайте PIN"
           }
         }
       }
@@ -9029,6 +9199,23 @@
         }
       }
     },
+    "Сброс PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сброс PIN"
+          }
+        }
+      }
+    },
     "Сбросить": {
       "extractionState": "manual",
       "localizations": {
@@ -9964,6 +10151,40 @@
         }
       }
     },
+    "Смените PIN на другом вашем устройстве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the PIN on your other device"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смените PIN на другом вашем устройстве"
+          }
+        }
+      }
+    },
+    "Сменить PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить PIN"
+          }
+        }
+      }
+    },
     "Сменить зрителя": {
       "extractionState": "manual",
       "localizations": {
@@ -10236,6 +10457,23 @@
         }
       }
     },
+    "Стереть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стереть"
+          }
+        }
+      }
+    },
     "Страшно": {
       "extractionState": "manual",
       "localizations": {
@@ -10368,6 +10606,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Talk show"
+          }
+        }
+      }
+    },
+    "Только фильмы и сериалы до этого возраста. Выход в другие профили и настройки — по PIN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only movies and shows up to this age. Other profiles and settings require the PIN."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только фильмы и сериалы до этого возраста. Выход в другие профили и настройки — по PIN."
           }
         }
       }

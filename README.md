@@ -33,6 +33,7 @@ Catalog, your own sources, a built-in torrent engine, and a player in one app.
 | **Plays everything** | VLC-based player: MKV, HDR, external audio, subtitles, skip intro, Picture in Picture, AirPlay, Chromecast. |
 | **Offline** | Download a movie, a few episodes, or whole seasons. The queue resumes on its own. |
 | **Every profile is separate** | Own history, watchlist, audio choices, and a generated avatar. |
+| **Child profile** | Only age-appropriate movies and shows, with a PIN to leave the profile. |
 | **One library on all devices** | End-to-end encrypted sync by QR code. No account. |
 | **Legal services too** | “Where to watch” shows streaming services in your country. |
 | **No ads, no tracking** | No analytics and no sign-up. |

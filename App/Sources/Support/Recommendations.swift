@@ -85,6 +85,14 @@ final class RecommendationsStore {
         WidgetPublisher.publish(model: model)
     }
 
+    /// Сменился зритель с другим порогом: прежнее показывать нельзя.
+    func reset() {
+        forYou = []
+        similar = nil
+        loadedFor = []
+        loadedAt = .distantPast
+    }
+
     /// «Не интересно»: тайтл уходит из рекомендаций навсегда.
     func dismiss(_ recommendation: Recommendation) {
         dismissed.insert(recommendation.id)

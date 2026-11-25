@@ -192,7 +192,7 @@ struct SearchScreen: View {
                 GSectionHeader(String(localized: "Жанры"))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 220 : 160), spacing: GSpace.m)],
                           spacing: GSpace.m) {
-                    ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
+                    ForEach(Array(GenreChoice.all.enumerated()).filter { !model.isChild || !$0.element.isGrim }, id: \.element.id) { index, genre in
                         NavigationLink(value: Route.genre(index)) {
                             CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint,
                                          artKey: "genre-\(genre.name)-all", fill: true) {

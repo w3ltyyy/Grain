@@ -94,7 +94,7 @@ struct TasteOnboarding: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: GSpace.m), count: GPlatform.isMac ? 4 : 2),
                 spacing: GSpace.m
             ) {
-                ForEach(GenreChoice.all) { genre in
+                ForEach(GenreChoice.all.filter { !model.isChild || !$0.isGrim }) { genre in
                     let on = genres.contains(genre.id)
                     Button {
                         if on { genres.remove(genre.id) } else { genres.insert(genre.id) }

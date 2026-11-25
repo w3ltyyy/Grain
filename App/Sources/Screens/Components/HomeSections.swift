@@ -30,6 +30,9 @@ struct GenreChoice: Identifiable {
         GenreChoice(name: String(localized: "Документальное"), symbol: "globe.europe.africa.fill", movieID: 99, showID: 99, tint: Color(hex: 0x84CC16)),
     ]
 
+    /// Не для детского профиля: ужасы, триллеры, криминал.
+    var isGrim: Bool { [27, 53, 80].contains(movieID ?? 0) }
+
     /// Номер жанра для вида; если у вида такого жанра нет — у другого.
     func id(for kind: HomeKind) -> (MediaKind, Int)? {
         if kind == .shows, let showID { return (.tv, showID) }
@@ -46,7 +49,7 @@ struct GenreRow: View {
 
     var body: some View {
         GShelf(String(localized: "Жанры"), spacing: GSpace.m) {
-            ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
+            ForEach(Array(GenreChoice.all.enumerated()).filter { !model.isChild || !$0.element.isGrim }, id: \.element.id) { index, genre in
                 NavigationLink(value: Route.genre(index)) {
                     CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint, artKey: "genre-\(genre.name)-\(kind.rawValue)") {
                         guard let (media, id) = genre.id(for: kind) else { return [] }
@@ -144,6 +147,16 @@ final class CategoryArt {
     private var used: Set<Int> = []
     private var inflight: [String: Task<URL?, Never>] = [:]
 
+    /// Сменился возрастной порог: прежние кадры могут быть не для ребёнка.
+    func reset() {
+        generation += 1
+        urls = [:]
+        used = []
+        inflight = [:]
+    }
+
+    private var generation = 0
+
     func cached(_ key: String) -> URL? { urls[key] }
 
     func backdrop(key: String, images: TMDBImages, load: @escaping @MainActor () async throws -> [MediaSummary]) async -> URL? {
@@ -156,7 +169,9 @@ final class CategoryArt {
             return images.url(pick.backdropPath, .backdrop)
         }
         inflight[key] = task
+        let started = generation
         let url = await task.value
+        guard generation == started else { return nil }
         inflight[key] = nil
         if let url { urls[key] = url }
         return url
@@ -171,9 +186,10 @@ struct TopTenRow: View {
     let images: TMDBImages
     let zoom: Namespace.ID
     var onShowAll: (() -> Void)? = nil
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        GShelf(String(localized: "Топ-10 сегодня"), spacing: GSpace.xl, action: onShowAll) {
+        GShelf(model.isChild ? String(localized: "Новое") : String(localized: "Топ-10 сегодня"), spacing: GSpace.xl, action: onShowAll) {
             ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { index, item in
                 let source = "top-\(item.kind.rawValue)-\(item.id)"
                 NavigationLink(value: Route.title(item, zoom: source)) {

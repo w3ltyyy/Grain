@@ -88,6 +88,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Камера нужна, чтобы отсканировать QR-код и связать iPhone с другим устройством.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID подтверждает сброс PIN детского профиля.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Grain ищет телевизоры и приставки в вашей сети, чтобы показать на них фильм, и обменивается данными с пирами рядом.</string>
 	<key>TMDBReadToken</key>

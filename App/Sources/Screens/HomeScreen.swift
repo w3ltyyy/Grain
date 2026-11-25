@@ -186,13 +186,16 @@ struct HomeScreen: View {
             continueShelf
             if kind == .all { ForYouShelf(zoom: zoom) }
             watchlistShelf
-            MoodRow(selected: moodName) { mood in
-                withAnimation(Motion.spring) {
-                    moodName = mood.name
-                    filter = mood.filter
+            // «Адреналин» и «Страшно» — не для детского профиля.
+            if !model.isChild {
+                MoodRow(selected: moodName) { mood in
+                    withAnimation(Motion.spring) {
+                        moodName = mood.name
+                        filter = mood.filter
+                    }
                 }
+                .appear(delay: 0.08)
             }
-            .appear(delay: 0.08)
             let top = topToday.filter { kind.allows($0.kind) }
             if !top.isEmpty {
                 TopTenRow(items: Array(top.prefix(10)), images: model.images, zoom: zoom,
@@ -253,7 +256,7 @@ struct HomeScreen: View {
     @ViewBuilder
     private var continueShelf: some View {
         let items = model.history.continueWatching().filter { entry in
-            entry.progress.item.map { kind.allows($0.kind) } ?? (kind != .movies)
+            (entry.progress.item.map { kind.allows($0.kind) } ?? (kind != .movies)) && model.isVisible(entry.progress.item)
         }
         if !items.isEmpty {
             GShelf(String(localized: "Продолжить просмотр")) {
@@ -287,7 +290,7 @@ struct HomeScreen: View {
     /// «Буду смотреть» — сразу под «Продолжить».
     @ViewBuilder
     private var watchlistShelf: some View {
-        let items = model.watchlist.items.filter { kind.allows($0.kind) }
+        let items = model.watchlist.items.filter { kind.allows($0.kind) && model.isVisible($0) }
         if !items.isEmpty {
             GShelf(String(localized: "Буду смотреть")) {
                 ForEach(items) { item in
@@ -406,13 +409,13 @@ struct RouteView: View {
         switch route {
         case .title(let item, let autoplay, let source):
             if let source, let zoom {
-                TitleScreen(item: item, autoplay: autoplay)
+                AgeGated(item: item) { TitleScreen(item: item, autoplay: autoplay) }
                     .zoomTransition(from: source, in: zoom)
             } else {
-                TitleScreen(item: item, autoplay: autoplay)
+                AgeGated(item: item) { TitleScreen(item: item, autoplay: autoplay) }
             }
         case .preparation(let session):
-            PreparationScreen(session: session)
+            AgeGated(item: session.item) { PreparationScreen(session: session) }
         case .genre(let index):
             CollectionScreen(source: .genre(index), zoom: zoom)
         case .feed(let feed):

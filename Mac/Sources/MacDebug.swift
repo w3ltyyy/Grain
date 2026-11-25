@@ -87,6 +87,19 @@ enum MacDebug {
                 }
                 try? "\(spent) \(String(describing: video.scrubPreview.image))".write(toFile: bits[0] + ".txt", atomically: true, encoding: .utf8)
             }
+        // `child:6` — детский зритель с PIN 1234; `child:off` — убрать.
+        case "child":
+            if let limit = Int(parts[1]) {
+                model.guardian.set("1234")
+                let old = model.profiles.first { $0.name == "Проверка" }
+                let profile = old ?? model.addProfile(named: "Проверка", look: .generated(from: "kid"), ageLimit: limit)
+                model.updateProfile(profile.id, name: "Проверка", look: profile.look, ageLimit: limit)
+                model.switchProfile(to: profile.id)
+            } else {
+                model.switchProfile(to: ViewerProfile.main)
+                if let old = model.profiles.first(where: { $0.name == "Проверка" }) { model.deleteProfile(old.id) }
+            }
+        case "picker": model.sync.asksWhoIsWatching = parts[1] == "1"
         // `nowplaying:/путь` — что Grain сообщил системе о фильме.
         case "nowplaying":
             let center = MPNowPlayingInfoCenter.default()

@@ -13,6 +13,8 @@ public struct TMDBClient: Sendable {
         case http(Int)
         case decoding(String)
         case transport(String)
+        /// Не для возраста этого зрителя.
+        case restricted
 
         public var message: String {
             switch self {
@@ -21,6 +23,7 @@ public struct TMDBClient: Sendable {
             case .http(let status): String(localized: "Каталог ответил ошибкой \(status)")
             case .decoding: String(localized: "Каталог вернул ответ в неизвестном формате")
             case .transport: String(localized: "Не удалось связаться с каталогом")
+            case .restricted: String(localized: "Недоступно в детском профиле")
             }
         }
     }
@@ -28,6 +31,8 @@ public struct TMDBClient: Sendable {
     private let token: String
     /// Пути до каталога: напрямую, через свой прокси, через зеркало.
     public let route: CatalogRoute
+    /// Возрастной порог зрителя.
+    public let age: AgeGate
     private let language: String
     /// Двухбуквенный код языка: логотипы и трейлеры — сначала на нём.
     private var languageCode: String { String(language.prefix(2)) }
@@ -41,8 +46,10 @@ public struct TMDBClient: Sendable {
         token: String,
         route: CatalogRoute = CatalogRoute(storageKey: nil),
         language: String = "ru-RU",
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        age: AgeGate = AgeGate(storageKey: nil)
     ) {
+        self.age = age
         self.token = token
         self.route = route
         self.language = language
@@ -121,11 +128,12 @@ public struct TMDBClient: Sendable {
     public func searchAll(_ query: String) async throws -> SearchResults {
         let (text, year) = Self.splitYear(query)
         let page: RawPage = try await get("search/multi", query: [URLQueryItem(name: "query", value: text)])
-        var media = page.results.compactMap { $0.summary(defaultKind: nil) }
+        var media = await allowed(page.results.compactMap { $0.summary(defaultKind: nil) })
         if let year {
             media = media.filter { $0.year == year } + media.filter { $0.year != year }
         }
-        let people = page.results.compactMap(\.person)
+        // У людей в ролях — фильмы не по возрасту: детям только тайтлы.
+        let people = age.limit != nil ? [] : page.results.compactMap(\.person)
             .filter { $0.profilePath != nil || $0.popularity > 2 }
         return SearchResults(media: media, people: people)
     }
@@ -216,6 +224,7 @@ public struct TMDBClient: Sendable {
             .sorted { ($0.voteCount ?? 0) > ($1.voteCount ?? 0) }
             .compactMap { $0.summary(defaultKind: nil) }
             .filter { seen.insert("\($0.kind.rawValue):\($0.id)").inserted }
+        let suitable = await allowed(Array(known.prefix(age.limit == nil ? known.count : 40)))
         var biography = raw.biography ?? ""
         // Русской биографии часто нет — тогда английская.
         if biography.isEmpty, language != "en-US" {
@@ -225,7 +234,7 @@ public struct TMDBClient: Sendable {
         return PersonDetails(
             id: raw.id, name: raw.name, biography: biography, profilePath: raw.profilePath,
             birthday: raw.birthday, deathday: raw.deathday, placeOfBirth: raw.placeOfBirth,
-            department: raw.knownForDepartment, knownFor: known
+            department: raw.knownForDepartment, knownFor: suitable
         )
     }
 
@@ -236,6 +245,7 @@ public struct TMDBClient: Sendable {
             URLQueryItem(name: "append_to_response", value: "credits,external_ids,images"),
         ])
         var details = raw.details
+        guard await allows(details.summary) else { throw TMDBError.restricted }
         // Русского описания нет примерно у каждого двадцатого тайтла —
         // пустое место хуже английского текста.
         if details.summary.overview.isEmpty,
@@ -250,6 +260,7 @@ public struct TMDBClient: Sendable {
             URLQueryItem(name: "append_to_response", value: "credits,external_ids,images"),
         ])
         var details = raw.details
+        guard await allows(details.summary) else { throw TMDBError.restricted }
         if details.summary.overview.isEmpty,
            let english: RawShow = try? await get("tv/\(id)", language: "en-US") {
             details = details.withOverview(english.overview ?? "")
@@ -269,11 +280,20 @@ public struct TMDBClient: Sendable {
         kind: MediaKind? = nil,
         query: [URLQueryItem] = []
     ) async throws -> [MediaSummary] {
-        let page: RawPage = try await get(path, query: query)
-        return page.results.compactMap { $0.summary(defaultKind: kind) }
+        guard let limit = age.limit else {
+            let page: RawPage = try await get(path, query: query)
+            return page.results.compactMap { $0.summary(defaultKind: kind) }
+        }
+        let requests = AgeGate.rewrite(path, kind: kind, query: query, limit: limit)
+        var lists: [[MediaSummary]] = []
+        for request in requests {
+            let page: RawPage = try await get(request.path, query: request.query)
+            lists.append(page.results.compactMap { $0.summary(defaultKind: request.kind) })
+        }
+        return await allowed(AgeGate.interleave(lists))
     }
 
-    private func get<T: Decodable>(
+    func get<T: Decodable>(
         _ path: String,
         query: [URLQueryItem] = [],
         language: String? = nil
