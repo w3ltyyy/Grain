@@ -69,6 +69,30 @@ public struct TorrServerClient: Sendable {
         ]))
     }
 
+    /// Отдаёт движку сам файл `.torrent`: список файлов известен сразу, без
+    /// ожидания пиров.
+    public func upload(torrent data: Data) async throws {
+        let boundary = "grain-" + UUID().uuidString
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file.torrent\"\r\nContent-Type: application/x-bittorrent\r\n\r\n".utf8)
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = URLRequest(url: baseURL.appendingPathComponent("torrent/upload"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        let reply: Data
+        let response: URLResponse
+        do {
+            (reply, response) = try await session.data(for: request)
+        } catch {
+            throw ClientError.transport(error.localizedDescription)
+        }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw ClientError.http(status: http.statusCode, body: String(data: reply, encoding: .utf8) ?? "")
+        }
+    }
+
     public func torrent(hash: String) async throws -> EngineTorrent {
         try decode(await send("/torrents", body: [
             "action": "get", "hash": hash.lowercased(),

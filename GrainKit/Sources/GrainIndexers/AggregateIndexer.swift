@@ -89,9 +89,10 @@ public enum MagnetLink {
         charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
     )
 
-    public static func make(hash: InfoHash, name: String, trackers: [String] = []) -> String {
+    public static func make(hash: InfoHash, name: String, trackers: [String] = [], webSeeds: [String] = []) -> String {
         let title = name.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        return adding(trackers, to: "magnet:?xt=urn:btih:\(hash.value)&dn=\(title)")
+        let seeds = webSeeds.compactMap { $0.addingPercentEncoding(withAllowedCharacters: allowed) }.map { "&ws=" + $0 }.joined()
+        return adding(trackers, to: "magnet:?xt=urn:btih:\(hash.value)&dn=\(title)") + seeds
     }
 
     public static func adding(_ trackers: [String], to magnet: String) -> String {

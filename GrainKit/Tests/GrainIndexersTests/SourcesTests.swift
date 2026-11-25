@@ -71,14 +71,32 @@ final class SourcesTests: XCTestCase {
         XCTAssertFalse(TorznabIndexer.matches("Bigger.Film.2024", query: movie, titles: titles))
     }
 
-    func testTorrentFileHash() throws {
-        // d8:announce9:udp://a:14:infod6:lengthi1e4:name1:aee
-        let data = Data("d8:announce9:udp://a:14:infod6:lengthi1e4:name1:aee".utf8)
+    func testTorrentFile() throws {
+        let data = Data("d8:announce9:udp://a:14:infod6:lengthi1e4:name1:a6:pieces2:zzee".utf8)
         let info = try XCTUnwrap(TorrentFileInfo(data))
         XCTAssertEqual(info.hash.count, 40)
         XCTAssertEqual(info.trackers, ["udp://a:1"])
+        XCTAssertEqual(info.name, "a")
+        XCTAssertEqual(info.size, 1)
         XCTAssertNil(TorrentFileInfo(Data("<html>".utf8)))
         XCTAssertNil(TorrentFileInfo(Data("d4:infod99999999:".utf8)))
+        XCTAssertNil(TorrentFileInfo(Data()))
+        // Обрезанный файл и раздача только второй версии.
+        XCTAssertNil(TorrentFileInfo(data.dropLast(2)))
+        XCTAssertNil(TorrentFileInfo(Data("d4:infod6:lengthi1e4:name1:aee".utf8)))
+    }
+
+    func testTorrentFileWithSeveralFiles() throws {
+        let files = "l" + "d6:lengthi100e4:pathl1:aee" + "d6:lengthi23e4:pathl1:bee" + "e"
+        let data = Data(("d13:announce-listll9:udp://a:1el9:udp://b:19:udp://a:1ee" +
+            "4:infod5:files\(files)4:name3:Кa6:pieces1:z" + "e8:url-list16:http://seed/file" + "e").utf8)
+        let info = try XCTUnwrap(TorrentFileInfo(data))
+        XCTAssertEqual(info.size, 123)
+        XCTAssertEqual(info.trackers, ["udp://a:1", "udp://b:1"])
+        XCTAssertEqual(info.name, "Кa")
+        let magnet = MagnetLink.make(hash: InfoHash(info.hash)!, name: "x", trackers: info.trackers, webSeeds: info.webSeeds)
+        XCTAssertTrue(magnet.contains("&tr=udp%3A%2F%2Fb%3A1"))
+        XCTAssertTrue(magnet.contains("&ws=http"))
     }
 
     // MARK: - Stremio

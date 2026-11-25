@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 import GrainCore
 import GrainRelease
 
@@ -172,7 +171,7 @@ public struct TorznabIndexer: Indexer, Sendable {
                         copy.magnet = magnet
                     } else if let data = reply?.0, let torrent = TorrentFileInfo(data), let hash = InfoHash(torrent.hash) {
                         copy.infoHash = torrent.hash
-                        copy.magnet = MagnetLink.make(hash: hash, name: item.title, trackers: torrent.trackers)
+                        copy.magnet = MagnetLink.make(hash: hash, name: item.title, trackers: torrent.trackers, webSeeds: torrent.webSeeds)
                     }
                     return copy.magnet == nil ? nil : copy
                 }
@@ -233,76 +232,6 @@ private final class MagnetCatcher: NSObject, URLSessionTaskDelegate, @unchecked 
             completionHandler(nil)
         } else {
             completionHandler(request)
-        }
-    }
-}
-
-/// Хеш и трекеры из файла `.torrent`.
-struct TorrentFileInfo {
-    let hash: String
-    let trackers: [String]
-
-    init?(_ data: Data) {
-        let bytes = [UInt8](data)
-        guard bytes.first == UInt8(ascii: "d") else { return nil }
-        var index = 1
-        var hash: String?
-        var trackers: [String] = []
-        while index < bytes.count, bytes[index] != UInt8(ascii: "e") {
-            guard let key = Self.string(bytes, &index) else { return nil }
-            let start = index
-            guard Self.skip(bytes, &index) else { return nil }
-            switch key {
-            case "info":
-                hash = Insecure.SHA1.hash(data: bytes[start..<index]).map { String(format: "%02x", $0) }.joined()
-            case "announce":
-                var cursor = start
-                if let tracker = Self.string(bytes, &cursor) { trackers.append(tracker) }
-            default: break
-            }
-        }
-        guard let hash else { return nil }
-        self.hash = hash
-        self.trackers = trackers
-    }
-
-    private static func string(_ bytes: [UInt8], _ index: inout Int) -> String? {
-        stringRange(bytes, &index).map { String(decoding: bytes[$0], as: UTF8.self) }
-    }
-
-    private static func stringRange(_ bytes: [UInt8], _ index: inout Int) -> Range<Int>? {
-        var length = 0
-        var digits = 0
-        while index < bytes.count, (48...57).contains(bytes[index]), digits < 10 {
-            length = length * 10 + Int(bytes[index] - 48)
-            index += 1
-            digits += 1
-        }
-        guard digits > 0, index < bytes.count, bytes[index] == UInt8(ascii: ":") else { return nil }
-        index += 1
-        guard length <= bytes.count - index else { return nil }
-        let range = index..<(index + length)
-        index += length
-        return range
-    }
-
-    /// Пропускает одно значение. Вложенность ограничена: файл чужой.
-    private static func skip(_ bytes: [UInt8], _ index: inout Int, depth: Int = 0) -> Bool {
-        guard index < bytes.count, depth < 64 else { return false }
-        switch bytes[index] {
-        case UInt8(ascii: "i"):
-            while index < bytes.count, bytes[index] != UInt8(ascii: "e") { index += 1 }
-            index += 1
-            return index <= bytes.count
-        case UInt8(ascii: "l"), UInt8(ascii: "d"):
-            index += 1
-            while index < bytes.count, bytes[index] != UInt8(ascii: "e") {
-                guard skip(bytes, &index, depth: depth + 1) else { return false }
-            }
-            index += 1
-            return index <= bytes.count
-        default:
-            return stringRange(bytes, &index) != nil
         }
     }
 }

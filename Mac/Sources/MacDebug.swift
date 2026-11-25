@@ -57,6 +57,7 @@ enum MacDebug {
             model.profilePath = [.settings]
         case "settings": NotificationCenter.default.post(name: .debugSettingsTile, object: parts[1] == "none" ? nil : parts[1])
         case "url": if let url = URL(string: parts[1]) { _ = model.handle(url) }
+        case "file": model.open(external: URL(fileURLWithPath: parts[1]))
         case "magnet": if let url = URL(string: parts[1]) { model.openedMagnet = TorrentCandidate.fromMagnet(url) }
         case "player":
             switch parts[1] {

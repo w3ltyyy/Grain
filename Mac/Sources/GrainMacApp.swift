@@ -46,12 +46,10 @@ struct GrainMacApp: App {
                     MacDebug.install(model: model)
                     #endif
                 }
-                .onOpenURL { url in
-                    if model.handle(url) { return }
-                    model.openedMagnet = TorrentCandidate.fromMagnet(url)
-                }
+                .onOpenURL { model.open(external: $0) }
                 .modifier(PairingLinkPrompt(model: model))
                 .modifier(SourceLinkPrompt(model: model))
+                .modifier(TorrentDrop(model: model))
         }
         .defaultSize(width: 1320, height: 840)
         .windowToolbarStyle(.unifiedCompact)
@@ -101,8 +99,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 struct MacCommands: Commands {
     let model: AppModel
 
+    private func openTorrent() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.torrent]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.open(external: url)
+    }
+
     var body: some Commands {
-        CommandGroup(replacing: .newItem) {}
+        CommandGroup(replacing: .newItem) {
+            Button("Открыть торрент…") { openTorrent() }
+                .keyboardShortcut("o", modifiers: .command)
+        }
         CommandMenu("Перейти") {
             Button("Главная") { model.selectedTab = "home" }
                 .keyboardShortcut("1", modifiers: .command)

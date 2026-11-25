@@ -5493,6 +5493,23 @@
         }
       }
     },
+    "Не удалось открыть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть"
+          }
+        }
+      }
+    },
     "Не удалось открыть видео": {
       "extractionState": "manual",
       "localizations": {
@@ -6577,6 +6594,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open settings"
+          }
+        }
+      }
+    },
+    "Открыть торрент": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Torrent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть торрент"
+          }
+        }
+      }
+    },
+    "Открыть торрент…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Torrent…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть торрент…"
           }
         }
       }
@@ -10504,6 +10555,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cozy evening"
+          }
+        }
+      }
+    },
+    "Файл повреждён или это не торрент.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is damaged or is not a torrent."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл повреждён или это не торрент."
           }
         }
       }

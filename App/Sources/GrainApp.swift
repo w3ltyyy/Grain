@@ -72,12 +72,10 @@ struct GrainApp: App {
                         model.sync.appWillResignActive()
                     }
                 }
-                .onOpenURL { url in
-                    if model.handle(url) { return }
-                    model.openedMagnet = TorrentCandidate.fromMagnet(url)
-                }
+                .onOpenURL { model.open(external: $0) }
                 .modifier(PairingLinkPrompt(model: model))
                 .modifier(SourceLinkPrompt(model: model))
+                .modifier(TorrentDrop(model: model))
                 // Движок стартует сразу: пока зритель листает главную, Go-рантайм
                 // и DHT уже прогреваются, и фильм запускается быстрее.
                 .task {
