@@ -76,6 +76,7 @@ final class PlayerCenter {
     /// если до неё так и не дошли.
     @ObservationIgnored private var preparedNext: PlaybackRequest?
     @ObservationIgnored weak var model: AppModel?
+    @ObservationIgnored private lazy var nowPlaying = NowPlaying(center: self)
 
     var isActive: Bool { request != nil }
 
@@ -125,6 +126,7 @@ final class PlayerCenter {
             self.request = nil
             mode = .full
         }
+        nowPlaying.clear()
         nextState = .idle
         // После сброса запроса: пока он есть, раздача считается играющей
         // и не выгружается.
@@ -173,6 +175,7 @@ final class PlayerCenter {
     func tick() {
         resumeIfNeeded()
         settleSeekBurst()
+        nowPlaying.refresh()
         guard let request, video.duration > 0 else { return }
         let remaining = video.duration - video.time
         // Следующая серия готовится задолго до конца — с середины серии
@@ -243,6 +246,7 @@ final class PlayerCenter {
         watchTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
+                self?.nowPlaying.refresh()
                 await self?.watchStall()
             }
         }
@@ -433,6 +437,7 @@ final class PlayerCenter {
         guard let url = request?.url, let reachable = AirPlay.reachableURL(for: url) else { return }
         let position = video.time
         video.pause()
+        nowPlaying.clear()
         let player = AVPlayer(url: reachable)
         player.allowsExternalPlayback = true
         #if os(iOS)
@@ -502,6 +507,12 @@ final class PlayerCenter {
     var skipOffer: (label: String, target: TimeInterval)? {
         guard request != nil, airPlayer == nil, resumed, video.duration > 0 else { return nil }
         return SegmentGuide.skip(at: video.time, in: segments)
+    }
+
+    /// Перемотка с экрана блокировки или наушников.
+    func skipFromSystem(by seconds: TimeInterval) {
+        noteSeek(from: video.time, to: video.time + seconds)
+        video.skip(by: seconds)
     }
 
     func skipSegment() {

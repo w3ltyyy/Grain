@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import SwiftUI
+import MediaPlayer
 import GrainCore
 
 /// Только отладка: проверка окна без рук. Приложение слушает
@@ -51,6 +52,9 @@ enum MacDebug {
         case "scroll": NotificationCenter.default.post(name: CatalogScreen.scrollNote, object: parts[1])
         case "theme": UserDefaults.standard.set(parts[1], forKey: "appearance")
         case "tab": model.selectedTab = parts[1]
+        case "openSettings":
+            model.selectedTab = "profile"
+            model.profilePath = [.settings]
         case "settings": NotificationCenter.default.post(name: .debugSettingsTile, object: parts[1] == "none" ? nil : parts[1])
         case "url": if let url = URL(string: parts[1]) { _ = model.handle(url) }
         case "magnet": if let url = URL(string: parts[1]) { model.openedMagnet = TorrentCandidate.fromMagnet(url) }
@@ -62,6 +66,11 @@ enum MacDebug {
             case "toggle": model.player.video.togglePlay()
             default: break
             }
+        // `nowplaying:/путь` — что Grain сообщил системе о фильме.
+        case "nowplaying":
+            let center = MPNowPlayingInfoCenter.default()
+            let text = "state=\(center.playbackState.rawValue) \(center.nowPlayingInfo ?? [:])"
+            try? text.write(toFile: parts[1], atomically: true, encoding: .utf8)
         case "quit": NSApp.terminate(nil)
         // `playurl:http://…|hdr` — сыграть адрес; с `|hdr` — как HDR-раздачу.
         case "playurl":
