@@ -196,14 +196,7 @@ struct DownloadSheet: View {
         } else if let pick {
             SourceRow(voice: pick.voice, tier: pick.tier, isEpisode: isShow) { show(choosing: true) }
         } else {
-            HStack(spacing: GSpace.m) {
-                GSpinner(size: 18)
-                Text("Поиск раздач")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(GColor.textSecondary)
-                Spacer(minLength: 0)
-            }
-            .modifier(SourcePlate())
+            SearchingRow()
         }
     }
 

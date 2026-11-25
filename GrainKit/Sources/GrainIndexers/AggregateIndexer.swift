@@ -9,21 +9,38 @@ public struct AggregateIndexer: Indexer, Sendable {
     public let displayName = "Grain"
     public let sources: [any Indexer]
     private let deduplicator = Deduplicator()
+    /// Сколько ждать остальных, когда один источник уже нашёл раздачи.
+    private let grace: Duration
 
-    public init(_ sources: [any Indexer]) {
+    public init(_ sources: [any Indexer], grace: Duration = .seconds(6)) {
         self.sources = sources
+        self.grace = grace
     }
 
     public func search(_ query: IndexerQuery) async throws -> [TorrentCandidate] {
         guard !sources.isEmpty else { throw IndexerError.noSources }
-        let results = await withTaskGroup(of: Result<[TorrentCandidate], Error>.self) { group in
+        let results = await withTaskGroup(of: Result<[TorrentCandidate], Error>?.self) { group in
             for source in sources {
                 group.addTask {
                     do { return .success(try await source.search(query)) } catch { return .failure(error) }
                 }
             }
             var list: [Result<[TorrentCandidate], Error>] = []
-            for await result in group { list.append(result) }
+            var counting = false
+            for await result in group {
+                // Время вышло: медленный источник остальных не задерживает.
+                guard let result else { break }
+                list.append(result)
+                if list.count == sources.count { break }
+                if !counting, case .success(let found) = result, !found.isEmpty {
+                    counting = true
+                    group.addTask { [grace] in
+                        try? await Task.sleep(for: grace)
+                        return nil
+                    }
+                }
+            }
+            group.cancelAll()
             return list
         }
         try Task.checkCancellation()

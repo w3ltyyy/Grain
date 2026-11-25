@@ -7,7 +7,7 @@ import GrainCore
 /// истины: в живой выдаче `quality` равно 480 у 42% раздач и означает
 /// «не распознано», а `voices` пуст у 28%. Они оставлены только для
 /// сверки в тестах.
-struct JacRedTorrent: Decodable {
+struct JacRedTorrent: Decodable, Sendable {
     let tracker: String
     let url: String?
     let title: String

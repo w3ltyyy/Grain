@@ -36,6 +36,7 @@ struct TitleScreen: View {
     @State private var stillAnchor: String?
     @State private var viewingStill: String?
     @Namespace private var stillsSpace
+    @State private var searchIsSlow = false
     /// Поиск раздач, начатый заранее — пока зритель читает карточку. Нажатие
     /// «Смотреть» или на серию тогда не ждёт индексатор. Ключ — сезон,
     /// у фильма — ноль.
@@ -470,7 +471,7 @@ struct TitleScreen: View {
                         // кнопками — остаётся «С 1:36», а не «Продолжи…».
                         ViewThatFits(in: .horizontal) {
                             GButtonLabel(
-                                title: watch == .searching ? String(localized: "Ищем раздачи…") : watchTitle,
+                                title: watch == .searching ? searchingTitle : watchTitle,
                                 symbol: "play.fill", size: size, isLoading: watch == .searching
                             )
                             GButtonLabel(
@@ -483,6 +484,7 @@ struct TitleScreen: View {
                     }
                     // Цвета фильма — единственное цветное место интерфейса.
                     .buttonStyle(FilmButtonStyle(tint: filmColor))
+                    .task(id: watch == .searching) { await noticeSlowSearch() }
                     .panelSource("watch")
                     .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil && localFile == nil))
                     .transition(.blurReplace)
@@ -941,6 +943,16 @@ struct TitleScreen: View {
         } catch {
             watch = .failed(error.localizedDescription)
         }
+    }
+
+    private var searchingTitle: String {
+        searchIsSlow ? String(localized: "Источник отвечает долго…") : String(localized: "Ищем раздачи…")
+    }
+
+    private func noticeSlowSearch() async {
+        searchIsSlow = false
+        guard watch == .searching, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+        withAnimation(GMotion.fade) { searchIsSlow = true }
     }
 
     /// Запрос к индексатору из карточки каталога: IMDb-ID для точного

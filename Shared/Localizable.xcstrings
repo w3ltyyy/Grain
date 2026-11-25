@@ -3810,6 +3810,23 @@
         }
       }
     },
+    "Источник отвечает долго…": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник отвечает долго…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source is slow…"
+          }
+        }
+      }
+    },
     "Источники": {
       "extractionState": "manual",
       "localizations": {

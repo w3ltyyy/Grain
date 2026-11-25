@@ -48,7 +48,7 @@ public struct SourceConfig: Codable, Hashable, Identifiable, Sendable {
         guard let url = URL(string: address), url.host != nil else { return nil }
         let key = apiKey.flatMap { $0.isEmpty ? nil : $0 }
         let base: any Indexer = switch kind {
-        case .jacred: JacRedIndexer(baseURL: url, apiKey: key, session: session, timeout: timeout, attempts: 2)
+        case .jacred: JacRedIndexer(baseURL: url, apiKey: key, session: session, timeout: max(timeout, 45), attempts: 2, cache: .shared)
         case .torznab: TorznabIndexer(baseURL: url, apiKey: key, name: name, session: session, timeout: timeout)
         case .stremio: StremioIndexer(baseURL: url, name: name, session: session, timeout: timeout)
         }

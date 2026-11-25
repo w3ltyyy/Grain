@@ -212,14 +212,7 @@ struct EpisodeSheet: View {
             }
             .transition(.opacity)
         } else {
-            HStack(spacing: GSpace.m) {
-                GSpinner(size: 18)
-                Text("Поиск раздач")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(GColor.textSecondary)
-                Spacer(minLength: 0)
-            }
-            .modifier(SourcePlate())
+            SearchingRow()
         }
     }
 
@@ -372,6 +365,28 @@ struct SourcePlate: ViewModifier {
             .padding(.vertical, GSpace.m)
             .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
             .background(GColor.raised, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
+    }
+}
+
+/// Идёт поиск раздач. Если источник молчит дольше обычного — так и сказано:
+/// крутящийся значок без слов похож на зависание.
+struct SearchingRow: View {
+    @State private var isSlow = false
+
+    var body: some View {
+        HStack(spacing: GSpace.m) {
+            GSpinner(size: 18)
+            Text(isSlow ? "Источник отвечает долго…" : "Поиск раздач")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(GColor.textSecondary)
+                .contentTransition(.opacity)
+            Spacer(minLength: 0)
+        }
+        .modifier(SourcePlate())
+        .task {
+            guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+            withAnimation(GMotion.fade) { isSlow = true }
+        }
     }
 }
 

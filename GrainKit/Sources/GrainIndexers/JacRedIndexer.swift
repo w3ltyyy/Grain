@@ -23,11 +23,17 @@ public struct JacRedIndexer: Indexer, Sendable {
     /// держать поиск минуту, когда рядом есть живой.
     private let timeout: TimeInterval
     private let attempts: Int
+    private let cache: JacRedCache?
+    /// Сколько ждать ответа по номеру, прежде чем спросить и по названию.
+    private let hedge: Duration
 
     public init(baseURL: URL, apiKey: String? = nil, session: URLSession = .shared,
-                timeout: TimeInterval = 30, attempts: Int = 3) {
+                timeout: TimeInterval = 45, attempts: Int = 3,
+                cache: JacRedCache? = nil, hedge: Duration = .seconds(3)) {
         self.timeout = timeout
         self.attempts = attempts
+        self.cache = cache
+        self.hedge = hedge
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.session = session
@@ -37,30 +43,67 @@ public struct JacRedIndexer: Indexer, Sendable {
 
     public func search(_ query: IndexerQuery) async throws -> [TorrentCandidate] {
         // 1. По идентификатору — точно тот тайтл. Первый непустой ответ.
-        var byID: [JacRedTorrent] = []
-        for term in idTerms(for: query) {
-            byID = try await fetch(search: term, exact: true)
-            if !byID.isEmpty { break }
-        }
-
+        //
         // 2. По названию. К идентификатору привязана лишь часть раздач:
         // у «Южного парка» по IMDb находятся в основном английские серии
         // с The Pirate Bay, а сотни русских с rutracker и kinozal — только
         // по названию. Поэтому у сериала названия ищутся всегда, у фильма —
-        // когда по номеру нашлось мало.
-        let needsTitles = query.mediaType == .series || byID.count < 10
-        var byTitle: [JacRedTorrent] = []
-        if needsTitles {
-            byTitle = await titleResults(for: query, exact: true)
-            if byID.isEmpty, byTitle.isEmpty {
+        // когда по номеру нашлось мало или ответ задерживается: перегруженный
+        // сервер отвечает по десять секунд, и ждать его по очереди долго.
+        let isSeries = query.mediaType == .series
+        let started = ContinuousClock.now
+        let early = Task { () -> TitleAnswer in
+            if !isSeries { try await Task.sleep(for: hedge) }
+            return await titleResults(for: query, exact: true)
+        }
+        defer { early.cancel() }
+
+        let byID: Result<[JacRedTorrent], Error>
+        do { byID = .success(try await identifierResults(for: query)) } catch { byID = .failure(error) }
+        try Task.checkCancellation()
+        let known = (try? byID.get()) ?? []
+
+        var byTitle = TitleAnswer()
+        if isSeries || known.count < 10 {
+            let waiting = isSeries || ContinuousClock.now - started >= hedge
+            let answer = !waiting ? nil : await withTaskCancellationHandler {
+                try? await early.value
+            } onCancel: {
+                early.cancel()
+            }
+            if let answer {
+                byTitle = answer
+            } else {
+                byTitle = await titleResults(for: query, exact: true)
+            }
+            if known.isEmpty, byTitle.found.isEmpty, byTitle.answered {
                 byTitle = await titleResults(for: query, exact: false)
             }
-            byTitle = byTitle.filter { Self.plausible($0, for: query, alone: byID.isEmpty) }
+            byTitle.found = byTitle.found.filter { Self.plausible($0, for: query, alone: known.isEmpty) }
         }
 
-        let raw = byID + byTitle
-        guard !raw.isEmpty else { return [] }
+        try Task.checkCancellation()
+        let raw = known + byTitle.found
+        guard !raw.isEmpty else {
+            // Сервер не ответил — это не «раздач нет».
+            if case .failure(let error) = byID { throw error }
+            return []
+        }
         return deduplicator(raw.compactMap { convert($0, query: query) })
+    }
+
+    private func identifierResults(for query: IndexerQuery) async throws -> [JacRedTorrent] {
+        for term in idTerms(for: query) {
+            let found = try await fetch(search: term, exact: true)
+            if !found.isEmpty { return found }
+        }
+        return []
+    }
+
+    private struct TitleAnswer: Sendable {
+        var found: [JacRedTorrent] = []
+        /// Хоть один запрос дошёл.
+        var answered = false
     }
 
     /// Внешние идентификаторы: JacRed резолвит их сам и возвращает ровно
@@ -75,19 +118,23 @@ public struct JacRedIndexer: Indexer, Sendable {
 
     /// Русское и оригинальное название — параллельно. Сбой одного запроса
     /// не роняет поиск: раздачи по номеру уже есть.
-    private func titleResults(for query: IndexerQuery, exact: Bool) async -> [JacRedTorrent] {
+    private func titleResults(for query: IndexerQuery, exact: Bool) async -> TitleAnswer {
         var titles = [query.title]
         if let original = query.originalTitle, !original.isEmpty,
            original.lowercased() != query.title.lowercased() {
             titles.append(original)
         }
-        return await withTaskGroup(of: [JacRedTorrent].self) { group in
+        return await withTaskGroup(of: [JacRedTorrent]?.self) { group in
             for title in titles {
-                group.addTask { (try? await fetch(search: title, exact: exact)) ?? [] }
+                group.addTask { try? await fetch(search: title, exact: exact) }
             }
-            var all: [JacRedTorrent] = []
-            for await part in group { all += part }
-            return all
+            var answer = TitleAnswer()
+            for await part in group {
+                guard let part else { continue }
+                answer.answered = true
+                answer.found += part
+            }
+            return answer
         }
     }
 
@@ -129,6 +176,11 @@ public struct JacRedIndexer: Indexer, Sendable {
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
+        guard let cache else { return try await results(request) }
+        return try await cache.results(for: url) { [request] in try await results(request) }
+    }
+
+    private func results(_ request: URLRequest) async throws -> [JacRedTorrent] {
         let (data, response) = try await load(request)
 
         if let http = response as? HTTPURLResponse {
@@ -146,6 +198,8 @@ public struct JacRedIndexer: Indexer, Sendable {
     /// рвётся не по вине сервера: iOS пытается переиспользовать соединение,
     /// которое уже умерло, пока приложение было свёрнуто, или сеть на
     /// секунду пропала при смене вышки. Второй попытки обычно хватает.
+    /// Вышедшее время не повторяется: сервер занят, и второй такой же
+    /// запрос только добавит ему работы.
     private func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
         var lastError: Error?
         for attempt in 0..<attempts {
@@ -162,7 +216,7 @@ public struct JacRedIndexer: Indexer, Sendable {
     }
 
     static func isRetryable(_ error: URLError) -> Bool {
-        [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed,
+        [.networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed,
          .cannotFindHost, .secureConnectionFailed, .notConnectedToInternet, .dataNotAllowed]
             .contains(error.code)
     }
