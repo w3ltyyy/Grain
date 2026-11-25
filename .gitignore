@@ -24,4 +24,5 @@ backups/
 PLAN.md
 design.html
 scripts/release.sh
+scripts/publish.sh
 GrainKit/Sources/grain-*/
