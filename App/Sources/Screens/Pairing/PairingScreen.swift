@@ -67,9 +67,9 @@ struct PairingScreen: View {
 
     private func title(_ mode: Mode) -> String {
         switch mode {
-        case .show: "Мой код"
-        case .enter: "Ввести код"
-        case .scan: "Сканировать"
+        case .show: String(localized: "Мой код")
+        case .enter: String(localized: "Ввести код")
+        case .scan: String(localized: "Сканировать")
         }
     }
 
@@ -92,9 +92,9 @@ struct PairingScreen: View {
 
     private var subtitle: String {
         switch mode {
-        case .show: "Наведите камеру iPhone на код или введите его на другом устройстве"
-        case .enter: "Код показан на другом устройстве в разделе «Синхронизация»"
-        case .scan: "Наведите камеру на QR-код на экране другого устройства"
+        case .show: String(localized: "Наведите камеру iPhone на код или введите его на другом устройстве")
+        case .enter: String(localized: "Код показан на другом устройстве в разделе «Синхронизация»")
+        case .scan: String(localized: "Наведите камеру на QR-код на экране другого устройства")
         }
     }
 
@@ -176,7 +176,7 @@ struct PairingScreen: View {
                 publishError = nil
             }
         } catch {
-            publishError = "Код не получилось выдать: \(error.localizedDescription). QR работает и так."
+            publishError = String(localized: "Код не получилось выдать: \(error.localizedDescription). QR работает и так.")
             codeIssuedAt = Date()
         }
     }
@@ -217,7 +217,7 @@ struct PairingScreen: View {
         defer { joining = false }
         do {
             let name = try await sync.redeem(code: code)
-            linkedName = name ?? "другим устройством"
+            linkedName = name ?? String(localized: "другим устройством")
         } catch {
             joinError = error.localizedDescription
             shake += 1
@@ -261,7 +261,7 @@ struct PairingScreen: View {
     private func scanned(_ text: String) {
         guard let url = URL(string: text), let (space, name) = SyncSpace.fromPairingLink(url) else { return }
         sync.link(space)
-        linkedName = name ?? "другим устройством"
+        linkedName = name ?? String(localized: "другим устройством")
     }
     #endif
 }
@@ -508,7 +508,7 @@ private struct PairingSuccess: View {
         VStack(spacing: GSpace.xl) {
             Spacer()
             HStack(spacing: 0) {
-                DevicePlate(symbol: GPlatform.isMac ? "laptopcomputer" : "iphone.gen3", title: GPlatform.isMac ? "Этот Mac" : "Этот iPhone")
+                DevicePlate(symbol: GPlatform.isMac ? "laptopcomputer" : "iphone.gen3", title: GPlatform.isMac ? String(localized: "Этот Mac") : String(localized: "Этот iPhone"))
                     .offset(x: phase >= 1 ? 0 : -46)
                     .opacity(phase >= 1 ? 1 : 0)
                 ZStack {
@@ -546,7 +546,7 @@ private struct PairingSuccess: View {
             .opacity(phase >= 3 ? 1 : 0)
             .offset(y: phase >= 3 ? 0 : 10)
             Spacer()
-            GButton("Готово", variant: .primary, size: .large, fullWidth: true, action: done)
+            GButton(String(localized: "Готово"), variant: .primary, size: .large, fullWidth: true, action: done)
                 .frame(maxWidth: 320)
                 .opacity(phase >= 3 ? 1 : 0)
         }
@@ -615,7 +615,7 @@ struct PairingLinkPrompt: ViewModifier {
             }
             Button("Отмена", role: .cancel) { model.pendingPairing = nil }
         } message: { pending in
-            Text("История, «Буду смотреть» и озвучки станут общими с «\(pending.deviceName ?? "другим устройством")». Связывайте только свои устройства.")
+            Text("История, «Буду смотреть» и озвучки станут общими с «\(pending.deviceName ?? String(localized: "другим устройством"))». Связывайте только свои устройства.")
         }
     }
 }

@@ -57,9 +57,10 @@ public struct TorrentCandidate: Sendable, Hashable, Identifiable, Codable {
 
     public var sizeLabel: String {
         let gb = Double(sizeBytes) / 1_000_000_000
-        if gb >= 10 { return String(format: "%.0f ГБ", gb) }
-        if gb >= 1 { return String(format: "%.1f ГБ", gb) }
-        return String(format: "%.0f МБ", Double(sizeBytes) / 1_000_000)
+        let digits = gb >= 1 && gb < 10 ? 1 : 0
+        let value = (gb >= 1 ? gb : Double(sizeBytes) / 1_000_000)
+            .formatted(.number.precision(.fractionLength(digits)).grouping(.never))
+        return gb >= 1 ? String(localized: "\(value) ГБ") : String(localized: "\(value) МБ")
     }
 
     /// Живость раздачи.

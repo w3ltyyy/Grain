@@ -396,7 +396,7 @@ private struct SettingsPanel: View {
                     .font(.system(size: 15))
                     .foregroundStyle(GColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                GButton("Очистить кэш", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                GButton(String(localized: "Очистить кэш"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
                     confirmClear = true
                 }
                 .disabled(cacheBytes == 0)
@@ -466,7 +466,7 @@ enum LanguageChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .system: String(localized: "Как в системе")
-        case .ru: "Русский"
+        case .ru: String(localized: "Русский")
         case .en: "English"
         }
     }
@@ -509,7 +509,7 @@ private struct LanguagePicker: View {
                     .font(.system(size: 15))
                     .foregroundStyle(GColor.textSecondary)
                 #if os(macOS)
-                GButton("Перезапустить", variant: .primary, size: .large, fullWidth: true) { MacUpdater.restart() }
+                GButton(String(localized: "Перезапустить"), variant: .primary, size: .large, fullWidth: true) { MacUpdater.restart() }
                 #endif
             }
         }

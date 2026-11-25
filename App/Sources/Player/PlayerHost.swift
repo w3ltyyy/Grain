@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainRelease
 import GrainPlayer
 
 /// Плеер над всем приложением: во весь экран или мини-плеером над
@@ -86,7 +87,7 @@ struct MiniPlayer: View {
                     Text(request.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    if let label = request.episodeLabel ?? request.voice {
+                    if let label = request.episodeLabel ?? request.voice.map(VoiceIdentity.display) {
                         Text(label)
                             .font(.caption2)
                             .foregroundStyle(.secondary)

@@ -17,9 +17,9 @@ struct PersonScreen: View {
 
         var title: String {
             switch self {
-            case .all: "Всё"
-            case .movies: "Фильмы"
-            case .shows: "Сериалы"
+            case .all: String(localized: "Всё")
+            case .movies: String(localized: "Фильмы")
+            case .shows: String(localized: "Сериалы")
             }
         }
     }
@@ -29,8 +29,8 @@ struct PersonScreen: View {
             if let person {
                 content(person)
             } else if let error {
-                GEmptyState("Не загрузилось", symbol: "person.crop.circle.badge.exclamationmark", message: error, art: .offline,
-                            actionTitle: "Повторить") { Task { await load() } }
+                GEmptyState(String(localized: "Не загрузилось"), symbol: "person.crop.circle.badge.exclamationmark", message: error, art: .offline,
+                            actionTitle: String(localized: "Повторить")) { Task { await load() } }
                     .padding(.top, 120)
             } else {
                 skeleton
@@ -138,7 +138,7 @@ struct PersonScreen: View {
                         .lineLimit(expanded ? nil : 5)
                         .fixedSize(horizontal: false, vertical: true)
                     if person.biography.count > 280 {
-                        GButton(expanded ? "Свернуть" : "Читать дальше", variant: .ghost, size: .small) {
+                        GButton(expanded ? String(localized: "Свернуть") : String(localized: "Читать дальше"), variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { expanded.toggle() }
                         }
                         .padding(.leading, -GSpace.s)
@@ -151,7 +151,7 @@ struct PersonScreen: View {
 
             let famous = Array(person.knownFor.prefix(10))
             if famous.count > 3 {
-                GShelf("Самое известное") {
+                GShelf(String(localized: "Самое известное")) {
                     ForEach(Array(famous.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: Route.title(item)) {
                             GRankCard(rank: index + 1, image: model.images.url(item.posterPath, .poster), title: item.title,
@@ -182,7 +182,7 @@ struct PersonScreen: View {
             }
         }
         return VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Фильмография", subtitle: "\(items.count) " + Plural.form(items.count, "работа", "работы", "работ"))
+            GSectionHeader(String(localized: "Фильмография"), subtitle: "\(items.count) " + Plural.form(items.count, "работа", "работы", "работ"))
             if person.knownFor.contains(where: { $0.kind == .tv }) && person.knownFor.contains(where: { $0.kind == .movie }) {
                 GSegmented(Scope.allCases, selection: $scope) { $0.title }
             }
@@ -211,10 +211,10 @@ struct PersonScreen: View {
 
     private static func department(_ value: String) -> String {
         switch value {
-        case "Acting": "Актёр"
-        case "Directing": "Режиссёр"
-        case "Writing": "Сценарист"
-        case "Production": "Продюсер"
+        case "Acting": String(localized: "Актёр")
+        case "Directing": String(localized: "Режиссёр")
+        case "Writing": String(localized: "Сценарист")
+        case "Production": String(localized: "Продюсер")
         default: value
         }
     }

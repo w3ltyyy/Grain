@@ -98,10 +98,10 @@ enum SyncError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .crypto: "Не удалось расшифровать — похоже, ключ не тот"
-        case .server(let code): "Сервер синхронизации ответил \(code)"
-        case .codeNotFound: "Код не найден или уже устарел"
-        case .tooManyDevices: "Связано слишком много устройств — отвяжите лишнее"
+        case .crypto: String(localized: "Не удалось расшифровать — похоже, ключ не тот")
+        case .server(let code): String(localized: "Сервер синхронизации ответил \(code)")
+        case .codeNotFound: String(localized: "Код не найден или уже устарел")
+        case .tooManyDevices: String(localized: "Связано слишком много устройств — отвяжите лишнее")
         case .transport(let message): message
         }
     }

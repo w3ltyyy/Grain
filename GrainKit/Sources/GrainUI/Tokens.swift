@@ -78,13 +78,13 @@ public enum GAccent: String, CaseIterable, Identifiable, Sendable {
 
     public var name: String {
         switch self {
-        case .mono: "Графит"
-        case .violet: "Фиолетовый"
-        case .blue: "Синий"
-        case .emerald: "Изумрудный"
-        case .coral: "Коралловый"
-        case .pink: "Розовый"
-        case .amber: "Янтарный"
+        case .mono: String(localized: "Графит")
+        case .violet: String(localized: "Фиолетовый")
+        case .blue: String(localized: "Синий")
+        case .emerald: String(localized: "Изумрудный")
+        case .coral: String(localized: "Коралловый")
+        case .pink: String(localized: "Розовый")
+        case .amber: String(localized: "Янтарный")
         }
     }
 

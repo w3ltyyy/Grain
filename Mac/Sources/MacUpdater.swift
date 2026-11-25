@@ -101,8 +101,8 @@ final class MacUpdater {
                 // Приватный репозиторий без токена отвечает 404.
                 needsToken = code == 404 || code == 401
                 state = code == 404 || code == 401
-                    ? .failed(hasToken ? "Неверный токен" : "Требуется токен")
-                    : .failed("Ошибка сервера \(code)")
+                    ? .failed(hasToken ? String(localized: "Неверный токен") : String(localized: "Требуется токен"))
+                    : .failed(String(localized: "Ошибка сервера \(code)"))
                 return
             }
             let latest = try JSONDecoder().decode(Release.self, from: data)
@@ -145,7 +145,7 @@ final class MacUpdater {
     func install() async {
         guard let release, let asset = release.assets.first(where: { $0.name == Self.assetName }) else { return }
         guard !Self.isTranslocated else {
-            state = .failed("Переместите Grain в папку «Программы»")
+            state = .failed(String(localized: "Переместите Grain в папку «Программы»"))
             return
         }
         state = .downloading(0)
@@ -157,7 +157,7 @@ final class MacUpdater {
         do {
             let (download, response) = try await URLSession.shared.download(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                state = .failed("Не удалось скачать обновление")
+                state = .failed(String(localized: "Не удалось скачать обновление"))
                 return
             }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("grain-update-\(release.version)")
@@ -174,7 +174,7 @@ final class MacUpdater {
             unzip.waitUntilExit()
             let fresh = folder.appendingPathComponent("Grain.app")
             guard unzip.terminationStatus == 0, FileManager.default.fileExists(atPath: fresh.path) else {
-                state = .failed("Архив обновления повреждён")
+                state = .failed(String(localized: "Архив обновления повреждён"))
                 return
             }
             try relaunch(replacingWith: fresh)
@@ -309,11 +309,11 @@ struct MacUpdateSettings: View {
             case .available(let version, let notes):
                 releasePlate(version: version, notes: notes)
             case .downloading(let fraction):
-                progressPlate(title: "Загрузка \(Int(fraction * 100)) %", fraction: fraction)
+                progressPlate(title: String(localized: "Загрузка \(Int(fraction * 100)) %"), fraction: fraction)
             case .installing:
-                progressPlate(title: "Установка. Grain перезапустится", fraction: nil)
+                progressPlate(title: String(localized: "Установка. Grain перезапустится"), fraction: nil)
             default:
-                GButton(updater.state == .checking ? "Проверка" : "Проверить обновления",
+                GButton(updater.state == .checking ? String(localized: "Проверка") : String(localized: "Проверить обновления"),
                         symbol: "arrow.triangle.2.circlepath", variant: .secondary,
                         isLoading: updater.state == .checking) {
                     Task { await updater.check() }
@@ -345,7 +345,7 @@ struct MacUpdateSettings: View {
                     }
                 }
             }
-            GButton("Обновить до \(version)", symbol: "arrow.down", variant: .primary, size: .large, fullWidth: true) {
+            GButton(String(localized: "Обновить до \(version)"), symbol: "arrow.down", variant: .primary, size: .large, fullWidth: true) {
                 Task { await updater.install() }
             }
             .padding(.top, 4)
@@ -379,8 +379,8 @@ struct MacUpdateSettings: View {
                     .foregroundStyle(GColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: GSpace.s) {
-                    GTextField(updater.hasToken ? "Новый токен" : "github_pat_…", text: $token, symbol: "key")
-                    GButton("Сохранить", variant: .primary, size: .small) {
+                    GTextField(updater.hasToken ? String(localized: "Новый токен") : "github_pat_…", text: $token, symbol: "key")
+                    GButton(String(localized: "Сохранить"), variant: .primary, size: .small) {
                         updater.setToken(token)
                         token = ""
                         editingToken = false
@@ -427,12 +427,12 @@ struct MacUpdateSettings: View {
 
     private var status: String {
         switch updater.state {
-        case .idle: "Обновления не проверялись"
-        case .checking: "Проверка"
-        case .upToDate: "Установлена последняя версия"
-        case .available(let version, _): "Доступна версия \(version)"
-        case .downloading(let fraction): "Загрузка \(Int(fraction * 100)) %"
-        case .installing: "Установка"
+        case .idle: String(localized: "Обновления не проверялись")
+        case .checking: String(localized: "Проверка")
+        case .upToDate: String(localized: "Установлена последняя версия")
+        case .available(let version, _): String(localized: "Доступна версия \(version)")
+        case .downloading(let fraction): String(localized: "Загрузка \(Int(fraction * 100)) %")
+        case .installing: String(localized: "Установка")
         case .failed(let message): message
         }
     }

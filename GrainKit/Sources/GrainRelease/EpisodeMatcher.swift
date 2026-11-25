@@ -30,7 +30,7 @@ public struct EpisodeEntry: Sendable, Hashable, Identifiable {
 
     public var label: String {
         if let season { return "S\(String(format: "%02d", season))E\(String(format: "%02d", episode))" }
-        return "Серия \(episode)"
+        return String(localized: "Серия \(episode)")
     }
 }
 

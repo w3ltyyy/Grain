@@ -29,7 +29,7 @@ struct ContinueCard: View {
             title: progress.item?.title ?? progress.title,
             subtitle: subtitle,
             progress: isResume ? progress.fraction : nil,
-            badge: isResume ? nil : "Новая серия"
+            badge: isResume ? nil : String(localized: "Новая серия")
         )
     }
 
@@ -42,13 +42,13 @@ struct ContinueCard: View {
         switch item {
         case .resume(let progress):
             let left = Int(progress.remaining / 60)
-            let remaining = left >= 60 ? "\(left / 60) ч \(left % 60) мин" : "\(max(1, left)) мин"
+            let remaining = left >= 60 ? String(localized: "\(left / 60) ч \(left % 60) мин") : String(localized: "\(max(1, left)) мин")
             if let season = progress.season, let episode = progress.episode {
-                return "S\(season) · E\(episode) · осталось \(remaining)"
+                return String(localized: "S\(season) · E\(episode) · осталось \(remaining)")
             }
-            return "Осталось \(remaining)"
+            return String(localized: "Осталось \(remaining)")
         case .next(_, let season, let episode):
-            return "Сезон \(season), серия \(episode)"
+            return String(localized: "Сезон \(season), серия \(episode)")
         }
     }
 }

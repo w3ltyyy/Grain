@@ -38,8 +38,8 @@ struct PlaybackRequest: Identifiable {
     /// «Сезон 1 · Серия 3».
     var episodeLabel: String? {
         guard let episode else { return nil }
-        if let season { return "Сезон \(season) · Серия \(episode)" }
-        return "Серия \(episode)"
+        if let season { return String(localized: "Сезон \(season) · Серия \(episode)") }
+        return String(localized: "Серия \(episode)")
     }
 }
 

@@ -99,9 +99,9 @@ extension Recommendation.Reason {
     /// «Похоже на «Во все тяжкие»», «Вы любите криминал», «Популярно сейчас».
     var label: String {
         switch self {
-        case .because(let seed): "Похоже на «\(seed.title)»"
-        case .genre(let id): GenreNames.name(id).map { "Вы любите \($0)" } ?? "В вашем вкусе"
-        case .trending: "Популярно сейчас"
+        case .because(let seed): String(localized: "Похоже на «\(seed.title)»")
+        case .genre(let id): GenreNames.name(id).map { String(localized: "Вы любите \($0)") } ?? String(localized: "В вашем вкусе")
+        case .trending: String(localized: "Популярно сейчас")
         }
     }
 }

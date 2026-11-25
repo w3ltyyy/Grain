@@ -389,7 +389,7 @@ struct TitleScreen: View {
     }
 
     private var eyebrow: String {
-        item.kind == .movie ? "Фильм" : "Сериал"
+        item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")
     }
 
     /// Оценки значками и факты одной тихой строкой:
@@ -410,16 +410,16 @@ struct TitleScreen: View {
     /// знают меньше.
     private var scores: [RatingsRow.Score] {
         var list: [RatingsRow.Score] = []
-        if let kp = externalRatings?.kinopoisk { list.append(.init(source: "Кинопоиск", value: kp)) }
+        if AppLanguage.isRussian, let kp = externalRatings?.kinopoisk { list.append(.init(source: String(localized: "Кинопоиск"), value: kp)) }
         if let imdb = externalRatings?.imdb { list.append(.init(source: "IMDb", value: imdb)) }
-        if list.isEmpty, item.voteAverage > 0 { list.append(.init(source: "TMDB", value: item.voteAverage)) }
+        if list.isEmpty || !AppLanguage.isRussian, item.voteAverage > 0 { list.append(.init(source: "TMDB", value: item.voteAverage)) }
         return list
     }
 
     /// «2014 · 2 ч 49 мин · Приключения, Драма» — приглушённо, без жирного.
     private var factsText: some View {
         let genres = (movie?.genres ?? show?.genres ?? []).prefix(2)
-            .map { $0.name.capitalized(with: Locale(identifier: "ru")) }
+            .map { $0.name.capitalized(with: AppLanguage.locale) }
         let parts = [facts, genres.joined(separator: ", ")].filter { !$0.isEmpty }
         return Text(parts.joined(separator: " · "))
             .font(.system(size: 14, weight: .medium).monospacedDigit())
@@ -470,11 +470,11 @@ struct TitleScreen: View {
                         // кнопками — остаётся «С 1:36», а не «Продолжи…».
                         ViewThatFits(in: .horizontal) {
                             GButtonLabel(
-                                title: watch == .searching ? "Ищем раздачи…" : watchTitle,
+                                title: watch == .searching ? String(localized: "Ищем раздачи…") : watchTitle,
                                 symbol: "play.fill", size: size, isLoading: watch == .searching
                             )
                             GButtonLabel(
-                                title: watch == .searching ? "Ищем…" : watchShortTitle,
+                                title: watch == .searching ? String(localized: "Ищем…") : watchShortTitle,
                                 symbol: "play.fill", size: size, isLoading: watch == .searching
                             )
                         }
@@ -598,16 +598,16 @@ struct TitleScreen: View {
             releaseDate = movie?.summary.date ?? item.date
             if !ReleaseDate.isFuture(releaseDate),
                let status = movie?.status, ["Post Production", "In Production", "Planned", "Rumored"].contains(status) {
-                return "Ещё не вышел"
+                return String(localized: "Ещё не вышел")
             }
         } else {
             releaseDate = season?.episodes.first?.airDate
                 ?? show?.regularSeasons.first { $0.seasonNumber == selectedSeason }?.airDate
         }
         if ReleaseDate.isFuture(releaseDate), let date = releaseDate.flatMap(ReleaseDate.parse) {
-            return "Выйдет \(ReleaseDate.short(date))"
+            return String(localized: "Выйдет \(ReleaseDate.short(date))")
         }
-        if available[availabilityKey] == false { return "Раздач пока нет" }
+        if available[availabilityKey] == false { return String(localized: "Раздач пока нет") }
         return nil
     }
 
@@ -730,7 +730,7 @@ struct TitleScreen: View {
                         .lineLimit(overviewExpanded ? nil : 4)
                         .fixedSize(horizontal: false, vertical: true)
                     if overview.count > 220 {
-                        GButton(overviewExpanded ? "Свернуть" : "Ещё", variant: .ghost, size: .small) {
+                        GButton(overviewExpanded ? String(localized: "Свернуть") : String(localized: "Ещё"), variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { overviewExpanded.toggle() }
                         }
                         .padding(.leading, -GSpace.s)
@@ -743,21 +743,21 @@ struct TitleScreen: View {
     private var watchTitle: String {
         if let resume = resumable {
             if let season = resume.season, let episode = resume.episode {
-                return "Продолжить S\(season)E\(episode)"
+                return String(localized: "Продолжить S\(season)E\(episode)")
             }
-            return "Продолжить с \(Self.clock(resume.position))"
+            return String(localized: "Продолжить с \(Self.clock(resume.position))")
         }
-        guard show != nil, let target = defaultTarget else { return "Смотреть" }
-        return "Смотреть S\(target.season)E\(target.episode)"
+        guard show != nil, let target = defaultTarget else { return String(localized: "Смотреть") }
+        return String(localized: "Смотреть S\(target.season)E\(target.episode)")
     }
 
     /// Короткая подпись, когда полная не влезает.
     private var watchShortTitle: String {
         if let resume = resumable {
             if let season = resume.season, let episode = resume.episode { return "S\(season)E\(episode)" }
-            return "С \(Self.clock(resume.position))"
+            return String(localized: "С \(Self.clock(resume.position))")
         }
-        guard show != nil, let target = defaultTarget else { return "Смотреть" }
+        guard show != nil, let target = defaultTarget else { return String(localized: "Смотреть") }
         return "S\(target.season)E\(target.episode)"
     }
 
@@ -818,7 +818,7 @@ struct TitleScreen: View {
             episodesInSeason: season?.episodes.count,
             lastSeason: show?.regularSeasons.last?.seasonNumber
         ) else {
-            watch = .failed("Это была последняя серия.")
+            watch = .failed(String(localized: "Это была последняя серия."))
             return
         }
         if next.season != selectedSeason { selectedSeason = next.season }
@@ -836,7 +836,7 @@ struct TitleScreen: View {
 
     /// Подпись запомненного выбора: «Официальный дубляж · Full HD».
     private func rememberedLabel(_ choice: ChoiceMemory.Choice) -> String? {
-        [VoiceIdentity.label(forKey: choice.voiceKey), choice.tier.label].compactMap { $0 }.joined(separator: " · ")
+        [VoiceIdentity.label(forKey: choice.voiceKey).map(VoiceIdentity.display), choice.tier.label].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Варианты для фильма или серии: только раздачи, где эта серия есть,
@@ -906,8 +906,8 @@ struct TitleScreen: View {
             let options = try await options(for: target)
             guard !options.isEmpty else {
                 watch = .failed(target == nil
-                    ? "Раздач не нашлось. Возможно, фильм ещё не вышел в хорошем качестве."
-                    : "Раздач с этой серией не нашлось.")
+                    ? String(localized: "Раздач не нашлось. Возможно, фильм ещё не вышел в хорошем качестве.")
+                    : String(localized: "Раздач с этой серией не нашлось."))
                 return
             }
             watch = .idle
@@ -926,7 +926,7 @@ struct TitleScreen: View {
             } else {
                 let notice: String? = remembered.flatMap { choice in
                     options.voice(choice.voiceKey) == nil
-                        ? "«\(rememberedLabel(choice) ?? "Прежний перевод")» здесь не нашлось — выберите другой."
+                        ? String(localized: "«\(rememberedLabel(choice) ?? String(localized: "Прежний перевод"))» здесь не нашлось — выберите другой.")
                         : nil
                 }
                 sheet = SheetContent(options: options, target: target, expanded: forceSheet,
@@ -1091,7 +1091,7 @@ struct TitleScreen: View {
 
     private var castRow: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("В ролях")
+            GSectionHeader(String(localized: "В ролях"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: GSpace.l) {
                     ForEach(cast.prefix(15)) { person in
@@ -1130,7 +1130,7 @@ struct TitleScreen: View {
 
     private var similarRow: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Похожее")
+            GSectionHeader(String(localized: "Похожее"))
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: GSpace.l) {
                     ForEach(similar.prefix(15)) { other in
@@ -1193,7 +1193,7 @@ struct TitleScreen: View {
     }
 
     private static func duration(_ minutes: Int) -> String {
-        minutes >= 60 ? "\(minutes / 60) ч \(minutes % 60) мин" : "\(minutes) мин"
+        minutes >= 60 ? String(localized: "\(minutes / 60) ч \(minutes % 60) мин") : String(localized: "\(minutes) мин")
     }
 }
 

@@ -148,7 +148,7 @@ final class NativePlayback: NSObject {
     }
 
     private static func name(_ option: AVMediaSelectionOption) -> String {
-        let title = option.displayName(with: Locale(identifier: "ru"))
+        let title = option.displayName(with: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "ru"))
         return TrackMatcher.displayName(title)
     }
 

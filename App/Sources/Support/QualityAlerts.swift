@@ -123,12 +123,12 @@ enum QualityAlerts {
         var preferences = model.preferences
         preferences.allowScreeners = false
         guard let pick = WatchOptionsBuilder().build(from: good, preferences: preferences).recommended else { return nil }
-        return "\(pick.tier.tier.label) · \(pick.voice.identity.label)"
+        return "\(pick.tier.tier.label) · \(pick.voice.identity.displayLabel)"
     }
 
     private static func post(item: MediaSummary, summary: String) {
         let content = UNMutableNotificationContent()
-        content.title = "«\(item.title)» вышел в хорошем качестве"
+        content.title = String(localized: "«\(item.title)» вышел в хорошем качестве")
         content.body = summary
         content.sound = .default
         if let data = try? JSONEncoder().encode(item) { content.userInfo = ["item": data] }

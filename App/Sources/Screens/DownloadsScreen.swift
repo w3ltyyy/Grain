@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainRelease
 import GrainLibrary
 import GrainPlayer
 
@@ -86,11 +87,11 @@ struct DownloadsScreen: View {
                 .font(.system(size: 16))
                 .foregroundStyle(GColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            GButton("Найти", symbol: "magnifyingglass", variant: .primary, size: .large) {
+            GButton(String(localized: "Найти"), symbol: "magnifyingglass", variant: .primary, size: .large) {
                 model.selectedTab = "search"
             }
             if !model.watchlist.items.isEmpty {
-                GShelf("Буду смотреть") {
+                GShelf(String(localized: "Буду смотреть")) {
                     ForEach(model.watchlist.items.prefix(12)) { item in
                         NavigationLink(value: Route.title(item)) {
                             PosterCard(item: item, images: model.images, width: GSize.posterSmall)
@@ -115,7 +116,7 @@ struct DownloadsScreen: View {
                     .foregroundStyle(GColor.textPrimary)
                 Spacer()
                 if queue.count > 1 {
-                    GButton(downloads.activeCount > 0 ? "Приостановить" : "Продолжить",
+                    GButton(downloads.activeCount > 0 ? String(localized: "Приостановить") : String(localized: "Продолжить"),
                             symbol: downloads.activeCount > 0 ? "pause.fill" : "arrow.down",
                             variant: .secondary, size: .small) {
                         downloads.activeCount > 0 ? downloads.pauseAll() : downloads.resumeAll()
@@ -486,7 +487,7 @@ private struct DownloadedShowSheet: View {
                     ForEach(records) { record in row(record) }
                 }
                 .padding(.horizontal, -10)
-                GButton("Удалить все", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                GButton(String(localized: "Удалить все"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
                     let doomed = records
                     close()
                     withAnimation(Motion.spring) { model.downloads.delete(doomed) }
@@ -530,7 +531,7 @@ private struct DownloadedShowSheet: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(GColor.textPrimary)
                             .lineLimit(1)
-                        Text([record.voice, DownloadText.size(record.totalBytes)].compactMap { $0 }.joined(separator: " · "))
+                        Text([record.voice.map(VoiceIdentity.display), DownloadText.size(record.totalBytes)].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13, weight: .medium).monospacedDigit())
                             .foregroundStyle(GColor.textSecondary)
                             .lineLimit(1)

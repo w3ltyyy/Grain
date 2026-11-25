@@ -16,10 +16,10 @@ public struct TorrServerClient: Sendable {
 
         public var message: String {
             switch self {
-            case .notRunning: "Движок не запущен"
-            case .http(let status, _): "Движок ответил ошибкой \(status)"
-            case .decoding: "Движок вернул ответ в неизвестном формате"
-            case .transport: "Не удалось связаться с движком"
+            case .notRunning: String(localized: "Движок не запущен")
+            case .http(let status, _): String(localized: "Движок ответил ошибкой \(status)")
+            case .decoding: String(localized: "Движок вернул ответ в неизвестном формате")
+            case .transport: String(localized: "Не удалось связаться с движком")
             }
         }
     }
@@ -140,7 +140,7 @@ public struct TorrServerClient: Sendable {
     public func rawSettings() async throws -> [String: Any] {
         let data = try await send("/settings", body: ["action": "get"])
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { throw ClientError.decoding("настройки") }
+        else { throw ClientError.decoding(String(localized: "настройки")) }
         return object
     }
 

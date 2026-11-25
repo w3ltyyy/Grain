@@ -19,10 +19,14 @@ public struct PlayerTrack: Sendable, Hashable, Identifiable {
 /// дорожка, а не первая попавшаяся.
 public enum TrackMatcher {
 
+    /// Русская дорожка — по умолчанию. Для интерфейса на другом языке
+    /// приложение это выключает при запуске.
+    nonisolated(unsafe) public static var prefersRussian = true
+
     public static func bestAudio(
         in tracks: [PlayerTrack],
         voice: String?,
-        preferRussian: Bool = true
+        preferRussian: Bool? = nil
     ) -> PlayerTrack? {
         let usable = tracks.filter { !isDisable($0) }
         guard !usable.isEmpty else { return nil }
@@ -34,7 +38,7 @@ public enum TrackMatcher {
                 }
             }
         }
-        if preferRussian,
+        if preferRussian ?? prefersRussian,
            let russian = usable.first(where: { containsAny(normalized($0.name), ["russian", "рус", "rus"]) }) {
             return russian
         }
@@ -86,7 +90,7 @@ public enum TrackMatcher {
     /// При переводе они мешают, поэтому выключены. Если зритель выбрал
     /// оригинал, ему нужны русские — их и включаем.
     public static func bestSubtitle(in tracks: [PlayerTrack], voice: String?) -> PlayerTrack? {
-        guard let voice, normalized(voice).hasPrefix("оригинал") else { return nil }
+        guard prefersRussian, let voice, normalized(voice).hasPrefix("оригинал") else { return nil }
         return tracks.first { containsAny(normalized($0.name), ["рус", "russian", "rus"]) }
     }
 
@@ -113,8 +117,8 @@ public enum TrackMatcher {
                 .components(separatedBy: CharacterSet.alphanumerics.inverted)
                 .filter { !$0.isEmpty }
             for language in languages where words.contains(where: language.codes.contains) {
-                let forced = words.contains("forced") ? " (надписи)" : ""
-                return language.label + forced
+                let label = Bundle.main.localizedString(forKey: language.label, value: language.label, table: nil)
+                return words.contains("forced") ? "\(label) (forced)" : label
             }
         }
         return folder ?? base
@@ -135,7 +139,8 @@ public enum TrackMatcher {
         guard let open = raw.lastIndex(of: "["), let close = raw.lastIndex(of: "]"), open < close
         else { return raw }
         let code = raw[raw.index(after: open)..<close].lowercased()
-        let language = languages[code] ?? String(raw[raw.index(after: open)..<close])
+        let language = languages[code].map { Bundle.main.localizedString(forKey: $0, value: $0, table: nil) }
+            ?? String(raw[raw.index(after: open)..<close])
         let title = raw[..<open]
             .trimmingCharacters(in: .whitespaces)
             .trimmingCharacters(in: CharacterSet(charactersIn: "-– "))

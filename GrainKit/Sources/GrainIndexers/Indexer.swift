@@ -64,11 +64,11 @@ public enum IndexerError: Error, Sendable, Equatable {
     public var message: String {
         switch self {
         case .unreachable(let reason):
-            reason.isEmpty ? "Источник не отвечает" : "Источник не отвечает: \(reason)"
-        case .unauthorized: "Источник не принял ключ доступа"
-        case .badResponse(let status): "Источник ответил ошибкой \(status)"
-        case .decoding: "Источник вернул ответ в неизвестном формате"
-        case .noSources: "Источники не добавлены"
+            reason.isEmpty ? String(localized: "Источник не отвечает") : String(localized: "Источник не отвечает: \(reason)")
+        case .unauthorized: String(localized: "Источник не принял ключ доступа")
+        case .badResponse(let status): String(localized: "Источник ответил ошибкой \(status)")
+        case .decoding: String(localized: "Источник вернул ответ в неизвестном формате")
+        case .noSources: String(localized: "Источники не добавлены")
         }
     }
 }

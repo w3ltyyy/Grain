@@ -66,7 +66,7 @@ enum MediaLabel {
     /// «2024 · Фантастика» или «Сериал · 2021 · Драма».
     static func meta(_ item: MediaSummary, genres: Int = 1) -> String {
         var parts: [String] = []
-        if item.kind == .tv { parts.append("Сериал") }
+        if item.kind == .tv { parts.append(String(localized: "Сериал")) }
         if let year = item.year { parts.append(String(year)) }
         let names = item.genreIDs.compactMap(GenreNames.label).prefix(genres)
         parts.append(contentsOf: names)

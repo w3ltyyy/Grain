@@ -83,7 +83,7 @@ public actor TorrentEngine {
             case .success:
                 guard await probe.waitUntilReady(port: port, timeout: 10) else {
                     _ = stopNative()
-                    state = .failed("сервер не ответил")
+                    state = .failed(String(localized: "сервер не ответил"))
                     throw EngineError.didNotRespond
                 }
                 state = .running(port: port)
@@ -94,11 +94,11 @@ public actor TorrentEngine {
                 state = .failed(message)
                 throw EngineError.startFailed(message)
             case .unavailable:
-                state = .failed("движок недоступен на этой платформе")
+                state = .failed(String(localized: "движок недоступен на этой платформе"))
                 throw EngineError.unavailableOnThisPlatform
             }
         }
-        state = .failed("нет свободного порта")
+        state = .failed(String(localized: "нет свободного порта"))
         throw EngineError.noFreePort
     }
 

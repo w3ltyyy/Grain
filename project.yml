@@ -14,6 +14,8 @@ settings:
     # главным актором и проверяет это при вызове — проверка роняла
     # приложение на старте. Статические проверки компилятора остаются.
     OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-dynamic-actor-isolation"
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: "1"
 packages:
@@ -44,6 +46,7 @@ targets:
         # Токен каталога приходит из App/Config/Secrets.xcconfig.
         TMDBReadToken: $(TMDB_READ_TOKEN)
         CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru, en]
         # Чёрный экран запуска: перед заставкой не мелькает белое.
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -121,6 +124,8 @@ targets:
         CFBundleDisplayName: Grain
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru, en]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -153,6 +158,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru, en]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -197,6 +203,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         TMDBReadToken: $(TMDB_READ_TOKEN)
         CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru, en]
         LSApplicationCategoryType: public.app-category.entertainment
         NSHumanReadableCopyright: Grain
         NSAppTransportSecurity:

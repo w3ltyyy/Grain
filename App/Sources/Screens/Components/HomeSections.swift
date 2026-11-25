@@ -17,17 +17,17 @@ struct GenreChoice: Identifiable {
     var id: String { name }
 
     static let all: [GenreChoice] = [
-        GenreChoice(name: "Боевики", symbol: "flame.fill", movieID: 28, showID: 10759, tint: Color(hex: 0xF43F5E)),
-        GenreChoice(name: "Комедии", symbol: "face.smiling.inverse", movieID: 35, showID: 35, tint: Color(hex: 0xF59E0B)),
-        GenreChoice(name: "Фантастика", symbol: "sparkles", movieID: 878, showID: 10765, tint: Color(hex: 0x8A5CF6)),
-        GenreChoice(name: "Ужасы", symbol: "moon.stars.fill", movieID: 27, showID: nil, tint: Color(hex: 0x64748B)),
-        GenreChoice(name: "Триллеры", symbol: "eye.fill", movieID: 53, showID: 9648, tint: Color(hex: 0x0EA5E9)),
-        GenreChoice(name: "Драмы", symbol: "theatermasks.fill", movieID: 18, showID: 18, tint: Color(hex: 0xEC4899)),
-        GenreChoice(name: "Мультфильмы", symbol: "wand.and.stars", movieID: 16, showID: 16, tint: Color(hex: 0x22C55E)),
-        GenreChoice(name: "Криминал", symbol: "magnifyingglass", movieID: 80, showID: 80, tint: Color(hex: 0x94A3B8)),
-        GenreChoice(name: "Мелодрамы", symbol: "heart.fill", movieID: 10749, showID: nil, tint: Color(hex: 0xFB7185)),
-        GenreChoice(name: "Приключения", symbol: "map.fill", movieID: 12, showID: 10759, tint: Color(hex: 0x14B8A6)),
-        GenreChoice(name: "Документальное", symbol: "globe.europe.africa.fill", movieID: 99, showID: 99, tint: Color(hex: 0x84CC16)),
+        GenreChoice(name: String(localized: "Боевики"), symbol: "flame.fill", movieID: 28, showID: 10759, tint: Color(hex: 0xF43F5E)),
+        GenreChoice(name: String(localized: "Комедии"), symbol: "face.smiling.inverse", movieID: 35, showID: 35, tint: Color(hex: 0xF59E0B)),
+        GenreChoice(name: String(localized: "Фантастика"), symbol: "sparkles", movieID: 878, showID: 10765, tint: Color(hex: 0x8A5CF6)),
+        GenreChoice(name: String(localized: "Ужасы"), symbol: "moon.stars.fill", movieID: 27, showID: nil, tint: Color(hex: 0x64748B)),
+        GenreChoice(name: String(localized: "Триллеры"), symbol: "eye.fill", movieID: 53, showID: 9648, tint: Color(hex: 0x0EA5E9)),
+        GenreChoice(name: String(localized: "Драмы"), symbol: "theatermasks.fill", movieID: 18, showID: 18, tint: Color(hex: 0xEC4899)),
+        GenreChoice(name: String(localized: "Мультфильмы"), symbol: "wand.and.stars", movieID: 16, showID: 16, tint: Color(hex: 0x22C55E)),
+        GenreChoice(name: String(localized: "Криминал"), symbol: "magnifyingglass", movieID: 80, showID: 80, tint: Color(hex: 0x94A3B8)),
+        GenreChoice(name: String(localized: "Мелодрамы"), symbol: "heart.fill", movieID: 10749, showID: nil, tint: Color(hex: 0xFB7185)),
+        GenreChoice(name: String(localized: "Приключения"), symbol: "map.fill", movieID: 12, showID: 10759, tint: Color(hex: 0x14B8A6)),
+        GenreChoice(name: String(localized: "Документальное"), symbol: "globe.europe.africa.fill", movieID: 99, showID: 99, tint: Color(hex: 0x84CC16)),
     ]
 
     /// Номер жанра для вида; если у вида такого жанра нет — у другого.
@@ -45,7 +45,7 @@ struct GenreRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GShelf("Жанры", spacing: GSpace.m) {
+        GShelf(String(localized: "Жанры"), spacing: GSpace.m) {
             ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
                 NavigationLink(value: Route.genre(index)) {
                     CategoryTile(title: genre.name, symbol: genre.symbol, tint: genre.tint, artKey: "genre-\(genre.name)-\(kind.rawValue)") {
@@ -173,7 +173,7 @@ struct TopTenRow: View {
     var onShowAll: (() -> Void)? = nil
 
     var body: some View {
-        GShelf("Топ-10 сегодня", spacing: GSpace.xl, action: onShowAll) {
+        GShelf(String(localized: "Топ-10 сегодня"), spacing: GSpace.xl, action: onShowAll) {
             ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { index, item in
                 let source = "top-\(item.kind.rawValue)-\(item.id)"
                 NavigationLink(value: Route.title(item, zoom: source)) {
@@ -237,7 +237,7 @@ struct SpotlightCard: View {
     var body: some View {
         let source = "spotlight-\(item.kind.rawValue)-\(item.id)"
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Фильм вечера")
+            GSectionHeader(String(localized: "Фильм вечера"))
             ZStack(alignment: .bottomLeading) {
                 RemoteImage(url: images.url(item.backdropPath, .backdropLarge))
                     .scaleEffect(drift ? 1.08 : 1, anchor: .trailing)
@@ -277,11 +277,11 @@ struct SpotlightCard: View {
                         .frame(maxWidth: 520, alignment: .leading)
                     HStack(spacing: GSpace.s) {
                         NavigationLink(value: Route.title(item, autoplay: item.kind == .movie ? EpisodeTarget(season: 0, episode: 0) : nil)) {
-                            GButtonLabel(title: "Смотреть", symbol: "play.fill", size: .medium)
+                            GButtonLabel(title: String(localized: "Смотреть"), symbol: "play.fill", size: .medium)
                         }
                         .buttonStyle(GButtonStyle(variant: .primary, size: .medium))
                         NavigationLink(value: Route.title(item, zoom: source)) {
-                            GButtonLabel(title: "Подробнее", size: .medium)
+                            GButtonLabel(title: String(localized: "Подробнее"), size: .medium)
                         }
                         .buttonStyle(GButtonStyle(variant: .glass, size: .medium))
                     }
@@ -320,7 +320,7 @@ struct ForYouShelf: View {
     var body: some View {
         let items = model.recommendations.forYou
         if !items.isEmpty {
-            GShelf("Для вас") {
+            GShelf(String(localized: "Для вас")) {
                 ForEach(items) { recommendation in
                     let item = recommendation.item
                     let source = "foryou-\(item.kind.rawValue)-\(item.id)"

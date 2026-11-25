@@ -152,13 +152,13 @@ public enum SegmentGuide {
     /// Кнопка «Пропустить…» в эту секунду: подпись и куда прыгать.
     public static func skip(at time: TimeInterval, in segments: Segments) -> (label: String, target: TimeInterval)? {
         if let recap = segments.recap, time >= recap.lowerBound - 1, time < recap.upperBound - 3 {
-            return ("Пропустить краткое содержание", recap.upperBound)
+            return (String(localized: "Пропустить краткое содержание"), recap.upperBound)
         }
         guard let intro = segments.intro else { return nil }
         // Выученная заставка от серии к серии чуть гуляет — окно шире.
         let lead: TimeInterval = segments.introSource == .learned ? 20 : 1
         if time >= intro.lowerBound - lead, time < intro.upperBound - 3 {
-            return ("Пропустить заставку", intro.upperBound)
+            return (String(localized: "Пропустить заставку"), intro.upperBound)
         }
         return nil
     }

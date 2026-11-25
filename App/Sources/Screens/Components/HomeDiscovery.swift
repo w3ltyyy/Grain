@@ -11,9 +11,9 @@ enum HomeKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: "Всё"
-        case .movies: "Фильмы"
-        case .shows: "Сериалы"
+        case .all: String(localized: "Всё")
+        case .movies: String(localized: "Фильмы")
+        case .shows: String(localized: "Сериалы")
         }
     }
 
@@ -38,31 +38,31 @@ struct Mood: Identifiable, Hashable {
     var id: String { name }
 
     static let all: [Mood] = [
-        Mood(name: "Уютный вечер", symbol: "sofa.fill",
+        Mood(name: String(localized: "Уютный вечер"), symbol: "sofa.fill",
              colors: [Color(hex: 0xF97316), Color(hex: 0xEC4899), Color(hex: 0x7C3AED)],
              filter: DiscoverFilter(genres: [.init(movie: 35, show: 35), .init(movie: 10749, show: nil), .init(movie: 10751, show: 10751)], minRating: 6.5)),
-        Mood(name: "Адреналин", symbol: "bolt.fill",
+        Mood(name: String(localized: "Адреналин"), symbol: "bolt.fill",
              colors: [Color(hex: 0xEF4444), Color(hex: 0xF59E0B), Color(hex: 0x1C1917)],
              filter: DiscoverFilter(genres: [.init(movie: 28, show: 10759), .init(movie: 53, show: nil)], minRating: 6.5)),
-        Mood(name: "Мозговынос", symbol: "brain.head.profile",
+        Mood(name: String(localized: "Мозговынос"), symbol: "brain.head.profile",
              colors: [Color(hex: 0x6366F1), Color(hex: 0x06B6D4), Color(hex: 0x1E1B4B)],
              filter: DiscoverFilter(genres: [.init(movie: 878, show: 10765), .init(movie: 9648, show: 9648)], minRating: 7)),
-        Mood(name: "Шедевры", symbol: "crown.fill",
+        Mood(name: String(localized: "Шедевры"), symbol: "crown.fill",
              colors: [Color(hex: 0xFACC15), Color(hex: 0xB45309), Color(hex: 0x292524)],
              filter: DiscoverFilter(minRating: 8, sort: .rating, minVotes: 3000)),
-        Mood(name: "Страшно", symbol: "moon.haze.fill",
+        Mood(name: String(localized: "Страшно"), symbol: "moon.haze.fill",
              colors: [Color(hex: 0x334155), Color(hex: 0x16A34A), Color(hex: 0x020617)],
              filter: DiscoverFilter(genres: [.init(movie: 27, show: nil)], minRating: 6)),
-        Mood(name: "Корейская волна", symbol: "sparkle",
+        Mood(name: String(localized: "Корейская волна"), symbol: "sparkle",
              colors: [Color(hex: 0xF472B6), Color(hex: 0x2DD4BF), Color(hex: 0x312E81)],
              filter: DiscoverFilter(minRating: 7, country: "KR")),
-        Mood(name: "Аниме", symbol: "wand.and.stars",
+        Mood(name: String(localized: "Аниме"), symbol: "wand.and.stars",
              colors: [Color(hex: 0xD946EF), Color(hex: 0x3B82F6), Color(hex: 0x0F172A)],
              filter: DiscoverFilter(genres: [.init(movie: 16, show: 16)], minRating: 7.5, country: "JP")),
-        Mood(name: "Наше кино", symbol: "film.stack.fill",
+        Mood(name: String(localized: "Наше кино"), symbol: "film.stack.fill",
              colors: [Color(hex: 0x2563EB), Color(hex: 0xDC2626), Color(hex: 0x172554)],
              filter: DiscoverFilter(minRating: 6.5, country: "RU")),
-        Mood(name: "Ностальгия 90-х", symbol: "tv.fill",
+        Mood(name: String(localized: "Ностальгия 90-х"), symbol: "tv.fill",
              colors: [Color(hex: 0x14B8A6), Color(hex: 0xA855F7), Color(hex: 0x1E293B)],
              filter: DiscoverFilter(years: 1990...1999, minRating: 7)),
     ]
@@ -82,10 +82,10 @@ struct KindSwitcher: View {
             Spacer(minLength: 0)
             // Не помещается с подписью (телефон) — остаётся значок с числом.
             ViewThatFits(in: .horizontal) {
-                GChip("Фильтры", symbol: "slider.horizontal.3", isSelected: activeFilters > 0,
+                GChip(String(localized: "Фильтры"), symbol: "slider.horizontal.3", isSelected: activeFilters > 0,
                       count: activeFilters > 0 ? activeFilters : nil, action: onFilters)
                 GIconButton("slider.horizontal.3", variant: activeFilters > 0 ? .primary : .secondary,
-                            help: "Фильтры", action: onFilters)
+                            help: String(localized: "Фильтры"), action: onFilters)
                     .overlay(alignment: .topTrailing) {
                         if activeFilters > 0 {
                             Text("\(activeFilters)")
@@ -112,7 +112,7 @@ struct MoodRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GShelf("Под настроение", spacing: GSpace.m) {
+        GShelf(String(localized: "Под настроение"), spacing: GSpace.m) {
             ForEach(Mood.all) { mood in
                 Button { onSelect(mood) } label: {
                     CategoryTile(title: mood.name, symbol: mood.symbol, tint: mood.colors[0],
@@ -171,13 +171,13 @@ struct RouletteCard: View {
                     HStack(spacing: GSpace.s) {
                         if let landed {
                             NavigationLink(value: Route.title(landed)) {
-                                GButtonLabel(title: "Открыть", symbol: "play.fill", size: .medium)
+                                GButtonLabel(title: String(localized: "Открыть"), symbol: "play.fill", size: .medium)
                             }
                             .buttonStyle(GButtonStyle(variant: .primary, size: .medium))
                             .transition(.scale.combined(with: .opacity))
                         }
                         Button { Task { await spin() } } label: {
-                            GButtonLabel(title: landed == nil ? "Крутить" : "Ещё", symbol: "dice.fill", size: .medium)
+                            GButtonLabel(title: landed == nil ? String(localized: "Крутить") : String(localized: "Ещё"), symbol: "dice.fill", size: .medium)
                                 .symbolEffect(.rotate, value: spins)
                         }
                         .buttonStyle(GButtonStyle(variant: landed == nil ? .primary : .glass, size: .medium))
@@ -237,7 +237,7 @@ struct RouletteCard: View {
     }
 
     private func meta(_ item: MediaSummary) -> String {
-        var parts = [item.kind == .movie ? "Фильм" : "Сериал"]
+        var parts = [item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")]
         if let year = item.year { parts.append(String(year)) }
         if item.voteAverage > 0 { parts.append("★ " + String(format: "%.1f", item.voteAverage)) }
         return parts.joined(separator: " · ")
@@ -285,18 +285,18 @@ struct FilterSheet: View {
     static let eras: [Era] = {
         let now = Calendar.current.component(.year, from: Date())
         return [
-            Era(title: "Новинки", years: (now - 1)...now),
-            Era(title: "2020-е", years: 2020...2029),
-            Era(title: "2010-е", years: 2010...2019),
-            Era(title: "2000-е", years: 2000...2009),
-            Era(title: "90-е", years: 1990...1999),
-            Era(title: "Классика", years: 1920...1989),
+            Era(title: String(localized: "Новинки"), years: (now - 1)...now),
+            Era(title: String(localized: "2020-е"), years: 2020...2029),
+            Era(title: String(localized: "2010-е"), years: 2010...2019),
+            Era(title: String(localized: "2000-е"), years: 2000...2009),
+            Era(title: String(localized: "90-е"), years: 1990...1999),
+            Era(title: String(localized: "Классика"), years: 1920...1989),
         ]
     }()
 
     static let countries: [(code: String, name: String)] = [
-        ("RU", "Россия"), ("US", "США"), ("GB", "Британия"), ("KR", "Корея"), ("JP", "Япония"),
-        ("FR", "Франция"), ("ES", "Испания"), ("TR", "Турция"), ("IN", "Индия"), ("DE", "Германия"),
+        ("RU", String(localized: "Россия")), ("US", String(localized: "США")), ("GB", String(localized: "Британия")), ("KR", String(localized: "Корея")), ("JP", String(localized: "Япония")),
+        ("FR", String(localized: "Франция")), ("ES", String(localized: "Испания")), ("TR", String(localized: "Турция")), ("IN", String(localized: "Индия")), ("DE", String(localized: "Германия")),
     ]
 
     static let ratings: [Double] = [6, 7, 8]
@@ -315,7 +315,7 @@ struct FilterSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GSpace.xl + 2) {
-                GSheetHeader("Фильтры", subtitle: activeCount == 0 ? "Ничего не выбрано" : "Выбрано условий: \(activeCount)") {
+                GSheetHeader(String(localized: "Фильтры"), subtitle: activeCount == 0 ? String(localized: "Ничего не выбрано") : String(localized: "Выбрано условий: \(activeCount)")) {
                     dismiss()
                 }
                 .contentTransition(.numericText())
@@ -331,7 +331,7 @@ struct FilterSheet: View {
                     }
                 }
                 section("Рейтинг") {
-                    chips(Self.ratings, title: { "от \(Int($0))" }, symbol: { _ in "star.fill" }, isOn: { draft.minRating == $0 }) { value in
+                    chips(Self.ratings, title: { String(localized: "от \(Int($0))") }, symbol: { _ in "star.fill" }, isOn: { draft.minRating == $0 }) { value in
                         draft.minRating = draft.minRating == value ? nil : value
                     }
                 }
@@ -352,14 +352,14 @@ struct FilterSheet: View {
         .background(GColor.elevated)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: GSpace.m) {
-                GButton("Сбросить", variant: .ghost, size: .large) {
+                GButton(String(localized: "Сбросить"), variant: .ghost, size: .large) {
                     withAnimation(Motion.spring) {
                         draft = DiscoverFilter()
                         draftKind = .all
                     }
                 }
                 .disabled(activeCount == 0)
-                GButton(activeCount == 0 ? "Показать всё" : "Показать", symbol: "sparkles", variant: .primary,
+                GButton(activeCount == 0 ? String(localized: "Показать всё") : String(localized: "Показать"), symbol: "sparkles", variant: .primary,
                         size: .large, fullWidth: true) {
                     filter = draft
                     kind = draftKind
@@ -386,9 +386,9 @@ struct FilterSheet: View {
 
     static func sortTitle(_ sort: DiscoverFilter.Sort) -> String {
         switch sort {
-        case .popular: "Популярные"
-        case .rating: "С высоким рейтингом"
-        case .newest: "Новые"
+        case .popular: String(localized: "Популярные")
+        case .rating: String(localized: "С высоким рейтингом")
+        case .newest: String(localized: "Новые")
         }
     }
 
@@ -485,7 +485,7 @@ struct DiscoverResults: View {
                 .padding(.horizontal, 16)
             } else if items.isEmpty, !loading {
                 ContentUnavailableView(
-                    failed ? "Каталог не ответил" : "Ничего не нашлось",
+                    failed ? String(localized: "Каталог не ответил") : String(localized: "Ничего не нашлось"),
                     systemImage: failed ? "wifi.exclamationmark" : "sparkle.magnifyingglass",
                     description: Text(failed ? "Потяните вниз, чтобы повторить." : "Попробуйте ослабить условия.")
                 )
@@ -515,7 +515,7 @@ struct DiscoverResults: View {
     }
 
     private var summary: String {
-        var parts: [String] = [kind == .all ? "Фильмы и сериалы" : kind.title]
+        var parts: [String] = [kind == .all ? String(localized: "Фильмы и сериалы") : kind.title]
         let genres = filter.genres.compactMap { genre in
             GenreChoice.all.first { $0.movieID == genre.movie && $0.showID == genre.show }?.name.lowercased()
         }
@@ -523,7 +523,7 @@ struct DiscoverResults: View {
         if let years = filter.years {
             parts.append(FilterSheet.eras.first { $0.years == years }?.title.lowercased() ?? "\(years.lowerBound)–\(years.upperBound)")
         }
-        if let rating = filter.minRating { parts.append("от \(String(format: "%g", rating))★") }
+        if let rating = filter.minRating { parts.append(String(localized: "от \(String(format: "%g", rating))★")) }
         if let country = filter.country, let name = FilterSheet.countries.first(where: { $0.code == country })?.name {
             parts.append(name)
         }

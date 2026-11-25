@@ -9,7 +9,7 @@ struct ProvidersShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Где посмотреть")
+            GSectionHeader(String(localized: "Где посмотреть"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: GSpace.s) {
                     ForEach(providers.services.prefix(12)) { service in

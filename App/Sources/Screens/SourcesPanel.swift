@@ -145,9 +145,9 @@ struct SourcesPanel: View {
             Text("Новый источник")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(GColor.textPrimary)
-            GTextField("Адрес", text: $address, symbol: "link") { add() }
+            GTextField(String(localized: "Адрес"), text: $address, symbol: "link") { add() }
                 .urlEntry()
-            GTextField("Ключ доступа, если требуется", text: $key, symbol: "key.fill") { add() }
+            GTextField(String(localized: "Ключ доступа, если требуется"), text: $key, symbol: "key.fill") { add() }
                 .urlEntry()
             if let error {
                 Label(error, systemImage: "exclamationmark.circle.fill")
@@ -156,7 +156,7 @@ struct SourcesPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
-            GButton("Добавить", variant: .primary, size: .large, fullWidth: true, isLoading: adding) { add() }
+            GButton(String(localized: "Добавить"), variant: .primary, size: .large, fullWidth: true, isLoading: adding) { add() }
                 .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainRelease
 import GrainCore
 import GrainPlayer
 
@@ -234,7 +235,7 @@ private struct MacMiniPlayer: View {
                     Text(request.title)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
-                    if let label = request.episodeLabel ?? request.voice {
+                    if let label = request.episodeLabel ?? request.voice.map(VoiceIdentity.display) {
                         Text(label)
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.7))

@@ -122,7 +122,7 @@ public struct JacRedIndexer: Indexer, Sendable {
         components?.queryItems = items
 
         guard let url = components?.url else {
-            throw IndexerError.unreachable("некорректный адрес")
+            throw IndexerError.unreachable(String(localized: "некорректный адрес"))
         }
 
         var request = URLRequest(url: url)
@@ -158,7 +158,7 @@ public struct JacRedIndexer: Indexer, Sendable {
                 throw IndexerError.unreachable(Self.describe(error))
             }
         }
-        throw IndexerError.unreachable(lastError.map(Self.describe) ?? "нет ответа")
+        throw IndexerError.unreachable(lastError.map(Self.describe) ?? String(localized: "нет ответа"))
     }
 
     static func isRetryable(_ error: URLError) -> Bool {
@@ -172,12 +172,12 @@ public struct JacRedIndexer: Indexer, Sendable {
     static func describe(_ error: Error) -> String {
         guard let error = error as? URLError else { return error.localizedDescription }
         switch error.code {
-        case .timedOut: return "превышено время ожидания"
-        case .notConnectedToInternet, .dataNotAllowed: return "нет подключения к интернету"
-        case .cannotFindHost, .dnsLookupFailed: return "адрес не найден"
-        case .cannotConnectToHost: return "сервер не принимает соединения"
-        case .networkConnectionLost: return "соединение прервано"
-        case .secureConnectionFailed, .serverCertificateUntrusted: return "не удалось установить защищённое соединение"
+        case .timedOut: return String(localized: "превышено время ожидания")
+        case .notConnectedToInternet, .dataNotAllowed: return String(localized: "нет подключения к интернету")
+        case .cannotFindHost, .dnsLookupFailed: return String(localized: "адрес не найден")
+        case .cannotConnectToHost: return String(localized: "сервер не принимает соединения")
+        case .networkConnectionLost: return String(localized: "соединение прервано")
+        case .secureConnectionFailed, .serverCertificateUntrusted: return String(localized: "не удалось установить защищённое соединение")
         default: return error.localizedDescription
         }
     }

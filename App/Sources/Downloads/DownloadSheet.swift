@@ -100,7 +100,7 @@ struct DownloadSheet: View {
             if choosing, let options {
                 WatchSheet(title: item.title, item: item, options: options, target: nil,
                            expanded: true, framePath: item.backdropPath, perEpisode: isShow,
-                           actionTitle: "Выбрать", actionSymbol: "checkmark",
+                           actionTitle: String(localized: "Выбрать"), actionSymbol: "checkmark",
                            onBack: { show(choosing: false) }, initial: choice) { voice, tier in
                     choice = .init(voiceKey: voice.identity.key, tier: tier.tier)
                     notice = nil
@@ -186,7 +186,7 @@ struct DownloadSheet: View {
                     .foregroundStyle(GColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                GButton("Повторить", variant: .secondary, size: .small) {
+                GButton(String(localized: "Повторить"), variant: .secondary, size: .small) {
                     self.error = nil
                     attempt += 1
                 }
@@ -234,7 +234,7 @@ struct DownloadSheet: View {
                 Spacer()
                 if !selectable.isEmpty {
                     let all = selectable.allSatisfy(selected.contains)
-                    GButton(all ? "Снять выбор" : "Выбрать сезон", variant: .secondary, size: .small) {
+                    GButton(all ? String(localized: "Снять выбор") : String(localized: "Выбрать сезон"), variant: .secondary, size: .small) {
                         withAnimation(GMotion.snappy) {
                             if all { selected.subtract(selectable) } else { selected.formUnion(selectable) }
                         }
@@ -313,11 +313,11 @@ struct DownloadSheet: View {
 
     /// «Скачать 5 серий · 12 ГБ».
     private var buttonTitle: String {
-        guard pick != nil else { return "Скачать" }
-        guard isShow else { return "Скачать · \(WatchSheet.sizeLabel(expectedBytes))" }
-        guard !pending.isEmpty else { return "Выберите серии" }
+        guard pick != nil else { return String(localized: "Скачать") }
+        guard isShow else { return String(localized: "Скачать · \(WatchSheet.sizeLabel(expectedBytes))") }
+        guard !pending.isEmpty else { return String(localized: "Выберите серии") }
         let count = pending.count
-        return "Скачать \(count) \(Plural.form(count, "серию", "серии", "серий")) · ≈\(WatchSheet.sizeLabel(expectedBytes))"
+        return String(localized: "Скачать \(count) \(Plural.form(count, "серию", "серии", "серий")) · ≈\(WatchSheet.sizeLabel(expectedBytes))")
     }
 
     // MARK: - Данные
@@ -337,7 +337,7 @@ struct DownloadSheet: View {
             let built = build(from: found, season: isShow ? season : nil, episode: nil)
             withAnimation(GMotion.snappy) {
                 options = built
-                error = built.isEmpty ? "Раздач не найдено" : nil
+                error = built.isEmpty ? String(localized: "Раздач не найдено") : nil
             }
         } catch is CancellationError {
         } catch let failure as IndexerErrorMessage {
@@ -406,7 +406,7 @@ struct DownloadSheet: View {
             withAnimation(GMotion.snappy) {
                 selected = Set(missing)
                 let list = missing.map { seasons.count > 1 ? "S\($0.season)E\($0.episode)" : "\($0.episode)" }
-                notice = "В этом переводе нет серий: \(list.joined(separator: ", "))"
+                notice = String(localized: "В этом переводе нет серий: \(list.joined(separator: ", "))")
             }
             return
         }
@@ -420,7 +420,7 @@ struct DownloadSheet: View {
             item: item, candidate: tier.best, target: target, voice: voice.identity.label,
             alternates: Array(tier.alternatives.prefix(5)), reserves: [], runtime: runtime
         )
-        let quality = [voice.identity.label, tier.tier.label].joined(separator: " · ")
+        let quality = [voice.identity.displayLabel, tier.tier.label].joined(separator: " · ")
         return DownloadPlan(
             session: session,
             details: target.map { PlaybackBuilder.label(season: $0.season, episode: $0.episode) } ?? quality,
@@ -444,7 +444,7 @@ struct SourceRow: View {
                 SignalBars(level: SourceHealth.level(seeders: tier.peakSeeders, health: tier.health), size: 18)
                     .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(voice.identity.label)
+                    Text(voice.identity.displayLabel)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(GColor.textPrimary)
                         .lineLimit(1)
@@ -523,14 +523,14 @@ private struct EpisodePickRow: View {
     }
 
     private var detail: String {
-        if isFuture, let date = episode.airDate.flatMap(ReleaseDate.parse) { return "Выйдет \(ReleaseDate.short(date))" }
+        if isFuture, let date = episode.airDate.flatMap(ReleaseDate.parse) { return String(localized: "Выйдет \(ReleaseDate.short(date))") }
         switch record?.status {
-        case .finished: return "Загружено"
-        case .downloading: return "Загрузка \(Int((record?.fraction ?? 0) * 100)) %"
-        case .queued: return "В очереди"
-        case .paused: return "Пауза"
+        case .finished: return String(localized: "Загружено")
+        case .downloading: return String(localized: "Загрузка \(Int((record?.fraction ?? 0) * 100)) %")
+        case .queued: return String(localized: "В очереди")
+        case .paused: return String(localized: "Пауза")
         case .failed(let message): return message
-        case nil: return episode.runtime.map { "\($0) мин" } ?? " "
+        case nil: return episode.runtime.map { String(localized: "\($0) мин") } ?? " "
         }
     }
 
@@ -640,13 +640,13 @@ private struct MovieRecordControls: View {
             }
             HStack(spacing: GSpace.s) {
                 if !record.isFinished {
-                    GButton(record.isActive ? "Пауза" : "Продолжить",
+                    GButton(record.isActive ? String(localized: "Пауза") : String(localized: "Продолжить"),
                             symbol: record.isActive ? "pause.fill" : "arrow.down",
                             variant: .secondary, size: .large, fullWidth: true) {
                         record.isActive ? model.downloads.pause(record) : model.downloads.resume(record)
                     }
                 }
-                GButton("Удалить", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                GButton(String(localized: "Удалить"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
                     withAnimation(GMotion.snappy) { model.downloads.delete(record) }
                 }
             }

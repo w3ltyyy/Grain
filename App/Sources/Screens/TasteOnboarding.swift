@@ -18,10 +18,10 @@ struct TasteOnboarding: View {
 
         var title: String {
             switch self {
-            case .dubbing: "Официальный дубляж"
-            case .voiceOver: "Закадровый перевод"
-            case .original: "Оригинал"
-            case .any: "Любой"
+            case .dubbing: String(localized: "Официальный дубляж")
+            case .voiceOver: String(localized: "Закадровый перевод")
+            case .original: String(localized: "Оригинал")
+            case .any: String(localized: "Любой")
             }
         }
 
@@ -155,10 +155,10 @@ struct TasteOnboarding: View {
 
     private var dock: some View {
         VStack(spacing: GSpace.s) {
-            GButton(step + 1 < stepCount ? "Далее" : "Готово", variant: .primary, size: .large, fullWidth: true) {
+            GButton(step + 1 < stepCount ? String(localized: "Далее") : String(localized: "Готово"), variant: .primary, size: .large, fullWidth: true) {
                 if step + 1 < stepCount { step += 1 } else { finish(skipping: false) }
             }
-            GButton("Пропустить", variant: .ghost, size: .medium) { finish(skipping: true) }
+            GButton(String(localized: "Пропустить"), variant: .ghost, size: .medium) { finish(skipping: true) }
         }
         .frame(maxWidth: GPlatform.isMac ? 360 : .infinity)
         .padding(.horizontal, GSpace.gutter + 4)

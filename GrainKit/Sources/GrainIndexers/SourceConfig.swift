@@ -73,10 +73,10 @@ public struct SourceProbe: Sendable {
 
         public var message: String {
             switch self {
-            case .badAddress: "Некорректный адрес"
-            case .unreachable: "Адрес не отвечает"
-            case .unknown: "Формат не распознан. Поддерживаются JacRed, Torznab и дополнения Stremio"
-            case .unauthorized: "Неверный ключ доступа"
+            case .badAddress: String(localized: "Некорректный адрес")
+            case .unreachable: String(localized: "Адрес не отвечает")
+            case .unknown: String(localized: "Формат не распознан. Поддерживаются JacRed, Torznab и дополнения Stremio")
+            case .unauthorized: String(localized: "Неверный ключ доступа")
             }
         }
     }

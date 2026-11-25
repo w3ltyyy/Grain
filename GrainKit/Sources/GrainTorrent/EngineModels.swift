@@ -17,11 +17,11 @@ public enum TorrentStatus: Int, Sendable, Codable {
 
     public var label: String {
         switch self {
-        case .added: "Добавлено"
-        case .gettingInfo: "Получаем сведения о раздаче"
-        case .preload: "Набираем буфер"
-        case .working: "Готово"
-        case .closed: "Закрыто"
+        case .added: String(localized: "Добавлено")
+        case .gettingInfo: String(localized: "Получаем сведения о раздаче")
+        case .preload: String(localized: "Набираем буфер")
+        case .working: String(localized: "Готово")
+        case .closed: String(localized: "Закрыто")
         }
     }
 }

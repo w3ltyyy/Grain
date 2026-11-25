@@ -56,7 +56,7 @@ struct EpisodeSheet: View {
     /// Серия ещё не вышла: искать раздачи незачем.
     private var releaseTitle: String? {
         guard ReleaseDate.isFuture(episode.airDate), let date = episode.airDate.flatMap(ReleaseDate.parse) else { return nil }
-        return "Выйдет \(ReleaseDate.short(date))"
+        return String(localized: "Выйдет \(ReleaseDate.short(date))")
     }
 
     /// Предложенный запуск и, если пришлось отступить от запомненного, почему.
@@ -66,13 +66,13 @@ struct EpisodeSheet: View {
             if let voice = options.voice(remembered.voiceKey),
                let tier = voice.tier(remembered.tier) ?? voice.tier(voice.recommendedTier) ?? voice.tiers.first {
                 let notice = tier.tier != remembered.tier
-                    ? "\(remembered.tier.label) для этой серии нет"
+                    ? String(localized: "\(remembered.tier.label) для этой серии нет")
                     : nil
                 return (voice, tier, notice)
             }
             let fallbackTier = first.tier(first.recommendedTier) ?? first.tiers[0]
             let name = Self.voiceName(remembered.voiceKey)
-            return (first, fallbackTier, "Перевод «\(name)» для этой серии не найден")
+            return (first, fallbackTier, String(localized: "Перевод «\(name)» для этой серии не найден"))
         }
         let tier = first.tier(first.recommendedTier) ?? first.tiers[0]
         return (first, tier, nil)
@@ -157,8 +157,8 @@ struct EpisodeSheet: View {
     }
 
     private var subtitle: String {
-        var parts = ["Сезон \(episode.seasonNumber)", "Серия \(episode.episodeNumber)"]
-        if let runtime = episode.runtime, runtime > 0 { parts.append("\(runtime) мин") }
+        var parts = [String(localized: "Сезон \(episode.seasonNumber)"), String(localized: "Серия \(episode.episodeNumber)")]
+        if let runtime = episode.runtime, runtime > 0 { parts.append(String(localized: "\(runtime) мин")) }
         return parts.joined(separator: " · ")
     }
 
@@ -174,7 +174,7 @@ struct EpisodeSheet: View {
                     Text("Загружено")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(GColor.textPrimary)
-                    Text([local.voice, DownloadText.size(local.totalBytes)].compactMap { $0 }.joined(separator: " · "))
+                    Text([local.voice.map(VoiceIdentity.display), DownloadText.size(local.totalBytes)].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 14, weight: .medium).monospacedDigit())
                         .foregroundStyle(GColor.textSecondary)
                         .lineLimit(1)
@@ -189,7 +189,7 @@ struct EpisodeSheet: View {
                     .foregroundStyle(GColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                GButton("Повторить", variant: .secondary, size: .small) {
+                GButton(String(localized: "Повторить"), variant: .secondary, size: .small) {
                     self.error = nil
                     attempt += 1
                 }
@@ -226,11 +226,11 @@ struct EpisodeSheet: View {
                 HStack(spacing: GSpace.s) {
                     Button {
                         if let local { play(local, fromStart: false) } else { onResume(progress) }
-                    } label: { label("Продолжить с \(Self.clock(position))", "play.fill") }
+                    } label: { label(String(localized: "Продолжить с \(Self.clock(position))"), "play.fill") }
                         .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
                     downloadButton
                 }
-                GButton(voiceMissing && local == nil ? "Выбрать перевод" : "Смотреть сначала",
+                GButton(voiceMissing && local == nil ? String(localized: "Выбрать перевод") : String(localized: "Смотреть сначала"),
                         variant: .secondary, size: .large, fullWidth: true) {
                     primary()
                 }
@@ -245,7 +245,7 @@ struct EpisodeSheet: View {
                 let ready = suggestion != nil || local != nil
                 HStack(spacing: GSpace.s) {
                     Button { primary() } label: {
-                        label(choose ? "Выбрать перевод" : "Смотреть", choose ? "waveform" : "play.fill")
+                        label(choose ? String(localized: "Выбрать перевод") : String(localized: "Смотреть"), choose ? "waveform" : "play.fill")
                     }
                     .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56, isDimmed: !ready))
                     .disabled(!ready)
@@ -335,7 +335,7 @@ struct EpisodeSheet: View {
             let loaded = try await load()
             withAnimation(GMotion.snappy) {
                 options = loaded
-                if loaded.isEmpty { error = "Раздач для этой серии нет" }
+                if loaded.isEmpty { error = String(localized: "Раздач для этой серии нет") }
             }
         } catch is CancellationError {
         } catch let failure as IndexerErrorMessage {
@@ -346,7 +346,7 @@ struct EpisodeSheet: View {
     }
 
     private static func voiceName(_ key: String) -> String {
-        key.hasPrefix("studio:") ? String(key.dropFirst("studio:".count)).capitalized : "выбранный"
+        key.hasPrefix("studio:") ? String(key.dropFirst("studio:".count)).capitalized : String(localized: "выбранный")
     }
 
     static func clock(_ seconds: TimeInterval) -> String { PlayerTime.format(seconds) }

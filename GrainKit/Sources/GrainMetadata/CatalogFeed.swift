@@ -10,14 +10,14 @@ public enum CatalogFeed: String, Sendable, Hashable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .trendingWeek: "Тренды недели"
-        case .trendingDay: "Топ сегодня"
-        case .popularMovies: "Популярные фильмы"
-        case .popularShows: "Популярные сериалы"
-        case .topMovies: "Лучшие фильмы всех времён"
-        case .topShows: "Лучшие сериалы"
-        case .nowPlaying: "Сейчас в кино"
-        case .airing: "Сейчас выходят"
+        case .trendingWeek: String(localized: "Тренды недели")
+        case .trendingDay: String(localized: "Топ сегодня")
+        case .popularMovies: String(localized: "Популярные фильмы")
+        case .popularShows: String(localized: "Популярные сериалы")
+        case .topMovies: String(localized: "Лучшие фильмы всех времён")
+        case .topShows: String(localized: "Лучшие сериалы")
+        case .nowPlaying: String(localized: "Сейчас в кино")
+        case .airing: String(localized: "Сейчас выходят")
         }
     }
 

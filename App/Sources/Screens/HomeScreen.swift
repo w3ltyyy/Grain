@@ -44,8 +44,8 @@ struct HomeScreen: View {
         NavigationStack(path: $path) {
             Group {
                 if let error, rows.isEmpty {
-                    GEmptyState("Каталог недоступен", symbol: "wifi.exclamationmark", message: error, art: .offline,
-                                actionTitle: "Повторить") { Task { await load() } }
+                    GEmptyState(String(localized: "Каталог недоступен"), symbol: "wifi.exclamationmark", message: error, art: .offline,
+                                actionTitle: String(localized: "Повторить")) { Task { await load() } }
                         .frame(maxHeight: .infinity)
                 } else {
                     GeometryReader { proxy in
@@ -73,7 +73,7 @@ struct HomeScreen: View {
                                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                                 } else {
                                     DiscoverResults(
-                                        kind: kind, filter: filter, title: moodName ?? "Подборка", zoom: zoom
+                                        kind: kind, filter: filter, title: moodName ?? String(localized: "Подборка"), zoom: zoom
                                     ) {
                                         withAnimation(Motion.spring) {
                                             filter = DiscoverFilter()
@@ -204,7 +204,7 @@ struct HomeScreen: View {
             if kind != .movies {
                 if let row = rows.first(where: { $0.id == "shows" }) { shelf(row) }
                 if !airing.isEmpty {
-                    WideShelf(title: "Сейчас выходят", id: "airing",
+                    WideShelf(title: String(localized: "Сейчас выходят"), id: "airing",
                               items: airing.filter { $0.backdropPath != nil },
                               images: model.images, zoom: zoom, onShowAll: showAll(.airing))
                 }
@@ -215,7 +215,7 @@ struct HomeScreen: View {
             if kind != .shows {
                 if let row = rows.first(where: { $0.id == "movies" }) { shelf(row) }
                 if !nowPlaying.isEmpty {
-                    WideShelf(title: "Сейчас в кино", id: "cinema",
+                    WideShelf(title: String(localized: "Сейчас в кино"), id: "cinema",
                               items: nowPlaying, images: model.images, zoom: zoom, onShowAll: showAll(.nowPlaying))
                 }
             }
@@ -224,11 +224,11 @@ struct HomeScreen: View {
                     .id(kind)
             }
             if kind == .all, let similar = model.recommendations.similar {
-                shelf(Row(id: "similar", title: "Похоже на «\(similar.seed.title)»",
+                shelf(Row(id: "similar", title: String(localized: "Похоже на «\(similar.seed.title)»"),
                           items: similar.items))
             }
             if kind != .movies, !topShows.isEmpty {
-                shelf(Row(id: "topShows", title: "Лучшие сериалы",
+                shelf(Row(id: "topShows", title: String(localized: "Лучшие сериалы"),
                           items: topShows, feed: .topShows))
             }
             if kind != .shows, let row = rows.first(where: { $0.id == "top" }) { shelf(row) }
@@ -256,7 +256,7 @@ struct HomeScreen: View {
             entry.progress.item.map { kind.allows($0.kind) } ?? (kind != .movies)
         }
         if !items.isEmpty {
-            GShelf("Продолжить просмотр") {
+            GShelf(String(localized: "Продолжить просмотр")) {
                 ForEach(items) { item in
                     NavigationLink(value: route(for: item)) {
                         ContinueCard(item: item, images: model.images)
@@ -289,7 +289,7 @@ struct HomeScreen: View {
     private var watchlistShelf: some View {
         let items = model.watchlist.items.filter { kind.allows($0.kind) }
         if !items.isEmpty {
-            GShelf("Буду смотреть") {
+            GShelf(String(localized: "Буду смотреть")) {
                 ForEach(items) { item in
                     let source = "watchlist-\(item.kind.rawValue)-\(item.id)"
                     NavigationLink(value: Route.title(item, zoom: source)) {
@@ -369,11 +369,11 @@ struct HomeScreen: View {
             let hot = try await trending
             let best = (try? await top) ?? []
             let loaded = [
-                Row(id: "shows", title: "Популярные сериалы",
+                Row(id: "shows", title: String(localized: "Популярные сериалы"),
                     items: (try? await shows) ?? [], feed: .popularShows),
-                Row(id: "movies", title: "Популярные фильмы",
+                Row(id: "movies", title: String(localized: "Популярные фильмы"),
                     items: (try? await movies) ?? [], feed: .popularMovies),
-                Row(id: "top", title: "Лучшие фильмы всех времён",
+                Row(id: "top", title: String(localized: "Лучшие фильмы всех времён"),
                     items: best, feed: .topMovies),
             ].filter { !$0.items.isEmpty }
             let todayItems = (try? await today) ?? []

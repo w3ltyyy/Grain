@@ -48,8 +48,8 @@ struct CollectionScreen: View {
 
     private var eyebrow: String {
         switch source {
-        case .feed: "Подборка"
-        case .genre: "Жанр"
+        case .feed: String(localized: "Подборка")
+        case .genre: String(localized: "Жанр")
         }
     }
 
@@ -59,7 +59,7 @@ struct CollectionScreen: View {
                 header
                 let kinds = Self.kinds(for: source)
                 if kinds.count > 1 {
-                    GSegmented(kinds, selection: $kind) { $0 == .movie ? "Фильмы" : "Сериалы" }
+                    GSegmented(kinds, selection: $kind) { $0 == .movie ? String(localized: "Фильмы") : String(localized: "Сериалы") }
                         .padding(.horizontal, GSpace.gutter)
                 }
                 grid
@@ -126,7 +126,7 @@ struct CollectionScreen: View {
     @ViewBuilder
     private var grid: some View {
         if let error, items.isEmpty {
-            GEmptyState("Каталог не ответил", symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: "Повторить") {
+            GEmptyState(String(localized: "Каталог не ответил"), symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: String(localized: "Повторить")) {
                 Task { await reload() }
             }
         } else if items.isEmpty {

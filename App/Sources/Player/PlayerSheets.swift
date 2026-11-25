@@ -132,7 +132,7 @@ struct CastSheet: View {
     var body: some View {
         PlayerSheetFrame(title: "На телевизор") {
             if video.castingTo != nil || model.player.airPlayer != nil {
-                GButton("Вернуть на устройство", symbol: "arrow.uturn.backward", variant: .primary, size: .large, fullWidth: true) {
+                GButton(String(localized: "Вернуть на устройство"), symbol: "arrow.uturn.backward", variant: .primary, size: .large, fullWidth: true) {
                     if video.castingTo != nil { video.cast(to: nil) } else { model.player.stopAirPlay() }
                     dismiss()
                 }
@@ -146,7 +146,7 @@ struct CastSheet: View {
                     Text("Разрешите доступ в настройках, чтобы найти телевизор.")
                         .font(.system(size: 15))
                         .foregroundStyle(GColor.textSecondary)
-                    GButton("Открыть настройки", variant: .secondary) {
+                    GButton(String(localized: "Открыть настройки"), variant: .secondary) {
                         if let url = Self.networkSettingsURL { openURL(url) }
                     }
                 }
@@ -172,7 +172,7 @@ struct CastSheet: View {
             dismiss()
         } label: {
             row(symbol: "airplayvideo", title: "AirPlay",
-                detail: available ? nil : "Недоступно для этого файла", selected: false)
+                detail: available ? nil : String(localized: "Недоступно для этого файла"), selected: false)
         }
         .buttonStyle(.pressable(scale: 0.98))
         .disabled(!available)

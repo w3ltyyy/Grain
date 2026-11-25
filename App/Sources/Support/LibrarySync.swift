@@ -218,7 +218,7 @@ final class LibrarySync {
             lastError = nil
             Task { await syncNow() }
         } catch {
-            lastError = "Не удалось сохранить доступ к папке: \(error.localizedDescription)"
+            lastError = String(localized: "Не удалось сохранить доступ к папке: \(error.localizedDescription)")
         }
     }
 
@@ -311,7 +311,7 @@ final class LibrarySync {
             return
         }
         guard let folder = try? resolveFolder() else {
-            if isEnabled { lastError = "Нет доступа к папке — выберите её заново." }
+            if isEnabled { lastError = String(localized: "Нет доступа к папке — выберите её заново.") }
             return
         }
         isSyncing = true
@@ -503,12 +503,12 @@ struct SyncSettings: View {
         if sync.isLinked {
             VStack(alignment: .leading, spacing: GSpace.l) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10, alignment: .top)], spacing: 10) {
-                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: "Это устройство")
+                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: String(localized: "Это устройство"))
                     ForEach(sync.otherDevices, id: \.self) { name in
                         SyncDevice(symbol: Self.symbol(for: name), name: name, note: nil)
                     }
                     Button { pairing = .show } label: {
-                        SyncDevice(symbol: "plus", name: "Добавить", note: nil, accent: true)
+                        SyncDevice(symbol: "plus", name: String(localized: "Добавить"), note: nil, accent: true)
                     }
                     .buttonStyle(.pressable(scale: 0.96))
                 }
@@ -550,7 +550,7 @@ struct SyncSettings: View {
                     .font(.system(size: 14))
                     .foregroundStyle(GColor.textSecondary)
 
-                GButton("Отвязать это устройство", variant: .destructive, size: .large, fullWidth: true) { confirmUnlink = true }
+                GButton(String(localized: "Отвязать это устройство"), variant: .destructive, size: .large, fullWidth: true) { confirmUnlink = true }
             }
         } else {
             VStack(alignment: .leading, spacing: GSpace.l) {
@@ -614,8 +614,8 @@ struct SyncSettings: View {
 
     @ViewBuilder
     private var pairButtons: some View {
-        GButton("Показать код", symbol: "qrcode", variant: .primary, fullWidth: true) { pairing = .show }
-        GButton("У меня есть код", variant: .secondary, fullWidth: true) {
+        GButton(String(localized: "Показать код"), symbol: "qrcode", variant: .primary, fullWidth: true) { pairing = .show }
+        GButton(String(localized: "У меня есть код"), variant: .secondary, fullWidth: true) {
             #if os(iOS)
             pairing = .scan
             #else
@@ -634,9 +634,9 @@ struct SyncSettings: View {
     }
 
     private var statusTitle: String {
-        if sync.isSyncing { return "Синхронизация" }
-        if sync.lastError != nil { return "Ошибка синхронизации" }
-        return sync.lastSync == nil ? "Ещё не синхронизировано" : "Синхронизировано"
+        if sync.isSyncing { return String(localized: "Синхронизация") }
+        if sync.lastError != nil { return String(localized: "Ошибка синхронизации") }
+        return sync.lastSync == nil ? String(localized: "Ещё не синхронизировано") : String(localized: "Синхронизировано")
     }
 
     static func symbol(for name: String) -> String {
@@ -665,10 +665,10 @@ struct SyncSettings: View {
                         .lineLimit(2)
                 }
                 HStack(spacing: GSpace.s) {
-                    GButton("Сейчас", symbol: "arrow.triangle.2.circlepath", variant: .secondary, size: .small,
+                    GButton(String(localized: "Сейчас"), symbol: "arrow.triangle.2.circlepath", variant: .secondary, size: .small,
                             isLoading: sync.isSyncing) { Task { await sync.syncNow() } }
-                    GButton("Другая", variant: .secondary, size: .small) { choose() }
-                    GButton("Отключить", variant: .destructive, size: .small) { sync.disconnect() }
+                    GButton(String(localized: "Другая"), variant: .secondary, size: .small) { choose() }
+                    GButton(String(localized: "Отключить"), variant: .destructive, size: .small) { sync.disconnect() }
                 }
             } else {
                 Text(footer)
@@ -680,13 +680,13 @@ struct SyncSettings: View {
                     // Одним нажатием: папка «Grain» в iCloud Drive создаётся
                     // сама — на iPhone выберите её же.
                     if let drive = Self.iCloudDrive {
-                        GButton("Подключить", variant: .secondary, size: .small) { connectDefault(drive) }
-                        GButton("Другая…", variant: .ghost, size: .small) { choose() }
+                        GButton(String(localized: "Подключить"), variant: .secondary, size: .small) { connectDefault(drive) }
+                        GButton(String(localized: "Другая…"), variant: .ghost, size: .small) { choose() }
                     } else {
-                        GButton("Выбрать папку", variant: .secondary, size: .small) { choose() }
+                        GButton(String(localized: "Выбрать папку"), variant: .secondary, size: .small) { choose() }
                     }
                     #else
-                    GButton("Выбрать папку", variant: .secondary, size: .small) { choose() }
+                    GButton(String(localized: "Выбрать папку"), variant: .secondary, size: .small) { choose() }
                     #endif
                 }
             }
@@ -710,8 +710,8 @@ struct SyncSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Выбрать"
-        panel.message = "Папка для синхронизации — одна и та же на Mac и iPhone"
+        panel.prompt = String(localized: "Выбрать")
+        panel.message = String(localized: "Папка для синхронизации — одна и та же на Mac и iPhone")
         panel.directoryURL = Self.iCloudDrive
         guard panel.runModal() == .OK, let url = panel.url else { return }
         sync.connect(url)
@@ -739,15 +739,15 @@ struct SyncSettings: View {
         if let error = sync.lastError { return error }
         guard let last = sync.lastSync else { return "" }
         let time = last.formatted(date: .omitted, time: .shortened)
-        if sync.otherDevices.isEmpty { return "В \(time)" }
-        return "В \(time)"
+        if sync.otherDevices.isEmpty { return String(localized: "В \(time)") }
+        return String(localized: "В \(time)")
     }
 
     private var footer: String {
         #if os(macOS)
-        "Выберите одну и ту же папку iCloud Drive на всех устройствах."
+        String(localized: "Выберите одну и ту же папку iCloud Drive на всех устройствах.")
         #else
-        "Выберите одну и ту же папку iCloud Drive на всех устройствах."
+        String(localized: "Выберите одну и ту же папку iCloud Drive на всех устройствах.")
         #endif
     }
 }

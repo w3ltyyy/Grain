@@ -40,8 +40,8 @@ final class DownloadManager {
 
         var message: String {
             switch self {
-            case .offline: "Нет подключения к интернету"
-            case .waitingForWiFi: "Ожидание Wi‑Fi"
+            case .offline: String(localized: "Нет подключения к интернету")
+            case .waitingForWiFi: String(localized: "Ожидание Wi‑Fi")
             }
         }
     }
@@ -140,7 +140,7 @@ final class DownloadManager {
         var message: String {
             switch self {
             case .noRoom(let needed, let available):
-                "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file))."
+                String(localized: "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)).")
             }
         }
     }
@@ -552,11 +552,11 @@ enum DownloadFailure: Error {
 
     var message: String {
         switch self {
-        case .noAnswer: "Раздача не отвечает"
-        case .noFile: "Нужной серии в раздаче нет"
-        case .interrupted: "Загрузка прервана"
-        case .noSpace: "Недостаточно места на устройстве"
-        case .rejected: "Раздача недоступна"
+        case .noAnswer: String(localized: "Раздача не отвечает")
+        case .noFile: String(localized: "Нужной серии в раздаче нет")
+        case .interrupted: String(localized: "Загрузка прервана")
+        case .noSpace: String(localized: "Недостаточно места на устройстве")
+        case .rejected: String(localized: "Раздача недоступна")
         }
     }
 }

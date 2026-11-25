@@ -18,6 +18,18 @@ public struct VoiceIdentity: Sendable, Hashable, Codable, Identifiable {
 
     public var id: String { key }
 
+    /// Подпись на языке интерфейса. Сама `label` — всегда русская: она
+    /// хранится в истории и по ней подбирается дорожка.
+    public var displayLabel: String { Self.display(label) }
+
+    public static func display(_ label: String) -> String {
+        for suffix in [" (укр.)"] where label.hasSuffix(suffix) {
+            return display(String(label.dropLast(suffix.count)))
+                + Bundle.main.localizedString(forKey: suffix, value: suffix, table: nil)
+        }
+        return Bundle.main.localizedString(forKey: label, value: label, table: nil)
+    }
+
     /// Назван ли перевод по студии или автору, а не по типу.
     public var isNamed: Bool { key.hasPrefix("studio:") }
 
@@ -158,7 +170,7 @@ public enum QualityTier: Int, Sendable, Codable, CaseIterable, Comparable {
         case .fullHD: "Full HD"
         case .hd: "HD"
         case .sd: "SD"
-        case .unknown: "Не указано"
+        case .unknown: String(localized: "Не указано")
         }
     }
 

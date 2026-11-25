@@ -231,8 +231,8 @@ struct HomeShowcase: View {
     }
 
     private func eyebrow(_ item: MediaSummary) -> String {
-        let kind = item.kind == .movie ? "Фильм" : "Сериал"
-        return "\(kind) · №\(index + 1) в трендах недели"
+        let kind = item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")
+        return String(localized: "\(kind) · №\(index + 1) в трендах недели")
     }
 
     /// Логотип, а если его нет — название крупно.
@@ -293,16 +293,16 @@ struct HomeShowcase: View {
                 autoplay: item.kind == .movie ? EpisodeTarget(season: 0, episode: 0) : nil,
                 zoom: source
             )) {
-                GButtonLabel(title: "Смотреть", symbol: "play.fill", size: size)
+                GButtonLabel(title: String(localized: "Смотреть"), symbol: "play.fill", size: size)
             }
             .buttonStyle(GButtonStyle(variant: .primary, size: size))
             .matchedTransitionSource(id: source, in: zoom)
             NavigationLink(value: Route.title(item)) {
-                GButtonLabel(title: "Подробнее", symbol: nil, size: size)
+                GButtonLabel(title: String(localized: "Подробнее"), symbol: nil, size: size)
             }
             .buttonStyle(GButtonStyle(variant: .glass, size: size))
             GIconButton(saved ? "checkmark" : "plus", variant: .glass, size: size,
-                        help: saved ? "Убрать из «Буду смотреть»" : "Буду смотреть") {
+                        help: saved ? String(localized: "Убрать из «Буду смотреть»") : String(localized: "Буду смотреть")) {
                 withAnimation(GMotion.spring) { _ = model.toggleWatchlist(item) }
             }
             .contentTransition(.symbolEffect(.replace))
@@ -364,9 +364,9 @@ struct HomeShowcase: View {
     /// Стрелки у краёв — появляются под курсором.
     private var arrows: some View {
         HStack {
-            GIconButton("chevron.left", variant: .glass, help: "Предыдущий") { step(-1) }
+            GIconButton("chevron.left", variant: .glass, help: String(localized: "Предыдущий")) { step(-1) }
             Spacer()
-            GIconButton("chevron.right", variant: .glass, help: "Следующий") { step(1) }
+            GIconButton("chevron.right", variant: .glass, help: String(localized: "Следующий")) { step(1) }
         }
         .padding(.horizontal, GSpace.l)
         .frame(maxHeight: .infinity)

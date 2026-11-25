@@ -62,7 +62,7 @@ final class TrackMatcherTests: XCTestCase {
     func testSubtitleLabelsFromFileNames() {
         XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "Sintel.ru.srt"), "Русские")
         XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "Sintel.de.srt"), "Немецкие")
-        XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "Movie.eng.forced.srt"), "Английские (надписи)")
+        XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "Movie.eng.forced.srt"), "Английские (forced)")
         XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "101 Pilot.ass", folder: "RUS Sub"), "Русские")
         // Язык не распознан — хотя бы имя, а не «Track 3».
         XCTAssertEqual(TrackMatcher.subtitleLabel(fileName: "Commentary.srt"), "Commentary")

@@ -686,7 +686,7 @@ public final class VideoPlayerModel: NSObject {
             // Раздача подписана студией, а среди подписанных дорожек её нет:
             // говорим честно, какая играет вместо неё.
             if let wanted = preferredVoice, TrackMatcher.containsStudio(wanted, in: audio) == false {
-                let playing = audio.first { $0.id == player.currentAudioTrackIndex }?.name ?? "другая"
+                let playing = audio.first { $0.id == player.currentAudioTrackIndex }?.name ?? String(localized: "другая")
                 voiceMismatch = (wanted, playing)
             }
             // VLC сам включает первые подключённые субтитры — часто на

@@ -32,11 +32,11 @@ enum DownloadAlerts {
         // Всё, что докачалось этой пачкой: добавлено вместе с последней.
         let batch = siblings.filter { $0.isFinished && abs($0.createdAt.timeIntervalSince(record.createdAt)) < 5 }
         if batch.count > 1 {
-            content.body = "Загружено: \(batch.count) \(Plural.form(batch.count, "серия", "серии", "серий"))"
+            content.body = String(localized: "Загружено: \(batch.count) \(Plural.form(batch.count, "серия", "серии", "серий"))")
         } else if record.episode != nil {
-            content.body = "\(record.details) — загрузка завершена"
+            content.body = String(localized: "\(record.details) — загрузка завершена")
         } else {
-            content.body = "Загрузка завершена"
+            content.body = String(localized: "Загрузка завершена")
         }
         content.sound = .default
         content.userInfo = ["screen": "downloads"]

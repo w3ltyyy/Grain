@@ -184,9 +184,9 @@ struct QuietCapsule: ViewModifier {
 enum SpeedLabel {
     static func text(_ bytes: Double) -> String {
         let mb = bytes / 1_048_576
-        if mb >= 10 { return String(format: "%.0f МБ/с", mb) }
-        if mb >= 0.1 { return String(format: "%.1f МБ/с", mb) }
-        return String(format: "%.0f КБ/с", bytes / 1024)
+        if mb >= 10 { return String(format: String(localized: "%.0f МБ/с"), mb) }
+        if mb >= 0.1 { return String(format: String(localized: "%.1f МБ/с"), mb) }
+        return String(format: String(localized: "%.0f КБ/с"), bytes / 1024)
     }
 }
 
@@ -199,9 +199,9 @@ enum StartStep: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .source: "Раздача"
-        case .files: "Файлы"
-        case .buffer: "Начало"
+        case .source: String(localized: "Раздача")
+        case .files: String(localized: "Файлы")
+        case .buffer: String(localized: "Начало")
         }
     }
 }

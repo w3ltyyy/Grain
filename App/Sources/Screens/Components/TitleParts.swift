@@ -78,10 +78,10 @@ struct EpisodeCard: View {
 
     private var meta: String {
         var parts: [String] = []
-        if let runtime = episode.runtime, runtime > 0 { parts.append("\(runtime) мин") }
+        if let runtime = episode.runtime, runtime > 0 { parts.append(String(localized: "\(runtime) мин")) }
         if let date = episode.airDate, let formatted = Self.format(date) { parts.append(formatted) }
         if let progress, !progress.isFinished, progress.remaining > 60 {
-            parts.append("осталось \(Int(progress.remaining / 60)) мин")
+            parts.append(String(localized: "осталось \(Int(progress.remaining / 60)) мин"))
         }
         return parts.joined(separator: " · ")
     }
@@ -91,7 +91,7 @@ struct EpisodeCard: View {
         input.dateFormat = "yyyy-MM-dd"
         guard let date = input.date(from: iso) else { return nil }
         let output = DateFormatter()
-        output.locale = Locale(identifier: "ru")
+        output.locale = AppLanguage.locale
         output.dateFormat = "d MMM yyyy"
         return output.string(from: date)
     }

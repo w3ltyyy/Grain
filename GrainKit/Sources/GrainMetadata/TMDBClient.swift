@@ -16,11 +16,11 @@ public struct TMDBClient: Sendable {
 
         public var message: String {
             switch self {
-            case .missingToken: "Не задан ключ каталога"
-            case .unauthorized: "Каталог не принял ключ"
-            case .http(let status): "Каталог ответил ошибкой \(status)"
-            case .decoding: "Каталог вернул ответ в неизвестном формате"
-            case .transport: "Не удалось связаться с каталогом"
+            case .missingToken: String(localized: "Не задан ключ каталога")
+            case .unauthorized: String(localized: "Каталог не принял ключ")
+            case .http(let status): String(localized: "Каталог ответил ошибкой \(status)")
+            case .decoding: String(localized: "Каталог вернул ответ в неизвестном формате")
+            case .transport: String(localized: "Не удалось связаться с каталогом")
             }
         }
     }
@@ -191,7 +191,7 @@ public struct TMDBClient: Sendable {
             }
             return rank(lhs) < rank(rhs)
         }
-        return ranked.map { Trailer(key: $0.key, name: $0.name ?? "Трейлер", language: $0.iso6391) }
+        return ranked.map { Trailer(key: $0.key, name: $0.name ?? String(localized: "Трейлер"), language: $0.iso6391) }
     }
 
     /// Легальные сервисы, где тайтл доступен в этой стране. Данные JustWatch.
@@ -291,7 +291,7 @@ public struct TMDBClient: Sendable {
         // часто просто висит.
         var data = Data()
         var response: URLResponse?
-        var lastError = "нет ответа"
+        var lastError = String(localized: "нет ответа")
         for attempt in route.attempts() {
             var components = URLComponents(
                 url: attempt.mirror.api.appendingPathComponent(path),
@@ -307,7 +307,7 @@ public struct TMDBClient: Sendable {
                 let status = (reply as? HTTPURLResponse)?.statusCode ?? 200
                 // 401 и 404 — ответ самого каталога, тот же на любом пути.
                 if status == 403 || status == 429 || status >= 500 {
-                    lastError = "путь \(attempt.mirror.id) ответил \(status)"
+                    lastError = String(localized: "путь \(attempt.mirror.id) ответил \(status)")
                     continue
                 }
                 data = body

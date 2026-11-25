@@ -26,9 +26,9 @@ struct SearchScreen: View {
 
         var title: String {
             switch self {
-            case .all: "Всё"
-            case .movies: "Фильмы"
-            case .shows: "Сериалы"
+            case .all: String(localized: "Всё")
+            case .movies: String(localized: "Фильмы")
+            case .shows: String(localized: "Сериалы")
             }
         }
     }
@@ -106,7 +106,7 @@ struct SearchScreen: View {
                 .font(.gTitle)
                 .tracking(-0.6)
                 .foregroundStyle(GColor.textPrimary)
-            GSearchField("Фильм, сериал, актёр или режиссёр", text: $query, autofocus: GPlatform.isMac) {
+            GSearchField(String(localized: "Фильм, сериал, актёр или режиссёр"), text: $query, autofocus: GPlatform.isMac) {
                 remember(query)
             }
             if !query.isEmpty, !results.media.isEmpty {
@@ -124,15 +124,15 @@ struct SearchScreen: View {
         if text.count < 2 {
             browse.transition(.opacity)
         } else if let error {
-            GEmptyState("Поиск не удался", symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: "Повторить") {
+            GEmptyState(String(localized: "Поиск не удался"), symbol: "wifi.exclamationmark", message: error, art: .offline, actionTitle: String(localized: "Повторить")) {
                 Task { await search() }
             }
             .padding(.top, GSpace.xxl)
         } else if results.isEmpty && isSearching {
             skeleton
         } else if results.isEmpty {
-            GEmptyState("Ничего не нашлось", symbol: "sparkle.magnifyingglass",
-                        message: "Попробуйте другое название, оригинальное название или год: «Дюна 2021».", art: .search)
+            GEmptyState(String(localized: "Ничего не нашлось"), symbol: "sparkle.magnifyingglass",
+                        message: String(localized: "Попробуйте другое название, оригинальное название или год: «Дюна 2021»."), art: .search)
                 .padding(.top, GSpace.xxl)
         } else {
             found.transition(.opacity)
@@ -145,7 +145,7 @@ struct SearchScreen: View {
         VStack(alignment: .leading, spacing: GSpace.section) {
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: GSpace.m) {
-                    GSectionHeader("Недавние", actionTitle: "Очистить") {
+                    GSectionHeader(String(localized: "Недавние"), actionTitle: String(localized: "Очистить")) {
                         withAnimation(GMotion.spring) { recentRaw = "" }
                     }
                     FlowLayout(spacing: GSpace.s) {
@@ -161,7 +161,7 @@ struct SearchScreen: View {
                 // вбок колонками. Нажатие сразу открывает фильм — не нужно
                 // искать то, что и так видно.
                 VStack(alignment: .leading, spacing: GSpace.m) {
-                    GSectionHeader("Сейчас ищут")
+                    GSectionHeader(String(localized: "Сейчас ищут"))
                         .padding(.horizontal, GSpace.gutter)
                     ScrollView(.horizontal) {
                         LazyHGrid(rows: Array(repeating: GridItem(.fixed(GPlatform.isMac ? 84 : 76), spacing: GSpace.s), count: 3),
@@ -182,7 +182,7 @@ struct SearchScreen: View {
                 }
             }
             VStack(alignment: .leading, spacing: GSpace.m) {
-                GSectionHeader("Жанры")
+                GSectionHeader(String(localized: "Жанры"))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 220 : 160), spacing: GSpace.m)],
                           spacing: GSpace.m) {
                     ForEach(Array(GenreChoice.all.enumerated()), id: \.element.id) { index, genre in
@@ -217,7 +217,7 @@ struct SearchScreen: View {
     private func bestMatch(_ item: MediaSummary) -> some View {
         let source = "search-best-\(item.kind.rawValue)-\(item.id)"
         return VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Лучшее совпадение")
+            GSectionHeader(String(localized: "Лучшее совпадение"))
             NavigationLink(value: Route.title(item, zoom: source)) {
                 ZStack(alignment: .bottomLeading) {
                     RemoteImage(url: model.images.url(item.backdropPath, .backdropLarge))
@@ -272,7 +272,7 @@ struct SearchScreen: View {
     }
 
     private var people: some View {
-        GShelf("Люди", spacing: GSpace.l) {
+        GShelf(String(localized: "Люди"), spacing: GSpace.l) {
             ForEach(results.people) { person in
                 NavigationLink(value: Route.person(person.id)) {
                     VStack(spacing: GSpace.s) {
@@ -312,7 +312,7 @@ struct SearchScreen: View {
 
     private var titles: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader(scope == .all ? "Фильмы и сериалы" : scope.title, subtitle: countLabel(media.count))
+            GSectionHeader(scope == .all ? String(localized: "Фильмы и сериалы") : scope.title, subtitle: countLabel(media.count))
             LazyVGrid(columns: PosterGrid.columns, spacing: GSpace.xl) {
                 ForEach(Array(media.enumerated()), id: \.element.id) { index, item in
                     let source = "search-\(item.kind.rawValue)-\(item.id)"
@@ -345,7 +345,7 @@ struct SearchScreen: View {
 
     private func countLabel(_ count: Int) -> String {
         let tail = count % 100, last = count % 10
-        let word = (11...14).contains(tail) ? "результатов" : last == 1 ? "результат" : (2...4).contains(last) ? "результата" : "результатов"
+        let word = (11...14).contains(tail) ? String(localized: "результатов") : last == 1 ? String(localized: "результат") : (2...4).contains(last) ? String(localized: "результата") : String(localized: "результатов")
         return "\(count) \(word)"
     }
 
@@ -411,7 +411,7 @@ private struct ChartRow: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(GColor.textPrimary)
                     .lineLimit(2)
-                Text([item.year.map(String.init), item.kind == .movie ? "Фильм" : "Сериал"]
+                Text([item.year.map(String.init), item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")]
                         .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 13))
                     .foregroundStyle(GColor.textSecondary)

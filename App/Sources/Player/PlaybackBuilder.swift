@@ -185,7 +185,7 @@ enum PlaybackBuilder {
     }
 
     static func label(season: Int?, episode: Int) -> String {
-        season.map { "Сезон \($0) · Серия \(episode)" } ?? "Серия \(episode)"
+        season.map { String(localized: "Сезон \($0) · Серия \(episode)") } ?? String(localized: "Серия \(episode)")
     }
 
     /// Набирает начало файла, но не дольше полуминуты: медленная раздача
@@ -292,7 +292,7 @@ extension AppModel {
             let wanted = remembered.flatMap { options.voice($0.voiceKey) }
                 ?? options.voices.first { $0.identity.label == voice }
             guard let chosenVoice = wanted else {
-                nextFailure = "Следующую серию с «\(voice ?? "тем же переводом")» не нашли. Откройте сериал и выберите перевод."
+                nextFailure = String(localized: "Следующую серию с «\(voice ?? String(localized: "тем же переводом"))» не нашли. Откройте сериал и выберите перевод.")
                 return nil
             }
             guard
@@ -324,7 +324,7 @@ extension AppModel {
             guard case .won(let winner) = outcome, let file = winner.file, let torrent = winner.state else {
                 race.drop()
                 if case .missingEpisode = outcome {
-                    nextFailure = "В раздачах с «\(chosenVoice.identity.label)» нет \(next.episode)-й серии \(next.season)-го сезона."
+                    nextFailure = String(localized: "В раздачах с «\(chosenVoice.identity.displayLabel)» нет \(next.episode)-й серии \(next.season)-го сезона.")
                 }
                 return nil
             }
@@ -357,7 +357,7 @@ extension AppModel {
         } catch {
             // Отмена приходит и как ошибка сети («cancelled»).
             if Task.isCancelled { return nil }
-            nextFailure = "Следующую серию подготовить не удалось: \((error as? IndexerError)?.message ?? error.localizedDescription)"
+            nextFailure = String(localized: "Следующую серию подготовить не удалось: \((error as? IndexerError)?.message ?? error.localizedDescription)")
             return nil
         }
     }

@@ -179,7 +179,7 @@ struct TracksPanel: View {
         VStack(spacing: 2) {
             let audio = video.audioTracks.filter { $0.id >= 0 }
             if !audio.isEmpty {
-                PanelHeading(text: "Озвучка")
+                PanelHeading(text: String(localized: "Озвучка"))
                 ForEach(audio) { track in
                     PanelRow(title: track.name, selected: track.id == video.currentAudio,
                              pill: "audio", namespace: pills) {
@@ -187,8 +187,8 @@ struct TracksPanel: View {
                     }
                 }
             }
-            PanelHeading(text: "Субтитры")
-            PanelRow(title: "Выключены", selected: video.currentSubtitle == nil,
+            PanelHeading(text: String(localized: "Субтитры"))
+            PanelRow(title: String(localized: "Выключены"), selected: video.currentSubtitle == nil,
                      pill: "subtitle", namespace: pills) {
                 withAnimation(GMotion.snappy) { video.selectSubtitle(nil) }
             }
@@ -229,19 +229,19 @@ struct MorePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PanelHeading(text: "Скорость")
+            PanelHeading(text: String(localized: "Скорость"))
             RateRow(video: video)
                 .padding(.horizontal, 6)
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                tile(filled ? "Вписать кадр" : "Во весь экран",
+                tile(filled ? String(localized: "Вписать кадр") : String(localized: "Во весь экран"),
                      symbol: filled ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                      on: filled) { withAnimation(GMotion.snappy) { filled.toggle() } }
-                tile("Блокировка", symbol: "lock.fill", on: false, action: lock)
+                tile(String(localized: "Блокировка"), symbol: "lock.fill", on: false, action: lock)
                 if let pictureInPicture {
-                    tile("В окошке", symbol: "pip.enter", on: false, action: pictureInPicture)
+                    tile(String(localized: "В окошке"), symbol: "pip.enter", on: false, action: pictureInPicture)
                 }
-                tile(video.castingTo == nil ? "На телевизор" : "На телевизоре",
+                tile(video.castingTo == nil ? String(localized: "На телевизор") : String(localized: "На телевизоре"),
                      symbol: video.castingTo == nil ? "tv" : "tv.inset.filled",
                      on: video.castingTo != nil, action: cast)
             }

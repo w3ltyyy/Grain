@@ -97,8 +97,8 @@ enum EpisodeAlerts {
 
     private static func post(show: MediaSummary, episode: EpisodeRef) {
         let content = UNMutableNotificationContent()
-        content.title = "Новая серия «\(show.title)»"
-        var body = "Сезон \(episode.seasonNumber), серия \(episode.episodeNumber)"
+        content.title = String(localized: "Новая серия «\(show.title)»")
+        var body = String(localized: "Сезон \(episode.seasonNumber), серия \(episode.episodeNumber)")
         if let name = episode.name, !name.isEmpty { body += " — «\(name)»" }
         content.body = body
         content.sound = .default

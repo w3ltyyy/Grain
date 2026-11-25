@@ -198,10 +198,10 @@ struct ProfileScreen: View {
 
     /// «Смотрит с ноября 2026 · последним — «Интерстеллар»».
     private var subtitle: String {
-        var parts = ["Смотрит с \(Self.since(firstLaunch))"]
-        if let last = model.history.recentTitles.first?.item?.title { parts.append("последним — «\(last)»") }
+        var parts = [String(localized: "Смотрит с \(Self.since(firstLaunch))")]
+        if let last = model.history.recentTitles.first?.item?.title { parts.append(String(localized: "последним — «\(last)»")) }
         let elsewhere = model.sync.devices(watching: model.activeProfile)
-        if !elsewhere.isEmpty { parts.append("ещё на \(elsewhere.joined(separator: ", "))") }
+        if !elsewhere.isEmpty { parts.append(String(localized: "ещё на \(elsewhere.joined(separator: ", "))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -329,10 +329,10 @@ struct ProfileScreen: View {
         let started = model.history.recentTitles.filter { !$0.isFinished && $0.episode == nil }.count
         let shown = count > 0 ? count : started
         let caption = count > 0 ? Plural.form(count, "досмотрен", "досмотрено", "досмотрено")
-            : started > 0 ? "смотрю сейчас" : "пока нет"
+            : started > 0 ? String(localized: "смотрю сейчас") : String(localized: "пока нет")
         let stack = count > 0 ? Array(posters)
             : Array(model.history.recentTitles.filter { $0.episode == nil }.compactMap(\.item).prefix(3))
-        return tile("Фильмы") {
+        return tile(String(localized: "Фильмы")) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     bigNumber(shown > 0 ? "\(shown)" : "—")
@@ -350,7 +350,7 @@ struct ProfileScreen: View {
     private func episodesTile(_ count: Int) -> some View {
         let shows = Set(model.history.entries.values.filter { $0.episode != nil }.map(\.titleKey)).count
         let posters = model.history.recentTitles.filter { $0.episode != nil }.compactMap(\.item).prefix(3)
-        return tile("Серии") {
+        return tile(String(localized: "Серии")) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     bigNumber(count > 0 || shows > 0 ? "\(count)" : "—")
@@ -366,7 +366,7 @@ struct ProfileScreen: View {
 
     private func weekTile(_ weeks: [Double]) -> some View {
         let peak = max(weeks.max() ?? 1, 0.5)
-        return tile("Эта неделя") {
+        return tile(String(localized: "Эта неделя")) {
             VStack(alignment: .leading, spacing: GSpace.s) {
                 HStack(alignment: .bottom, spacing: 4) {
                     ForEach(Array(weeks.enumerated()), id: \.offset) { index, value in
@@ -386,7 +386,7 @@ struct ProfileScreen: View {
     private func genreTile(_ index: Int) -> some View {
         let genre = GenreChoice.all[index]
         return Button { model.profilePath.append(.genre(index)) } label: {
-            tile("Любимый жанр") {
+            tile(String(localized: "Любимый жанр")) {
                 VStack(alignment: .leading, spacing: GSpace.s) {
                     Image(systemName: genre.symbol)
                         .font(.system(size: 26, weight: .semibold))
@@ -445,7 +445,7 @@ struct ProfileScreen: View {
             Text("Появится после первого фильма или серии.")
                 .font(.system(size: 15))
                 .foregroundStyle(GColor.textSecondary)
-            GButton("Найти фильм", symbol: "magnifyingglass", variant: .secondary) {
+            GButton(String(localized: "Найти фильм"), symbol: "magnifyingglass", variant: .secondary) {
                 model.selectedTab = "search"
             }
         }
@@ -519,7 +519,7 @@ struct ProfileScreen: View {
     private var genreLine: String? {
         let names = favoriteGenres.prefix(2).map { GenreChoice.all[$0].name.lowercased() }
         guard !names.isEmpty else { return nil }
-        return "Чаще всего — " + names.joined(separator: " и ")
+        return String(localized: "Чаще всего — ") + names.joined(separator: String(localized: " и "))
     }
 
     /// Восемь недель низкими столбиками в строку и подпись про эту неделю.
@@ -586,7 +586,7 @@ struct ProfileScreen: View {
             if time.0 > 0 { number(time.0, time.1) }
             if finished.movies > 0 { number(finished.movies, Plural.form(finished.movies, "фильм", "фильма", "фильмов")) }
             if finished.episodes > 0 { number(finished.episodes, Plural.form(finished.episodes, "серия", "серии", "серий")) }
-            if !model.watchlist.items.isEmpty { number(model.watchlist.items.count, "в списке") }
+            if !model.watchlist.items.isEmpty { number(model.watchlist.items.count, String(localized: "в списке")) }
         }
     }
 
@@ -624,7 +624,7 @@ struct ProfileScreen: View {
     }
 
     private static func hoursLabel(_ hours: Double) -> String {
-        hours >= 1 ? String(format: "%.0f ч", hours) : "\(Int(hours * 60)) мин"
+        hours >= 1 ? String(format: String(localized: "%.0f ч"), hours) : String(localized: "\(Int(hours * 60)) мин")
     }
 
     // MARK: - Полки
@@ -633,7 +633,7 @@ struct ProfileScreen: View {
     private var continueRow: some View {
         let items = model.history.continueWatching(limit: 12)
         if !items.isEmpty {
-            GShelf("Смотрю сейчас") {
+            GShelf(String(localized: "Смотрю сейчас")) {
                 ForEach(items) { item in
                     Button {
                         if let catalog = item.progress.item { model.profilePath.append(.title(catalog)) }
@@ -650,7 +650,7 @@ struct ProfileScreen: View {
     private var watchlistRow: some View {
         let items = model.watchlist.items
         if !items.isEmpty {
-            GShelf("Буду смотреть", subtitle: "\(items.count) \(Plural.form(items.count, "тайтл", "тайтла", "тайтлов"))") {
+            GShelf(String(localized: "Буду смотреть"), subtitle: "\(items.count) \(Plural.form(items.count, "тайтл", "тайтла", "тайтлов"))") {
                 ForEach(items) { item in
                     NavigationLink(value: Route.title(item)) {
                         PosterCard(item: item, images: model.images, width: GSize.posterSmall)
@@ -670,8 +670,8 @@ struct ProfileScreen: View {
         let all = model.history.recentTitles
         let groups = Self.grouped(Array(all.prefix(diaryLimit)))
         VStack(alignment: .leading, spacing: GSpace.l) {
-            GSectionHeader("Дневник",
-                           actionTitle: "Очистить", action: groups.isEmpty ? nil : { confirmClear = true })
+            GSectionHeader(String(localized: "Дневник"),
+                           actionTitle: String(localized: "Очистить"), action: groups.isEmpty ? nil : { confirmClear = true })
             if groups.isEmpty { emptyDiary }
             ForEach(groups, id: \.title) { group in
                 VStack(alignment: .leading, spacing: GSpace.s) {
@@ -687,7 +687,7 @@ struct ProfileScreen: View {
                 }
             }
             if all.count > diaryLimit {
-                GButton(diaryLimit <= 6 ? "Вся история · \(all.count)" : "Показать ещё", variant: .secondary, size: .small) {
+                GButton(diaryLimit <= 6 ? String(localized: "Вся история · \(all.count)") : String(localized: "Показать ещё"), variant: .secondary, size: .small) {
                     withAnimation(GMotion.grow) { diaryLimit += diaryLimit <= 6 ? 24 : 30 }
                 }
             }
@@ -702,7 +702,7 @@ struct ProfileScreen: View {
                 .font(.system(size: 15))
                 .foregroundStyle(GColor.textSecondary)
             Spacer(minLength: GSpace.s)
-            GButton("Найти фильм", symbol: "magnifyingglass", variant: .secondary, size: .small) {
+            GButton(String(localized: "Найти фильм"), symbol: "magnifyingglass", variant: .secondary, size: .small) {
                 model.selectedTab = "search"
             }
         }
@@ -728,10 +728,10 @@ struct ProfileScreen: View {
             parts.append("S\(season) · E\(episode)")
         }
         if entry.isFinished {
-            parts.append("досмотрено")
+            parts.append(String(localized: "досмотрено"))
         } else {
             let left = Int(entry.remaining / 60)
-            parts.append(left >= 60 ? "осталось \(left / 60) ч \(left % 60) мин" : "осталось \(max(1, left)) мин")
+            parts.append(left >= 60 ? String(localized: "осталось \(left / 60) ч \(left % 60) мин") : String(localized: "осталось \(max(1, left)) мин"))
         }
         return parts.joined(separator: " · ")
     }
@@ -740,11 +740,11 @@ struct ProfileScreen: View {
     static func grouped(_ entries: [WatchProgress], now: Date = Date()) -> [(title: String, entries: [WatchProgress])] {
         let calendar = Calendar.current
         func bucket(_ date: Date) -> String {
-            if calendar.isDateInToday(date) { return "Сегодня" }
-            if calendar.isDateInYesterday(date) { return "Вчера" }
-            if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return "На этой неделе" }
-            if calendar.isDate(date, equalTo: now, toGranularity: .month) { return "В этом месяце" }
-            return "Раньше"
+            if calendar.isDateInToday(date) { return String(localized: "Сегодня") }
+            if calendar.isDateInYesterday(date) { return String(localized: "Вчера") }
+            if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return String(localized: "На этой неделе") }
+            if calendar.isDate(date, equalTo: now, toGranularity: .month) { return String(localized: "В этом месяце") }
+            return String(localized: "Раньше")
         }
         var order: [String] = []
         var groups: [String: [WatchProgress]] = [:]
@@ -758,7 +758,7 @@ struct ProfileScreen: View {
 
     private static func since(_ timestamp: TimeInterval) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru")
+        formatter.locale = AppLanguage.locale
         // MMMM в русской локали — родительный падеж: «с сентября».
         formatter.dateFormat = "MMMM yyyy"
         return formatter.string(from: Date(timeIntervalSince1970: timestamp))

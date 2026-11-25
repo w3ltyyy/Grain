@@ -21,10 +21,10 @@ struct MacDock: View {
 
     private var items: [Item] {
         [
-            Item(id: "home", title: "Главная", symbol: "play.rectangle.on.rectangle"),
-            Item(id: "search", title: "Поиск", symbol: "magnifyingglass"),
-            Item(id: "downloads", title: "Загрузки", symbol: "arrow.down.circle"),
-            Item(id: "profile", title: "Профиль", symbol: "person.crop.circle"),
+            Item(id: "home", title: String(localized: "Главная"), symbol: "play.rectangle.on.rectangle"),
+            Item(id: "search", title: String(localized: "Поиск"), symbol: "magnifyingglass"),
+            Item(id: "downloads", title: String(localized: "Загрузки"), symbol: "arrow.down.circle"),
+            Item(id: "profile", title: String(localized: "Профиль"), symbol: "person.crop.circle"),
         ]
     }
 
@@ -43,7 +43,7 @@ struct MacDock: View {
                 .fill(GColor.hairlineStrong)
                 .frame(width: 1, height: 22)
                 .padding(.horizontal, GSpace.xs)
-            DockButton(item: Item(id: "settings", title: "Настройки", symbol: "gearshape"),
+            DockButton(item: Item(id: "settings", title: String(localized: "Настройки"), symbol: "gearshape"),
                        selected: model.selectedTab == "settings", pill: pill, iconOnly: true) {
                 select("settings")
             }

@@ -24,12 +24,12 @@ struct YearRecapScreen: View {
                 .scaleEffect(GPlatform.isMac ? 1 : 0.92)
             HStack(spacing: GSpace.m) {
                 if let rendered {
-                    ShareLink(item: rendered, preview: SharePreview("Мой \(String(recap.year)) в Grain", image: rendered)) {
-                        GButtonLabel(title: "Поделиться", symbol: "square.and.arrow.up", size: .large)
+                    ShareLink(item: rendered, preview: SharePreview(String(localized: "Мой \(String(recap.year)) в Grain"), image: rendered)) {
+                        GButtonLabel(title: String(localized: "Поделиться"), symbol: "square.and.arrow.up", size: .large)
                     }
                     .buttonStyle(GButtonStyle(variant: .primary, size: .large))
                 } else {
-                    GButtonLabel(title: "Готовим картинку", symbol: nil, size: .large, isLoading: true)
+                    GButtonLabel(title: String(localized: "Готовим картинку"), symbol: nil, size: .large, isLoading: true)
                         .padding(.horizontal, GSpace.l)
                 }
             }
@@ -100,16 +100,16 @@ struct YearRecapCard: View {
                 }
                 VStack(alignment: .leading, spacing: 9) {
                     if let top = recap.topTitles.first {
-                        fact("Больше всего", "\(top.item.title) — \(Self.duration(top.seconds))")
+                        fact(String(localized: "Больше всего"), "\(top.item.title) — \(Self.duration(top.seconds))")
                     }
                     if !genreNames.isEmpty {
-                        fact("Любимые жанры", genreNames)
+                        fact(String(localized: "Любимые жанры"), genreNames)
                     }
                     if let marathon = recap.marathon, marathon.seconds > 3600 {
-                        fact("Самый долгий день", "\(Self.duration(marathon.seconds)) · \(Self.day(marathon.day))")
+                        fact(String(localized: "Самый долгий день"), "\(Self.duration(marathon.seconds)) · \(Self.day(marathon.day))")
                     }
                     if recap.streak > 2 {
-                        fact("Дней подряд", "\(recap.streak)")
+                        fact(String(localized: "Дней подряд"), "\(recap.streak)")
                     }
                 }
             }
@@ -149,7 +149,7 @@ struct YearRecapCard: View {
 
     /// «Grain · Итоги 2026 · Матвей» — имя, если его задали.
     private var eyebrow: String {
-        var parts = ["Grain", "Итоги \(String(recap.year))"]
+        var parts = ["Grain", String(localized: "Итоги \(String(recap.year))")]
         if !name.isEmpty { parts.append(name) }
         return parts.joined(separator: " · ")
     }
@@ -157,7 +157,7 @@ struct YearRecapCard: View {
     private var hours: String {
         let hours = Int(recap.seconds / 3600)
         return hours > 0 ? "\(hours) \(Plural.form(hours, "час", "часа", "часов"))"
-            : "\(Int(recap.seconds / 60)) мин"
+            : String(localized: "\(Int(recap.seconds / 60)) мин")
     }
 
     private var genreNames: String {
@@ -191,12 +191,12 @@ struct YearRecapCard: View {
 
     static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds / 60)
-        return minutes >= 60 ? "\(minutes / 60) ч \(minutes % 60) мин" : "\(minutes) мин"
+        return minutes >= 60 ? String(localized: "\(minutes / 60) ч \(minutes % 60) мин") : String(localized: "\(minutes) мин")
     }
 
     static func day(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru")
+        formatter.locale = AppLanguage.locale
         formatter.dateFormat = "d MMMM"
         return formatter.string(from: date)
     }

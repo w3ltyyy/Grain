@@ -230,24 +230,24 @@ public struct Recommender: Sendable {
 public enum GenreNames {
     public static func name(_ id: Int) -> String? {
         switch id {
-        case 28, 10759: "боевики"
-        case 12: "приключения"
-        case 16: "мультфильмы"
-        case 35: "комедии"
-        case 80: "криминал"
-        case 99: "документальное"
-        case 18: "драмы"
-        case 10751: "семейное"
-        case 14: "фэнтези"
-        case 36: "историческое"
-        case 27: "ужасы"
-        case 10402: "музыкальное"
-        case 9648: "детективы"
-        case 10749: "мелодрамы"
-        case 878, 10765: "фантастику"
-        case 53: "триллеры"
-        case 10752, 10768: "военное"
-        case 37: "вестерны"
+        case 28, 10759: String(localized: "боевики")
+        case 12: String(localized: "приключения")
+        case 16: String(localized: "мультфильмы")
+        case 35: String(localized: "комедии")
+        case 80: String(localized: "криминал")
+        case 99: String(localized: "документальное")
+        case 18: String(localized: "драмы")
+        case 10751: String(localized: "семейное")
+        case 14: String(localized: "фэнтези")
+        case 36: String(localized: "историческое")
+        case 27: String(localized: "ужасы")
+        case 10402: String(localized: "музыкальное")
+        case 9648: String(localized: "детективы")
+        case 10749: String(localized: "мелодрамы")
+        case 878, 10765: String(localized: "фантастику")
+        case 53: String(localized: "триллеры")
+        case 10752, 10768: String(localized: "военное")
+        case 37: String(localized: "вестерны")
         default: nil
         }
     }
@@ -257,30 +257,30 @@ public extension GenreNames {
     /// Жанр для подписи карточки — в именительном: «Фантастика», «Драма».
     static func label(_ id: Int) -> String? {
         switch id {
-        case 28: "Боевик"
-        case 10759: "Экшен"
-        case 12: "Приключения"
-        case 16: "Мультфильм"
-        case 35: "Комедия"
-        case 80: "Криминал"
-        case 99: "Документальный"
-        case 18: "Драма"
-        case 10751: "Семейный"
-        case 14: "Фэнтези"
-        case 36: "История"
-        case 27: "Ужасы"
-        case 10402: "Музыка"
-        case 9648: "Детектив"
-        case 10749: "Мелодрама"
-        case 878, 10765: "Фантастика"
-        case 53: "Триллер"
-        case 10752, 10768: "Военный"
-        case 37: "Вестерн"
-        case 10762: "Детский"
-        case 10764: "Реалити"
-        case 10767: "Ток-шоу"
-        case 10766: "Мыльная опера"
-        case 10770: "Телефильм"
+        case 28: String(localized: "Боевик")
+        case 10759: String(localized: "Экшен")
+        case 12: String(localized: "Приключения")
+        case 16: String(localized: "Мультфильм")
+        case 35: String(localized: "Комедия")
+        case 80: String(localized: "Криминал")
+        case 99: String(localized: "Документальный")
+        case 18: String(localized: "Драма")
+        case 10751: String(localized: "Семейный")
+        case 14: String(localized: "Фэнтези")
+        case 36: String(localized: "История")
+        case 27: String(localized: "Ужасы")
+        case 10402: String(localized: "Музыка")
+        case 9648: String(localized: "Детектив")
+        case 10749: String(localized: "Мелодрама")
+        case 878, 10765: String(localized: "Фантастика")
+        case 53: String(localized: "Триллер")
+        case 10752, 10768: String(localized: "Военный")
+        case 37: String(localized: "Вестерн")
+        case 10762: String(localized: "Детский")
+        case 10764: String(localized: "Реалити")
+        case 10767: String(localized: "Ток-шоу")
+        case 10766: String(localized: "Мыльная опера")
+        case 10770: String(localized: "Телефильм")
         default: nil
         }
     }

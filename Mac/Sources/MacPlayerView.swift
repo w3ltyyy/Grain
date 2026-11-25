@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainRelease
 import AppKit
 import GrainPlayer
 import GrainLibrary
@@ -173,14 +174,14 @@ struct MacPlayerView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            ChromeButton(symbol: "chevron.down", size: 40, help: "Свернуть плеер") { center.minimize() }
+            ChromeButton(symbol: "chevron.down", size: 40, help: String(localized: "Свернуть плеер")) { center.minimize() }
             if let request = center.request {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(request.title)
                         .font(.system(size: 18, weight: .semibold))
                         .tracking(-0.2)
                         .lineLimit(1)
-                    let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
+                    let details = [request.episodeLabel, request.voice.map(VoiceIdentity.display)].compactMap { $0 }.filter { !$0.isEmpty }
                     if !details.isEmpty {
                         Text(details.joined(separator: " · "))
                             .font(.gCallout)
@@ -192,15 +193,15 @@ struct MacPlayerView: View {
             Spacer(minLength: 12)
             HStack(spacing: 8) {
                 ChromeButton(symbol: "captions.bubble", size: 40, active: panel == .tracks,
-                             help: "Озвучка и субтитры") { togglePanel(.tracks) }
+                             help: String(localized: "Озвучка и субтитры")) { togglePanel(.tracks) }
                 if PictureInPicture.isSupported {
-                    ChromeButton(symbol: "pip.enter", size: 40, help: "Картинка в картинке") { center.startPictureInPicture() }
+                    ChromeButton(symbol: "pip.enter", size: 40, help: String(localized: "Картинка в картинке")) { center.startPictureInPicture() }
                         .disabled(!video.canPictureInPicture)
                         .opacity(video.canPictureInPicture ? 1 : 0.45)
                 }
                 ChromeButton(symbol: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                             size: 40, help: "На весь экран (F)") { toggleFullScreen() }
-                ChromeButton(symbol: "xmark", size: 40, help: "Закрыть плеер") { center.close() }
+                             size: 40, help: String(localized: "На весь экран (F)")) { toggleFullScreen() }
+                ChromeButton(symbol: "xmark", size: 40, help: String(localized: "Закрыть плеер")) { center.close() }
             }
         }
     }
@@ -225,7 +226,7 @@ struct MacPlayerView: View {
 
             HStack(spacing: 18) {
                 HStack(spacing: 6) {
-                    plainButton("gobackward.10", size: 18, help: "Назад на 10 секунд (←)") { skip(-10) }
+                    plainButton("gobackward.10", size: 18, help: String(localized: "Назад на 10 секунд (←)")) { skip(-10) }
                     Button { togglePlay() } label: {
                         Image(systemName: video.status == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 22, weight: .bold))
@@ -237,7 +238,7 @@ struct MacPlayerView: View {
                     }
                     .buttonStyle(.pressable(scale: 0.9))
                     .help("Пауза (пробел)")
-                    plainButton("goforward.10", size: 18, help: "Вперёд на 10 секунд (→)") { skip(10) }
+                    plainButton("goforward.10", size: 18, help: String(localized: "Вперёд на 10 секунд (→)")) { skip(10) }
                 }
 
                 (Text(Self.format(scrubbing ?? video.time)).foregroundStyle(.white)
@@ -257,7 +258,7 @@ struct MacPlayerView: View {
                 volumeControl
 
                 if let next = center.request?.next {
-                    GButton(next.label.map { "Далее: \($0)" } ?? "Следующая серия", symbol: "forward.end.fill",
+                    GButton(next.label.map { String(localized: "Далее: \($0)") } ?? String(localized: "Следующая серия"), symbol: "forward.end.fill",
                             variant: .glass, size: .small) {
                         playNext(byViewer: true)
                     }
@@ -315,7 +316,7 @@ struct MacPlayerView: View {
         case .rate:
             PlayerPanel(anchor: UnitPoint(x: 0.5, y: 1.06), width: 300) {
                 VStack(alignment: .leading, spacing: 6) {
-                    PanelHeading(text: "Скорость")
+                    PanelHeading(text: String(localized: "Скорость"))
                     RateRow(video: video)
                         .padding(.horizontal, 6)
                         .padding(.bottom, 4)
@@ -378,7 +379,7 @@ struct MacPlayerView: View {
                     .padding(.bottom, controlsVisible ? 128 : 36)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             case .hint:
-                pill(next.label.map { "Далее: \($0)" } ?? "Следующая серия", symbol: "chevron.right", accent: false) {
+                pill(next.label.map { String(localized: "Далее: \($0)") } ?? String(localized: "Следующая серия"), symbol: "chevron.right", accent: false) {
                     playNext(byViewer: true)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -399,7 +400,7 @@ struct MacPlayerView: View {
                 banner(message, symbol: "exclamationmark.circle.fill", busy: false)
             }
             if let mismatch = video.voiceMismatch, !mismatchDismissed {
-                banner("«\(mismatch.wanted)» в этой раздаче не нашлась — играет «\(mismatch.playing)». Сменить можно в меню озвучки.",
+                banner(String(localized: "«\(mismatch.wanted)» в этой раздаче не нашлась — играет «\(mismatch.playing)». Сменить можно в меню озвучки."),
                        symbol: "waveform.badge.exclamationmark", busy: false)
                     .task(id: mismatch.wanted) {
                         try? await Task.sleep(for: .seconds(10))
@@ -430,9 +431,9 @@ struct MacPlayerView: View {
 
     private func rescueText(_ state: PlayerCenter.Rescue) -> String {
         switch state {
-        case .searching: "Раздача застряла — ищем другую с тем же переводом"
-        case .switched: "Переключились на живую раздачу"
-        case .failed: "Живой раздачи с этим переводом не нашлось — ждём эту"
+        case .searching: String(localized: "Раздача застряла — ищем другую с тем же переводом")
+        case .switched: String(localized: "Переключились на живую раздачу")
+        case .failed: String(localized: "Живой раздачи с этим переводом не нашлось — ждём эту")
         }
     }
 
@@ -493,9 +494,9 @@ struct MacPlayerView: View {
         switch center.nextState {
         case .ready:
             let megabytes = center.nextBuffered >> 20
-            return megabytes >= 8 ? "Готова · \(megabytes) МБ" : "Готова"
-        case .failed: return "Нет в этом переводе"
-        case .idle, .preparing: return "Подготовка"
+            return megabytes >= 8 ? String(localized: "Готова · \(megabytes) МБ") : String(localized: "Готова")
+        case .failed: return String(localized: "Нет в этом переводе")
+        case .idle, .preparing: return String(localized: "Подготовка")
         }
     }
 
@@ -716,7 +717,7 @@ struct MacPlayerView: View {
         let origin = video.time
         video.skip(by: seconds)
         center.noteSeek(from: origin, to: max(0, origin + seconds))
-        show(Flash(symbol: seconds > 0 ? "goforward" : "gobackward", text: "\(seconds > 0 ? "+" : "−")\(Int(abs(seconds))) с"))
+        show(Flash(symbol: seconds > 0 ? "goforward" : "gobackward", text: String(localized: "\(seconds > 0 ? "+" : "−")\(Int(abs(seconds))) с")))
     }
 
     private func changeVolume(by delta: Int) {

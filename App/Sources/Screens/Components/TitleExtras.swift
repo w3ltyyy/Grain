@@ -170,7 +170,7 @@ struct FactsStrip: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(fact.label)
-                    .font(.gCaption.weight(.medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(GColor.textSecondary)
                     .lineLimit(1)
             }
@@ -181,21 +181,21 @@ struct FactsStrip: View {
     static func money(_ dollars: Int) -> String {
         let value = Double(dollars)
         if value >= 1_000_000_000 {
-            return "$" + String(format: "%.1f", value / 1_000_000_000).replacingOccurrences(of: ".", with: ",") + " млрд"
+            return "$" + (value / 1_000_000_000).formatted(.number.precision(.fractionLength(1)).locale(AppLanguage.locale)) + String(localized: " млрд")
         }
-        if value >= 1_000_000 { return "$\(Int((value / 1_000_000).rounded())) млн" }
-        return "$\(Int((value / 1000).rounded())) тыс."
+        if value >= 1_000_000 { return String(localized: "$\(Int((value / 1_000_000).rounded())) млн") }
+        return String(localized: "$\(Int((value / 1000).rounded())) тыс.")
     }
 
     static func movieFacts(_ movie: MovieDetails) -> [Fact] {
         var facts: [Fact] = []
-        if let budget = movie.budget { facts.append(Fact(value: money(budget), label: "бюджет")) }
-        if let revenue = movie.revenue { facts.append(Fact(value: money(revenue), label: "собрал в прокате")) }
+        if let budget = movie.budget { facts.append(Fact(value: money(budget), label: String(localized: "бюджет"))) }
+        if let revenue = movie.revenue { facts.append(Fact(value: money(revenue), label: String(localized: "собрал в прокате"))) }
         if let multiple = movie.returnMultiple {
             let text = multiple >= 1
-                ? "×" + String(format: "%.1f", multiple).replacingOccurrences(of: ".", with: ",")
+                ? "×" + (multiple).formatted(.number.precision(.fractionLength(1)).locale(AppLanguage.locale))
                 : "\(Int((multiple * 100).rounded()))%"
-            facts.append(Fact(value: text, label: multiple >= 1 ? "окупился" : "вернул бюджета"))
+            facts.append(Fact(value: text, label: multiple >= 1 ? String(localized: "окупился") : String(localized: "вернул бюджета")))
         }
         return facts
     }
@@ -209,12 +209,12 @@ struct FactsStrip: View {
         }
         if show.isOngoing {
             if let next = show.nextEpisode, let date = next.airDate.flatMap(ReleaseDate.parse) {
-                facts.append(Fact(value: ReleaseDate.short(date), label: "новая серия"))
+                facts.append(Fact(value: ReleaseDate.short(date), label: String(localized: "новая серия")))
             } else {
-                facts.append(Fact(value: "Идёт", label: "сериал выходит"))
+                facts.append(Fact(value: String(localized: "Идёт"), label: String(localized: "сериал выходит")))
             }
         } else if show.status == "Ended" || show.status == "Canceled" {
-            facts.append(Fact(value: show.status == "Canceled" ? "Закрыт" : "Завершён", label: "сериал"))
+            facts.append(Fact(value: show.status == "Canceled" ? String(localized: "Закрыт") : String(localized: "Завершён"), label: String(localized: "сериал")))
         }
         return facts
     }
@@ -232,7 +232,7 @@ enum ReleaseDate {
     /// «12 марта», «12 марта 2027» — год, только если не текущий.
     static func short(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.locale = AppLanguage.locale
         // Ближайшие ~11 месяцев год очевиден («28 января» — следующего), дальше
         // нужен год, и месяц сокращается, чтобы влезть в кнопку.
         let soon = date.timeIntervalSinceNow < 330 * 86_400
@@ -264,7 +264,7 @@ struct StillsShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            GSectionHeader("Кадры и трейлеры")
+            GSectionHeader(String(localized: "Кадры и трейлеры"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: GSpace.m) {
                     ForEach(Array(trailers.prefix(3).enumerated()), id: \.element.id) { index, trailer in
@@ -568,6 +568,6 @@ struct RatingsRow: View {
 
     /// «8,7» — с запятой, по-русски.
     static func format(_ value: Double) -> String {
-        String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+        (value).formatted(.number.precision(.fractionLength(1)).locale(AppLanguage.locale))
     }
 }

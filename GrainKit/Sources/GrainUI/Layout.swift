@@ -7,10 +7,10 @@ import SwiftUI
 public struct GSectionHeader: View {
     let title: String
     var subtitle: String? = nil
-    var actionTitle: String = "Все"
+    var actionTitle: String = String(localized: "Все")
     var action: (() -> Void)? = nil
 
-    public init(_ title: String, subtitle: String? = nil, actionTitle: String = "Все", action: (() -> Void)? = nil) {
+    public init(_ title: String, subtitle: String? = nil, actionTitle: String = String(localized: "Все"), action: (() -> Void)? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.actionTitle = actionTitle
@@ -241,7 +241,7 @@ public struct GSheetHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            GIconButton("xmark", variant: .secondary, size: .small, help: "Закрыть", action: onClose)
+            GIconButton("xmark", variant: .secondary, size: .small, help: String(localized: "Закрыть"), action: onClose)
                 .keyboardShortcut(.cancelAction)
         }
     }

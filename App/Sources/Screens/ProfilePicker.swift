@@ -168,7 +168,7 @@ struct ProfileEditor: View {
                     ProfileLookView(look: look, size: 132)
                         .id(look)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
-                    GButton("Случайный", symbol: "dice.fill", variant: .secondary) {
+                    GButton(String(localized: "Случайный"), symbol: "dice.fill", variant: .secondary) {
                         rolls += 1
                         withAnimation(GMotion.snappy) { look = .random(avoiding: [look]) }
                     }
@@ -176,7 +176,7 @@ struct ProfileEditor: View {
                 }
                 .padding(.top, GSpace.s)
 
-                GTextField("Имя", text: $name) { save() }
+                GTextField(String(localized: "Имя"), text: $name) { save() }
 
                 section("Значок") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 6)], spacing: 6) {
@@ -230,7 +230,7 @@ struct ProfileEditor: View {
                     }
                 }
                 if let profile, profile.id != ViewerProfile.main, profile.id != model.activeProfile {
-                    GButton("Удалить зрителя", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                    GButton(String(localized: "Удалить зрителя"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
                         confirmRemoval = true
                     }
                 }
@@ -240,8 +240,8 @@ struct ProfileEditor: View {
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: GSpace.s) {
-                GButton("Отмена", variant: .secondary, size: .large, fullWidth: true) { done(nil) }
-                GButton(profile == nil ? "Создать" : "Готово", variant: .primary, size: .large, fullWidth: true) { save() }
+                GButton(String(localized: "Отмена"), variant: .secondary, size: .large, fullWidth: true) { done(nil) }
+                GButton(profile == nil ? String(localized: "Создать") : String(localized: "Готово"), variant: .primary, size: .large, fullWidth: true) { save() }
             }
             .padding(.horizontal, GSpace.xl)
             .padding(.vertical, GSpace.m)

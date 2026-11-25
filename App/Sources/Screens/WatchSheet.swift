@@ -27,7 +27,7 @@ struct WatchSheet: View {
     /// нескольких.
     var perEpisode = false
     /// Что делает главная кнопка: запускает или только выбирает.
-    var actionTitle = "Смотреть"
+    var actionTitle = String(localized: "Смотреть")
     var actionSymbol = "play.fill"
     /// Лист открыт из окна серии: стрелка возвращает туда.
     var onBack: (() -> Void)? = nil
@@ -59,7 +59,7 @@ struct WatchSheet: View {
         sizesItself: Bool = false,
         framePath: String? = nil,
         perEpisode: Bool = false,
-        actionTitle: String = "Смотреть",
+        actionTitle: String = String(localized: "Смотреть"),
         actionSymbol: String = "play.fill",
         onBack: (() -> Void)? = nil,
         initial: ChoiceMemory.Choice?,
@@ -242,7 +242,7 @@ struct WatchSheet: View {
     private var summary: some View {
         if let voice, let chosen = selectedTier {
             VStack(alignment: .leading, spacing: 6) {
-                Text(voice.identity.label)
+                Text(voice.identity.displayLabel)
                     .font(.system(size: 26, weight: .semibold))
                     .tracking(-0.6)
                     .foregroundStyle(GColor.textPrimary)
@@ -279,9 +279,9 @@ struct WatchSheet: View {
     private var voices: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                heading("Озвучка")
+                heading(String(localized: "Озвучка"))
                 if options.voices.count > 6 {
-                    GButton(showsAllVoices ? "Свернуть" : "Все \(options.voices.count)", variant: .ghost, size: .small) {
+                    GButton(showsAllVoices ? String(localized: "Свернуть") : String(localized: "Все \(options.voices.count)"), variant: .ghost, size: .small) {
                         withAnimation(Motion.spring) { showsAllVoices.toggle() }
                     }
                     .fixedSize()
@@ -317,11 +317,11 @@ struct WatchSheet: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(item.identity.label)
+                        Text(item.identity.displayLabel)
                             .font(.system(size: 16, weight: selected ? .semibold : .medium))
                             .foregroundStyle(GColor.textPrimary)
                             .lineLimit(1)
-                        if isBest { GBadge("Лучший").accessibilityLabel("Лучший выбор") }
+                        if isBest { GBadge(String(localized: "Лучший")).accessibilityLabel("Лучший выбор") }
                     }
                     Text(voiceSubtitle(item))
                         .font(.system(size: 13, weight: .medium).monospacedDigit())
@@ -351,8 +351,8 @@ struct WatchSheet: View {
     private func voiceSubtitle(_ voice: WatchOptions.Voice) -> String {
         let best = voice.bestTier?.label ?? ""
         let peak = voice.tiers.map(\.peakSeeders).max() ?? 0
-        guard peak > 0 else { return "\(best) · сиды неизвестны" }
-        return "до \(best) · \(Plural.seeders(peak))"
+        guard peak > 0 else { return String(localized: "\(best) · сиды неизвестны") }
+        return String(localized: "до \(best) · \(Plural.seeders(peak))")
     }
 
     // MARK: - Раздачи
@@ -366,9 +366,9 @@ struct WatchSheet: View {
             let shown = showsAllReleases ? Array(all.prefix(12)) : Array(all.prefix(3))
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    heading("Раздачи \(chosen.tier.label)")
+                    heading(String(localized: "Раздачи \(chosen.tier.label)"))
                     if all.count > 3 {
-                        GButton(showsAllReleases ? "Свернуть" : "Все \(all.count)", variant: .ghost, size: .small) {
+                        GButton(showsAllReleases ? String(localized: "Свернуть") : String(localized: "Все \(all.count)"), variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { showsAllReleases.toggle() }
                         }
                         .fixedSize()
@@ -408,7 +408,7 @@ struct WatchSheet: View {
             }
             Spacer(minLength: 6)
             if isDefault {
-                GBadge("Основная")
+                GBadge(String(localized: "Основная"))
             } else {
                 Image(systemName: "play.fill")
                     .font(.system(size: 13, weight: .bold))
@@ -433,13 +433,13 @@ struct WatchSheet: View {
     private func releaseDetails(_ candidate: TorrentCandidate) -> String {
         var size = candidate.sizeLabel
         if let range = candidate.parsed.episodes, range.count > 1 {
-            size += ", \(range.count) сер."
+            size += String(localized: ", \(range.count) сер.")
         } else if candidate.parsed.seasons.count > 1 {
-            size += ", \(candidate.parsed.seasons.count) сез."
+            size += String(localized: ", \(candidate.parsed.seasons.count) сез.")
         }
         let seeds = candidate.health == .unknown
-            ? "сиды неизвестны"
-            : "\(Plural.seeders(candidate.seeders)) · \(candidate.leechers) кач."
+            ? String(localized: "сиды неизвестны")
+            : String(localized: "\(Plural.seeders(candidate.seeders)) · \(candidate.leechers) кач.")
         return [candidate.tracker.label, size, seeds].joined(separator: " · ")
     }
 
@@ -506,7 +506,7 @@ struct WatchSheet: View {
 
     private var qualitySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("Качество")
+            heading(String(localized: "Качество"))
             quality
         }
     }
@@ -577,7 +577,7 @@ struct WatchSheet: View {
         let gb = Double(bytes) / 1_000_000_000
         let digits = gb >= 1 && gb < 10 ? 1 : 0
         let value = (gb >= 1 ? gb : Double(bytes) / 1_000_000).formatted(.number.precision(.fractionLength(digits)).grouping(.never))
-        return gb >= 1 ? "\(value) ГБ" : "\(value) МБ"
+        return gb >= 1 ? String(localized: "\(value) ГБ") : String(localized: "\(value) МБ")
     }
 
     private var startButton: some View {
@@ -591,7 +591,7 @@ struct WatchSheet: View {
                     Text(actionTitle)
                         .font(.system(size: 17, weight: .semibold))
                     if expanded, let voice, let chosen = selectedTier {
-                        Text("\(voice.identity.label) · \(chosen.tier.label)")
+                        Text("\(voice.identity.displayLabel) · \(chosen.tier.label)")
                             .font(.caption.weight(.medium))
                             .opacity(0.8)
                             .lineLimit(1)
@@ -685,11 +685,11 @@ enum SourceHealth {
 
     static func label(seeders: Int, health: TorrentCandidate.Health) -> String {
         switch level(seeders: seeders, health: health) {
-        case 4: "быстрый старт"
-        case 3: "хорошая скорость"
-        case 2: "средняя скорость"
-        case 1: "мало сидов"
-        default: "сиды неизвестны"
+        case 4: String(localized: "быстрый старт")
+        case 3: String(localized: "хорошая скорость")
+        case 2: String(localized: "средняя скорость")
+        case 1: String(localized: "мало сидов")
+        default: String(localized: "сиды неизвестны")
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import GrainRelease
 import AVKit
 import GrainPlayer
 import GrainLibrary
@@ -582,11 +583,11 @@ struct PlayerScreen: View {
     }
 
     private var minimizeButton: some View {
-        ChromeButton(symbol: "chevron.down", help: "Свернуть") { center.minimize() }
+        ChromeButton(symbol: "chevron.down", help: String(localized: "Свернуть")) { center.minimize() }
     }
 
     private var closeButton: some View {
-        ChromeButton(symbol: "xmark", help: "Закрыть") { center.close() }
+        ChromeButton(symbol: "xmark", help: String(localized: "Закрыть")) { center.close() }
     }
 
     private func titleBlock(_ request: PlaybackRequest) -> some View {
@@ -594,7 +595,7 @@ struct PlayerScreen: View {
             Text(request.title)
                 .font(.system(size: 16, weight: .semibold))
                 .lineLimit(1)
-            let details = [request.episodeLabel, request.voice].compactMap { $0 }.filter { !$0.isEmpty }
+            let details = [request.episodeLabel, request.voice.map(VoiceIdentity.display)].compactMap { $0 }.filter { !$0.isEmpty }
             if !details.isEmpty {
                 Text(details.joined(separator: " · "))
                     .font(.gCaption)
@@ -610,13 +611,13 @@ struct PlayerScreen: View {
     private var actionButtons: some View {
         HStack(spacing: 10) {
             if video.castingTo != nil {
-                ChromeButton(symbol: "tv.inset.filled", help: "Телевизор") { showsCast = true }
+                ChromeButton(symbol: "tv.inset.filled", help: String(localized: "Телевизор")) { showsCast = true }
                     .symbolEffect(.pulse)
             }
-            ChromeButton(symbol: "captions.bubble", active: panel == .tracks, help: "Озвучка и субтитры") {
+            ChromeButton(symbol: "captions.bubble", active: panel == .tracks, help: String(localized: "Озвучка и субтитры")) {
                 togglePanel(.tracks)
             }
-            ChromeButton(symbol: "ellipsis", active: panel == .more, help: "Ещё") {
+            ChromeButton(symbol: "ellipsis", active: panel == .more, help: String(localized: "Ещё")) {
                 togglePanel(.more)
             }
         }
@@ -764,12 +765,12 @@ struct PlayerScreen: View {
                 .foregroundStyle(GColor.onImageSecondary)
                 .multilineTextAlignment(.center)
             HStack(spacing: GSpace.s) {
-                GButton("Ещё раз", symbol: "arrow.clockwise", variant: .glass) { center.retry() }
+                GButton(String(localized: "Ещё раз"), symbol: "arrow.clockwise", variant: .glass) { center.retry() }
                 if center.canFindAnotherSource {
-                    GButton("Другая раздача", symbol: "arrow.triangle.swap", variant: .primary) { center.findAnotherSource() }
+                    GButton(String(localized: "Другая раздача"), symbol: "arrow.triangle.swap", variant: .primary) { center.findAnotherSource() }
                 }
             }
-            GButton("Закрыть", variant: .ghost, size: .small) { center.close() }
+            GButton(String(localized: "Закрыть"), variant: .ghost, size: .small) { center.close() }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -891,8 +892,8 @@ struct PlayerScreen: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 280)
                 HStack(spacing: GSpace.s) {
-                    GButton("Свернуть", variant: .glass) { center.minimize() }
-                    GButton("Вернуть сюда", symbol: "pip.exit", variant: .primary) { video.pictureInPicture.restore() }
+                    GButton(String(localized: "Свернуть"), variant: .glass) { center.minimize() }
+                    GButton(String(localized: "Вернуть сюда"), symbol: "pip.exit", variant: .primary) { video.pictureInPicture.restore() }
                 }
                 .environment(\.colorScheme, .dark)
                 .padding(.top, 6)
@@ -944,7 +945,7 @@ struct PlayerScreen: View {
                     playNext()
                 } label: {
                     HStack(spacing: 8) {
-                        Text(next.label.map { "Далее: \($0)" } ?? "Следующая серия")
+                        Text(next.label.map { String(localized: "Далее: \($0)") } ?? String(localized: "Следующая серия"))
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                         Image(systemName: "chevron.right")
@@ -1025,9 +1026,9 @@ struct PlayerScreen: View {
         switch center.nextState {
         case .ready:
             let megabytes = center.nextBuffered >> 20
-            return megabytes >= 8 ? "Готова · \(megabytes) МБ" : "Готова"
-        case .failed: return "Нет в этом переводе"
-        case .idle, .preparing: return "Подготовка"
+            return megabytes >= 8 ? String(localized: "Готова · \(megabytes) МБ") : String(localized: "Готова")
+        case .failed: return String(localized: "Нет в этом переводе")
+        case .idle, .preparing: return String(localized: "Подготовка")
         }
     }
 

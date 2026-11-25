@@ -154,7 +154,7 @@ final class PlayerCenter {
         self.request = request
         loadDatabaseSegments(for: request)
         video.pictureInPicture.startsAutomatically = Self.autoPictureInPicture
-        GrainLog.playback.info("Плеер: «\(request.title, privacy: .public)», \(request.url.isFileURL ? "файл" : "поток"), HDR-движок: \(request.prefersNative)")
+        GrainLog.playback.info("Плеер: «\(request.title, privacy: .public)», \(request.url.isFileURL ? String(localized: "файл") : String(localized: "поток")), HDR-движок: \(request.prefersNative)")
         video.load(
             request.url,
             externalAudio: request.externalAudio,
@@ -299,7 +299,7 @@ final class PlayerCenter {
             speed = state.downloadSpeed
             stallSpeed = state.downloadSpeed
             let mbps = state.downloadSpeed / 1_048_576
-            stallInfo = String(format: "%.1f МБ/с", mbps) + " · " + Plural.peers(state.activePeers)
+            stallInfo = String(format: String(localized: "%.1f МБ/с"), mbps) + " · " + Plural.peers(state.activePeers)
         }
 
         guard request.rescue != nil, rescueTask == nil, Date() > rescueAllowedAfter else { return }
@@ -391,7 +391,7 @@ final class PlayerCenter {
         if byViewer { learnCreditsFromNext() }
         saveProgress()
         withAnimation(.easeInOut(duration: 0.35)) {
-            switchingTo = next.label ?? "Следующая серия"
+            switchingTo = next.label ?? String(localized: "Следующая серия")
         }
         // Прошлая попытка не удалась — зритель нажал снова: пробуем заново.
         if nextState == .failed {
@@ -403,7 +403,7 @@ final class PlayerCenter {
         guard let prepared else {
             withAnimation { switchingTo = nil }
             nextState = .failed
-            showNextError(model?.nextFailure ?? "Следующую серию подготовить не удалось.")
+            showNextError(model?.nextFailure ?? String(localized: "Следующую серию подготовить не удалось."))
             return
         }
         start(prepared)

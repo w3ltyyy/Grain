@@ -183,8 +183,8 @@ struct PreparationScreen: View {
     /// «Сезон 1 · Серия 2 — Официальный дубляж · Full HD» одной тихой строкой.
     private var metaLine: String {
         var parts: [String] = []
-        if let target { parts.append("Сезон \(target.season) · Серия \(target.episode)") }
-        if let voice, !voice.isEmpty { parts.append(voice) }
+        if let target { parts.append(String(localized: "Сезон \(target.season) · Серия \(target.episode)")) }
+        if let voice, !voice.isEmpty { parts.append(VoiceIdentity.display(voice)) }
         if !qualityLabel.isEmpty { parts.append(qualityLabel) }
         return parts.joined(separator: " · ")
     }
@@ -312,15 +312,15 @@ struct PreparationScreen: View {
         if isStuck {
             // Запасная раздача уже открыта — переход в одно нажатие.
             if hasRunnerUp {
-                stuckButton("Другая раздача", symbol: "arrow.triangle.swap") {
+                stuckButton(String(localized: "Другая раздача"), symbol: "arrow.triangle.swap") {
                     Task { await switchToRunnerUp(manual: true) }
                 }
             } else {
                 // Переоткрыть раздачи: движок заново спросит трекеры и
                 // соберёт пиров — замолчавшая раздача часто оживает.
-                stuckButton("Переподключиться", symbol: "arrow.clockwise") { attempt += 1 }
+                stuckButton(String(localized: "Переподключиться"), symbol: "arrow.clockwise") { attempt += 1 }
             }
-            stuckButton("Другой перевод", symbol: "list.bullet") { dismiss() }
+            stuckButton(String(localized: "Другой перевод"), symbol: "list.bullet") { dismiss() }
         }
     }
 
@@ -370,7 +370,7 @@ struct PreparationScreen: View {
                     }
                 } label: {
                     Label(
-                        layout.episodes.first { $0.video.id == file?.id }?.label ?? "Серия",
+                        layout.episodes.first { $0.video.id == file?.id }?.label ?? String(localized: "Серия"),
                         systemImage: "list.bullet"
                     )
                     .labelStyle(.titleAndIcon)
@@ -429,7 +429,7 @@ struct PreparationScreen: View {
                 season: target?.season ?? entry?.season,
                 episode: target?.episode ?? entry?.episode
             )
-            flash("Добавлено в загрузки")
+            flash(String(localized: "Добавлено в загрузки"))
         } catch let error as DownloadManager.EnqueueError {
             flash(error.message)
         } catch {
@@ -473,11 +473,11 @@ struct PreparationScreen: View {
 
     private var statusTitle: String {
         switch stage {
-        case .connecting: "Запускаем движок"
-        case .fetchingInfo: shownStep == .files ? "Получаем список файлов" : "Подключаемся к раздаче"
-        case .buffering: "Загружаем начало"
-        case .ready: "Начинаем"
-        case .failed: "Не получилось"
+        case .connecting: String(localized: "Запускаем движок")
+        case .fetchingInfo: shownStep == .files ? String(localized: "Получаем список файлов") : String(localized: "Подключаемся к раздаче")
+        case .buffering: String(localized: "Загружаем начало")
+        case .ready: String(localized: "Начинаем")
+        case .failed: String(localized: "Не получилось")
         }
     }
 
@@ -485,23 +485,23 @@ struct PreparationScreen: View {
         if case .failed(let message) = stage { return message }
         if isStuck {
             return stage == .fetchingInfo
-                ? "Раздача не отвечает. Если включён VPN, он может блокировать торренты — выключите его или попробуйте другую раздачу."
-                : "Загрузка стоит. Возможно, у раздачи не осталось сидов или VPN режет торренты."
+                ? String(localized: "Раздача не отвечает. Если включён VPN, он может блокировать торренты — выключите его или попробуйте другую раздачу.")
+                : String(localized: "Загрузка стоит. Возможно, у раздачи не осталось сидов или VPN режет торренты.")
         }
         let peers = torrent?.activePeers ?? 0
         let found = torrent?.totalPeers ?? 0
         switch stage {
         case .connecting:
-            return "Пара секунд"
+            return String(localized: "Пара секунд")
         case .fetchingInfo:
-            return found > 0 ? "Нашли \(Plural.peers(found)) — спрашиваем, что в раздаче" : "Опрашиваем трекеры"
+            return found > 0 ? String(localized: "Нашли \(Plural.peers(found)) — спрашиваем, что в раздаче") : String(localized: "Опрашиваем трекеры")
         case .buffering:
             // Цифры — в карточке ниже; здесь — что они значат.
-            guard let file, let speed = torrent?.downloadSpeed, speed > 0 else { return "Подключаемся к пирам" }
+            guard let file, let speed = torrent?.downloadSpeed, speed > 0 else { return String(localized: "Подключаемся к пирам") }
             let bitrate = BufferPolicy.bitrate(fileBytes: file.length, runtimeMinutes: session.runtime, isEpisode: target != nil) ?? 0
-            if bitrate > 0, speed >= bitrate * 1.5 { return "Скорость с запасом — начнём через пару секунд" }
-            if bitrate > 0, speed >= bitrate { return "Скорость хватает — набираем небольшой запас" }
-            return "Раздача медленнее фильма — набираем запас побольше, чтобы не было пауз"
+            if bitrate > 0, speed >= bitrate * 1.5 { return String(localized: "Скорость с запасом — начнём через пару секунд") }
+            if bitrate > 0, speed >= bitrate { return String(localized: "Скорость хватает — набираем небольшой запас") }
+            return String(localized: "Раздача медленнее фильма — набираем запас побольше, чтобы не было пауз")
         case .ready:
             return Plural.peers(peers)
         case .failed:
@@ -619,7 +619,7 @@ struct PreparationScreen: View {
             await race.open(lineup)
             if Task.isCancelled { race.drop(); return }
             guard !race.runners.isEmpty else {
-                stage = .failed("Движок не принял раздачу. Попробуйте ещё раз или выберите другую.")
+                stage = .failed(String(localized: "Движок не принял раздачу. Попробуйте ещё раз или выберите другую."))
                 return
             }
             torrent = race.runners.first?.state
@@ -650,13 +650,13 @@ struct PreparationScreen: View {
                 activeHash = runner.hash
                 torrent = runner.state
                 layout = runner.layout
-                let what = target.map { "\($0.episode)-я серия \($0.season)-го сезона" } ?? "видео"
+                let what = target.map { String(localized: "\($0.episode)-я серия \($0.season)-го сезона") } ?? String(localized: "видео")
                 stage = .failed((runner.layout?.episodes.isEmpty ?? true)
-                    ? "В раздачах не нашлась \(what). Попробуйте другой перевод или качество."
-                    : "В раздачах не нашлась \(what). Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче.")
+                    ? String(localized: "В раздачах не нашлась \(what). Попробуйте другой перевод или качество.")
+                    : String(localized: "В раздачах не нашлась \(what). Выберите серию сами — кнопка вверху справа — или вернитесь к другой раздаче."))
             case .timedOut:
                 race.drop()
-                stage = .failed("Больше минуты ни одна раздача не ответила. Попробуйте другой перевод или качество — или выключите VPN, если он включён.")
+                stage = .failed(String(localized: "Больше минуты ни одна раздача не ответила. Попробуйте другой перевод или качество — или выключите VPN, если он включён."))
             }
         } catch is CancellationError {
             race?.drop()
@@ -680,8 +680,8 @@ struct PreparationScreen: View {
         chosen = runner.candidate.infoHash == session.candidate.infoHash ? nil : runner.candidate
         if runner.candidate.infoHash != previous.infoHash {
             sourceNote = runner.isFallback
-                ? "\(Self.quality(previous)) не отвечает — включаем \(Self.quality(runner.candidate))"
-                : "Взяли более живую раздачу с тем же переводом"
+                ? String(localized: "\(Self.quality(previous)) не отвечает — включаем \(Self.quality(runner.candidate))")
+                : String(localized: "Взяли более живую раздачу с тем же переводом")
         }
         layout = runner.layout
         torrent = runner.state
@@ -694,7 +694,7 @@ struct PreparationScreen: View {
 
     private static func quality(_ candidate: TorrentCandidate) -> String {
         let label = QualityTier(candidate.parsed.resolution).label
-        return label == QualityTier.unknown.label ? "Выбранное качество" : label
+        return label == QualityTier.unknown.label ? String(localized: "Выбранное качество") : label
     }
 
     /// Переход на запасную раздачу, пока набирается буфер.
@@ -716,7 +716,7 @@ struct PreparationScreen: View {
         let runner = race.runners[pick]
         switches += 1
         adopt(runner, from: race)
-        sourceNote = manual ? "Переключились на другую раздачу" : "Раздача медленная — перешли на более живую"
+        sourceNote = manual ? String(localized: "Переключились на другую раздачу") : String(localized: "Раздача медленная — перешли на более живую")
         // Медленная выгружается: открытая, она отнимала бы соединения у
         // новой, а вернуться к ней всё равно незачем.
         if !model.downloads.isBusy(hash: old), !model.player.isPlaying(hash: old) {
@@ -782,7 +782,7 @@ struct PreparationScreen: View {
                 // Движок не ответил разок — не повод бросать.
                 failures += 1
                 if failures >= 10 {
-                    stage = .failed("Движок перестал отвечать. Попробуйте ещё раз.")
+                    stage = .failed(String(localized: "Движок перестал отвечать. Попробуйте ещё раз."))
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(500))
@@ -805,7 +805,7 @@ struct PreparationScreen: View {
             if !autoReconnected, !manualPick, current.downloadSpeed < 1024, !hasRunnerUp,
                let stuckSince, Date().timeIntervalSince(stuckSince) > 25 {
                 autoReconnected = true
-                nextNote = "Раздача замолчала — переподключились"
+                nextNote = String(localized: "Раздача замолчала — переподключились")
                 attempt += 1
                 return
             }

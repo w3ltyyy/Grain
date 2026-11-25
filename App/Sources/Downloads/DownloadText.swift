@@ -10,12 +10,12 @@ enum DownloadText {
         let received = size(record.receivedBytes)
         switch record.status {
         case .downloading:
-            guard record.isResolved else { return "Подключение к раздаче" }
-            guard speed > 0 else { return "\(received) из \(total)" }
+            guard record.isResolved else { return String(localized: "Подключение к раздаче") }
+            guard speed > 0 else { return String(localized: "\(received) из \(total)") }
             let left = Double(max(0, record.totalBytes - record.receivedBytes)) / speed
-            return "\(rate(speed)) · ещё \(duration(left))"
-        case .queued: return hold?.message ?? "В очереди"
-        case .paused: return record.receivedBytes > 0 ? "Пауза · \(received) из \(total)" : "Пауза"
+            return String(localized: "\(rate(speed)) · ещё \(duration(left))")
+        case .queued: return hold?.message ?? String(localized: "В очереди")
+        case .paused: return record.receivedBytes > 0 ? String(localized: "Пауза · \(received) из \(total)") : String(localized: "Пауза")
         case .failed(let message): return message
         case .finished: return total
         }
@@ -27,13 +27,13 @@ enum DownloadText {
 
     static func rate(_ speed: Double) -> String {
         let value = (speed / 1_048_576).formatted(.number.precision(.fractionLength(1)))
-        return "\(value) МБ/с"
+        return String(localized: "\(value) МБ/с")
     }
 
     static func duration(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded(.up))
-        if minutes < 1 { return "меньше минуты" }
-        if minutes < 60 { return "\(minutes) мин" }
-        return "\(minutes / 60) ч \(minutes % 60) мин"
+        if minutes < 1 { return String(localized: "меньше минуты") }
+        if minutes < 60 { return String(localized: "\(minutes) мин") }
+        return String(localized: "\(minutes / 60) ч \(minutes % 60) мин")
     }
 }
