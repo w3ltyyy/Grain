@@ -6,6 +6,6 @@
 // комментарий, поэтому адрес пишется через $().
 GRAIN_SYNC_URL = https:/$()/grsync.heartqwwa.lol/sync/v1/
 GRAIN_CATALOG_PROXY = https:/$()/tmdb.heartqwwa.lol
-GRAIN_UPDATE_REPOSITORY = w3ltyyy/grain-app
+GRAIN_UPDATE_REPOSITORY = w3ltyyy/Grain
 
 #include? "Secrets.xcconfig"

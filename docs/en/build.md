@@ -12,8 +12,8 @@
 ## Steps
 
 ```bash
-git clone https://github.com/w3ltyyy/grain-app.git
-cd grain-app
+git clone https://github.com/w3ltyyy/Grain.git
+cd Grain
 GrainKit/Frameworks/fetch.sh
 cp App/Config/Secrets.example.xcconfig App/Config/Secrets.xcconfig
 ```
