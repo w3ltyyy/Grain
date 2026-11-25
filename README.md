@@ -7,7 +7,7 @@
 **A cinema for iPhone, iPad, and Mac.**<br>
 Catalog, your own sources, a built-in torrent engine, and a player in one app.
 
-[![Release](https://img.shields.io/github/v/release/w3ltyyy/grain-app?style=flat-square&color=1f1f22&label=release)](../../releases/latest)
+[![Download](https://img.shields.io/badge/Download-1f1f22?style=flat-square&logo=github)](../../releases/latest)
 ![iOS 18+](https://img.shields.io/badge/iOS-18%2B-1f1f22?style=flat-square&logo=apple)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
@@ -26,7 +26,7 @@ Catalog, your own sources, a built-in torrent engine, and a player in one app.
 
 ## Why Grain
 
-| | |
+| Feature | Details |
 | --- | --- |
 | **Press Watch and it plays** | Grain compares releases by audio, quality, size, and seeds, starts the best one, and switches to a backup if it stalls. |
 | **Your sources** | Jackett, Prowlarr, Stremio add-ons, and JacRed. Paste an address: the type is detected automatically. |

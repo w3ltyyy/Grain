@@ -7,7 +7,7 @@
 **Кинотеатр для iPhone, iPad и Mac.**<br>
 Каталог, собственные источники, встроенный торрент-движок и плеер в одном приложении.
 
-[![Release](https://img.shields.io/github/v/release/w3ltyyy/grain-app?style=flat-square&color=1f1f22&label=release)](../../releases/latest)
+[![Скачать](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-1f1f22?style=flat-square&logo=github)](../../releases/latest)
 ![iOS 18+](https://img.shields.io/badge/iOS-18%2B-1f1f22?style=flat-square&logo=apple)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
@@ -26,7 +26,7 @@
 
 ## Почему Grain
 
-| | |
+| Возможность | Описание |
 | --- | --- |
 | **Нажали «Смотреть» — идёт** | Grain сравнивает раздачи по переводу, качеству, размеру и сидам, запускает лучшую и переходит на запасную, если она остановилась. |
 | **Ваши источники** | Jackett, Prowlarr, дополнения Stremio и JacRed. Вставьте адрес — тип определится сам. |
