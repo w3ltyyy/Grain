@@ -357,7 +357,6 @@ final class AppModel {
         guard theme != AccentTheme.current else { return }
         AccentTheme.select(theme)
         themeRevision += 1
-        WidgetPublisher.publish(model: self)
     }
 
     func open(_ route: Route) {
@@ -371,11 +370,17 @@ final class AppModel {
 
     /// Ссылка `grain://continue?key=tv:123` из виджета «Продолжить просмотр».
     func handle(_ url: URL) -> Bool {
-        guard url.scheme == "grain" else { return false }
+        guard url.scheme == "grain" || url.scheme == WidgetSnapshot.scheme else { return false }
         if url.host == "pair" {
             if let (space, name) = SyncSpace.fromPairingLink(url), space != sync.space {
                 pendingPairing = PendingPairing(space: space, deviceName: name)
             }
+            return true
+        }
+        if url.host == "profile" {
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+            if let id, visibleProfiles.contains(where: { $0.id == id }) { switchProfile(to: id) }
+            selectedTab = "home"
             return true
         }
         if url.host == "source" {
@@ -471,7 +476,10 @@ final class AppModel {
         return added
     }
 
-    private func saveWatchlist() { ProfileStorage.store(watchlist, key: "watchlist", for: activeProfile) }
+    private func saveWatchlist() {
+        ProfileStorage.store(watchlist, key: "watchlist", for: activeProfile)
+        WidgetPublisher.publish(model: self)
+    }
 
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
@@ -546,7 +554,9 @@ final class AppModel {
 
         let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String ?? ""
         let route = CatalogRoute()
-        catalog = TMDBClient(token: token, route: route, session: AppNetwork.session)
+        catalog = TMDBClient(
+            token: token, route: route, language: AppLanguage.isRussian ? "ru-RU" : "en-US", session: AppNetwork.session
+        )
         images = TMDBImages(base: route.current.images)
 
         let defaults = UserDefaults.standard
@@ -575,6 +585,7 @@ final class AppModel {
         preferences.compactScreen = Self.isPhone
         preferences.avoidsHDR = Self.isPhone
         player.model = self
+        WidgetPublisher.publish(model: self)
         sources.onChange = { [weak self] in self?.sync.schedule() }
         sync.model = self
         ExternalRatings.shared = ExternalRatings(session: AppNetwork.session)

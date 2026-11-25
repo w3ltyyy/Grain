@@ -169,6 +169,24 @@ public struct SeasonDetails: Sendable, Hashable {
     }
 }
 
+/// Где тайтл доступен легально.
+public struct WatchProviders: Sendable, Hashable {
+    public enum Access: Sendable, Hashable {
+        case subscription, free, rent, buy
+    }
+
+    public struct Service: Sendable, Hashable, Identifiable {
+        public let id: Int
+        public let name: String
+        public let logoPath: String?
+        public let access: Access
+    }
+
+    /// Страница тайтла со ссылками на сервисы.
+    public let link: URL?
+    public let services: [Service]
+}
+
 /// Трейлер на YouTube.
 public struct Trailer: Sendable, Hashable, Identifiable {
     public let key: String

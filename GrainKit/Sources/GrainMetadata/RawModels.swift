@@ -166,6 +166,39 @@ struct RawShow: Decodable {
     }
 }
 
+struct RawWatchProviders: Decodable {
+    struct Country: Decodable {
+        let link: String?
+        let flatrate: [Provider]?
+        let free: [Provider]?
+        let ads: [Provider]?
+        let rent: [Provider]?
+        let buy: [Provider]?
+
+        var providers: WatchProviders? {
+            // Подписка важнее разовой оплаты; один сервис — один раз.
+            var seen = Set<Int>()
+            let groups: [(WatchProviders.Access, [Provider]?)] = [
+                (.subscription, flatrate), (.free, free), (.free, ads), (.rent, rent), (.buy, buy),
+            ]
+            let services = groups.flatMap { access, list in
+                (list ?? []).filter { seen.insert($0.providerId).inserted }.map {
+                    WatchProviders.Service(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath, access: access)
+                }
+            }
+            return services.isEmpty ? nil : WatchProviders(link: link.flatMap(URL.init(string:)), services: services)
+        }
+    }
+
+    struct Provider: Decodable {
+        let providerId: Int
+        let providerName: String
+        let logoPath: String?
+    }
+
+    let results: [String: Country]
+}
+
 struct RawSeason: Decodable {
     let seasonNumber: Int
     let episodes: [Episode]?

@@ -112,6 +112,7 @@ struct TitleScreen: View {
                             .padding(.leading, GPlatform.isMac ? max(0, 48 - GSpace.gutter) : 4)
                     }
                     if show != nil { episodes.appear(delay: 0.14) }
+                    if let providers { ProvidersShelf(providers: providers, images: model.images) }
                     if !stills.isEmpty || !trailers.isEmpty {
                         StillsShelf(
                             trailers: trailers, stills: stills, images: model.images,
@@ -195,6 +196,11 @@ struct TitleScreen: View {
         }
         .task { await loadExtras() }
         .task { await loadLogo() }
+        .task {
+            guard let region = Locale.current.region?.identifier,
+                  let found = try? await model.catalog.watchProviders(for: item, region: region) else { return }
+            withAnimation(Motion.spring) { providers = found }
+        }
         .onAppear { qualityWatched = QualityAlerts.isWatching(item) }
         .task(id: movie?.imdbID ?? show?.imdbID) {
             guard let imdb = movie?.imdbID ?? show?.imdbID, !imdb.isEmpty else { return }
@@ -533,6 +539,7 @@ struct TitleScreen: View {
     }
 
     @State private var qualityWatched = false
+    @State private var providers: WatchProviders?
     @State private var showsDownloads = false
     @State private var showsSources = false
     @State private var downloadError: String?

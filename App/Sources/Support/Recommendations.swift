@@ -82,6 +82,7 @@ final class RecommendationsStore {
         }
         loadedAt = Date()
         loadedFor = signature
+        WidgetPublisher.publish(model: model)
     }
 
     /// «Не интересно»: тайтл уходит из рекомендаций навсегда.

@@ -29,6 +29,12 @@ public struct TMDBClient: Sendable {
     /// Пути до каталога: напрямую, через свой прокси, через зеркало.
     public let route: CatalogRoute
     private let language: String
+    /// Двухбуквенный код языка: логотипы и трейлеры — сначала на нём.
+    private var languageCode: String { String(language.prefix(2)) }
+    private var imageLanguages: String {
+        ([languageCode, "en"] as [String]).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            .joined(separator: ",") + ",null"
+    }
     private let session: URLSession
 
     public init(
@@ -146,16 +152,16 @@ public struct TMDBClient: Sendable {
     /// без языка. Векторные пропускаются — их не нарисовать как картинку.
     public func logo(for item: MediaSummary) async throws -> String? {
         let raw: RawImages = try await get("\(item.kind == .movie ? "movie" : "tv")/\(item.id)/images")
-        return Self.pickLogo(raw.logos ?? [])
+        return Self.pickLogo(raw.logos ?? [], language: languageCode)
     }
 
-    static func pickLogo(_ logos: [RawImage]) -> String? {
+    static func pickLogo(_ logos: [RawImage], language preferred: String = "ru") -> String? {
         func rank(_ language: String?) -> Int {
+            if language == preferred { return 0 }
             switch language {
-            case "ru": 0
-            case "en": 1
-            case nil: 2
-            default: 3
+            case "en": return 1
+            case nil: return 2
+            default: return 3
             }
         }
         return logos
@@ -170,22 +176,28 @@ public struct TMDBClient: Sendable {
             .first?.filePath
     }
 
-    /// Трейлеры: сначала русские, потом официальные английские.
+    /// Трейлеры: сначала на языке каталога, потом официальные английские.
     public func trailers(for item: MediaSummary) async throws -> [Trailer] {
         let path = "\(item.kind == .movie ? "movie" : "tv")/\(item.id)/videos"
         let raw: RawVideos = try await get(path, query: [
-            URLQueryItem(name: "include_video_language", value: "ru,en,null"),
+            URLQueryItem(name: "include_video_language", value: imageLanguages),
         ])
         let usable = raw.results.filter {
             $0.site == "YouTube" && ($0.type == "Trailer" || $0.type == "Teaser")
         }
         let ranked = usable.sorted { lhs, rhs in
             func rank(_ video: RawVideo) -> Int {
-                (video.iso6391 == "ru" ? 0 : 10) + (video.type == "Trailer" ? 0 : 3) + (video.official == true ? 0 : 1)
+                (video.iso6391 == languageCode ? 0 : 10) + (video.type == "Trailer" ? 0 : 3) + (video.official == true ? 0 : 1)
             }
             return rank(lhs) < rank(rhs)
         }
         return ranked.map { Trailer(key: $0.key, name: $0.name ?? "Трейлер", language: $0.iso6391) }
+    }
+
+    /// Легальные сервисы, где тайтл доступен в этой стране. Данные JustWatch.
+    public func watchProviders(for item: MediaSummary, region: String) async throws -> WatchProviders? {
+        let raw: RawWatchProviders = try await get("\(item.kind == .movie ? "movie" : "tv")/\(item.id)/watch/providers")
+        return raw.results[region.uppercased()]?.providers
     }
 
     /// «Похожее» — рекомендации TMDB к тайтлу.
@@ -270,7 +282,7 @@ public struct TMDBClient: Sendable {
 
         let items = query + [
             URLQueryItem(name: "language", value: language ?? self.language),
-            URLQueryItem(name: "include_image_language", value: "ru,en,null"),
+            URLQueryItem(name: "include_image_language", value: imageLanguages),
         ]
 
         // Пути по очереди: тот, что работал, потом остальные. Не ответил,

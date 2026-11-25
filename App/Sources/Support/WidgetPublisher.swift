@@ -1,20 +1,35 @@
-import UIKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import WidgetKit
+import GrainMetadata
 import GrainLibrary
 
-/// Кладёт «Продолжить просмотр» в общую с виджетом папку.
+/// Кладёт снимок для виджетов: «Продолжить», рекомендации, «Буду смотреть»
+/// и зрители.
 ///
 /// Позиция сохраняется раз в десять секунд, а виджет так часто
-/// перерисовывать незачем: он обновляется, когда меняется список тайтлов,
-/// и не чаще раза в десять минут, пока идёт просмотр.
+/// перерисовывать незачем: он обновляется, когда меняется состав, и не чаще
+/// раза в десять минут, пока идёт просмотр.
 @MainActor
 enum WidgetPublisher {
-    private static var lastKeys: [String] = []
+    private static var last = WidgetSnapshot()
     private static var lastReload = Date.distantPast
+    private static var pending: Task<Void, Never>?
 
+    /// Вызовы частые — публикация одна, чуть погодя.
     static func publish(model: AppModel) {
+        pending?.cancel()
+        pending = Task { [weak model] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let model else { return }
+            await write(model)
+        }
+    }
+
+    private static func write(_ model: AppModel) async {
         guard let folder = WidgetSnapshot.folder else { return }
-        let items = model.history.continueWatching(limit: 3)
+        let items = model.history.continueWatching(limit: 4)
         let entries = items.map { item -> WidgetSnapshot.Entry in
             let progress = item.progress
             return WidgetSnapshot.Entry(
@@ -22,52 +37,92 @@ enum WidgetPublisher {
                 title: progress.item?.title ?? progress.title,
                 subtitle: subtitle(item),
                 fraction: { if case .resume = item { return progress.fraction } else { return 0 } }(),
-                imageFile: progress.item.map { "\($0.kind.rawValue)-\($0.id).jpg" }
+                imageFile: progress.item.map { "wide-\($0.kind.rawValue)-\($0.id).jpg" }
             )
         }
-        WidgetSnapshot(entries: entries, accent: AccentTheme.current.hex.dark).save()
+        let recommended = model.recommendations.forYou.prefix(8).map(\.item)
+        let saved = model.watchlist.items.prefix(8)
+        var snapshot = WidgetSnapshot(
+            entries: entries,
+            recommended: recommended.map(poster),
+            watchlist: saved.map(poster),
+            viewers: model.visibleProfiles.prefix(8).map { .init(id: $0.id, name: $0.displayName, look: $0.look) },
+            activeViewer: model.activeProfile
+        )
+        // Лента ещё не загружена — показываем прежние рекомендации.
+        if recommended.isEmpty { snapshot.recommended = last.recommended ?? WidgetSnapshot.load().recommended }
+        snapshot.save()
 
-        // Кадры качаются один раз и уменьшаются: виджету не нужны
-        // полноразмерные картинки, а память у него крошечная.
-        let missing = items.compactMap { item -> (URL, URL)? in
-            guard let summary = item.progress.item,
-                  let source = model.images.url(summary.backdropPath ?? summary.posterPath, .backdrop)
-            else { return nil }
-            let target = folder.appendingPathComponent("\(summary.kind.rawValue)-\(summary.id).jpg")
-            return FileManager.default.fileExists(atPath: target.path) ? nil : (source, target)
-        }
-
-        let keys = entries.map(\.key) + [AccentTheme.current.rawValue]
-        let changed = keys != lastKeys
-        Task {
-            for (source, target) in missing {
-                guard let (data, _) = try? await AppNetwork.session.data(from: source),
-                      let image = UIImage(data: data) else { continue }
-                let scale = 600 / max(1, image.size.width)
-                let size = CGSize(width: 600, height: image.size.height * scale)
-                let resized = UIGraphicsImageRenderer(size: size).image { _ in
-                    image.draw(in: CGRect(origin: .zero, size: size))
-                }
-                try? resized.jpegData(compressionQuality: 0.8)?.write(to: target, options: .atomic)
-            }
-            if changed || !missing.isEmpty || Date().timeIntervalSince(lastReload) > 600 {
-                lastReload = Date()
-                WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind)
+        // Картинки качаются один раз и уменьшаются: память у виджета
+        // крошечная.
+        var wanted: [(URL?, String, Int)] = items.compactMap { item in
+            item.progress.item.map {
+                (model.images.url($0.backdropPath ?? $0.posterPath, .backdrop), "wide-\($0.kind.rawValue)-\($0.id).jpg", 720)
             }
         }
-        lastKeys = keys
+        wanted += (recommended + saved).map {
+            (model.images.url($0.posterPath, .poster), "poster-\($0.kind.rawValue)-\($0.id).jpg", 320)
+        }
+        var fetched = false
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (source, name, side) in wanted {
+            let target = folder.appendingPathComponent(name)
+            guard let source, !FileManager.default.fileExists(atPath: target.path) else { continue }
+            guard let (data, _) = try? await AppNetwork.session.data(from: source) else { continue }
+            if await Task.detached(priority: .utility, operation: { shrink(data, to: target, side: side) }).value { fetched = true }
+        }
+        prune(folder, keeping: Set(wanted.map(\.1)))
+
+        var comparable = snapshot
+        comparable.entries = snapshot.entries.map {
+            .init(key: $0.key, title: $0.title, subtitle: "", fraction: 0, imageFile: $0.imageFile)
+        }
+        let changed = comparable != last
+        last = comparable
+        if changed || fetched || Date().timeIntervalSince(lastReload) > 600 {
+            lastReload = Date()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private static func poster(_ item: MediaSummary) -> WidgetSnapshot.Poster {
+        .init(kind: item.kind.rawValue, tmdb: item.id, title: item.title, imageFile: "poster-\(item.kind.rawValue)-\(item.id).jpg")
+    }
+
+    /// Картинки того, чего в виджетах больше нет.
+    private static func prune(_ folder: URL, keeping names: Set<String>) {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for file in files where file.hasSuffix(".jpg") && !names.contains(file) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
+    }
+
+    nonisolated private static func shrink(_ data: Data, to target: URL, side: Int) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let destination = CGImageDestinationCreateWithURL(target as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return false }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        return CGImageDestinationFinalize(destination)
     }
 
     private static func subtitle(_ item: ContinueItem) -> String {
         switch item {
         case .resume(let progress):
             if let season = progress.season, let episode = progress.episode {
-                return "Сезон \(season) · Серия \(episode)"
+                return PlaybackBuilder.label(season: season, episode: episode)
             }
-            let left = Int(progress.remaining / 60)
-            return left >= 60 ? "Осталось \(left / 60) ч \(left % 60) мин" : "Осталось \(max(1, left)) мин"
+            let left = max(1, Int(progress.remaining / 60))
+            return left >= 60
+                ? String(localized: "Осталось \(left / 60) ч \(left % 60) мин")
+                : String(localized: "Осталось \(left) мин")
         case .next(_, let season, let episode):
-            return "Далее: сезон \(season), серия \(episode)"
+            return PlaybackBuilder.label(season: season, episode: episode)
         }
     }
 }

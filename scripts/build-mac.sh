@@ -37,6 +37,11 @@ find "${OUT}/Grain.app" -name "*.dSYM" -prune -exec rm -rf {} +
 
 # Подпись целиком, вместе с VLC и движком: macOS проверяет каждую часть.
 codesign --force --deep --sign - "${OUT}/Grain.app"
+# У виджета — своя песочница и права: общая подпись их стирает, поэтому он
+# подписывается отдельно, а приложение — ещё раз поверх.
+codesign --force --sign - --entitlements Widget/GrainWidgetMac.entitlements \
+  "${OUT}/Grain.app/Contents/PlugIns/GrainWidget.appex"
+codesign --force --sign - "${OUT}/Grain.app"
 codesign --verify --deep --strict "${OUT}/Grain.app"
 
 (cd "${OUT}" && ditto -c -k --keepParent Grain.app Grain-mac.zip)

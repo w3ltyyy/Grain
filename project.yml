@@ -109,7 +109,7 @@ targets:
     platform: iOS
     sources:
       - path: Widget
-        excludes: ["*.entitlements"]
+        excludes: ["*.entitlements", "Info-Mac.plist"]
       - path: Shared
     entitlements:
       path: Widget/GrainWidget.entitlements
@@ -130,6 +130,43 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES
 
+  GrainWidgetMac:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Widget
+        excludes: ["*.entitlements", "Info.plist", "Info-Mac.plist"]
+      - path: Shared
+    # Песочница обязательна для расширения. Читать разрешена только папка
+    # снимка: группа приложений потребовала бы сертификата разработчика.
+    entitlements:
+      path: Widget/GrainWidgetMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/Grain/Widget/
+          - /Library/Application Support/Grain Debug/Widget/
+    info:
+      path: Widget/Info-Mac.plist
+      properties:
+        CFBundleDisplayName: Grain
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ru
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.grain.mac.widget
+        PRODUCT_NAME: GrainWidget
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: app.grain.mac.debug.widget
+
   # Grain для Mac: те же экраны и логика, что на iPhone, своя оболочка —
   # окно с боковой панелью, меню и плеер под мышь и клавиатуру.
   GrainMac:
@@ -148,7 +185,6 @@ targets:
           - Player/PlayerHost.swift
           - Player/AirPlay.swift
           - Support/SystemControls.swift
-          - Support/WidgetPublisher.swift
     configFiles:
       Debug: App/Config/App.xcconfig
       Release: App/Config/App.xcconfig
@@ -207,6 +243,7 @@ targets:
           cp -f "$helper" "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/torrserver"
           codesign --force --sign - "${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/torrserver"
     dependencies:
+      - target: GrainWidgetMac
       - package: GrainKit
         product: GrainCore
       - package: GrainKit
