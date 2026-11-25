@@ -31,6 +31,7 @@ enum MacDebug {
         case "render": renderCatalog(parts[1], model: model)
         case "fullscreen": mainWindow?.toggleFullScreen(nil)
         case "click": click(parts[1])
+        case "hover": NotificationCenter.default.post(name: .debugHover, object: Double(parts[1]) ?? 0)
         case "esc":
             guard let main = mainWindow else { return }
             let target = main.attachedSheet ?? main
@@ -66,6 +67,25 @@ enum MacDebug {
             case "close": model.player.close()
             case "toggle": model.player.video.togglePlay()
             default: break
+            }
+        // `scrub:/путь.png|120` — кадр перемотки на этой секунде и за сколько он снят.
+        case "scrub":
+            let bits = parts[1].split(separator: "|").map(String.init)
+            guard bits.count == 2, let time = Double(bits[1]) else { return }
+            let video = model.player.video
+            Task {
+                let started = Date()
+                video.scrubPreview.hide()
+                video.scrubPreview.show(at: time, duration: video.duration)
+                let before = video.scrubPreview.image
+                while video.scrubPreview.image == nil || video.scrubPreview.image === before, Date().timeIntervalSince(started) < 15 {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                let spent = Date().timeIntervalSince(started)
+                if let image = video.scrubPreview.image {
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: bits[0]))
+                }
+                try? "\(spent) \(String(describing: video.scrubPreview.image))".write(toFile: bits[0] + ".txt", atomically: true, encoding: .utf8)
             }
         // `nowplaying:/путь` — что Grain сообщил системе о фильме.
         case "nowplaying":

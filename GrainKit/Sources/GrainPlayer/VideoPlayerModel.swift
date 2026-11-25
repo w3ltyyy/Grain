@@ -50,6 +50,8 @@ public final class VideoPlayerModel: NSObject {
     public let surface = PlatformView()
     /// «Картинка в картинке»: пока окошко открыто, этот плеер стоит.
     public let pictureInPicture = PictureInPicture()
+    /// Кадры при перемотке.
+    public let scrubPreview = ScrubPreview()
 
     @ObservationIgnored private var player = VideoPlayerModel.makePlayer()
     /// Системный плеер — когда файл в HDR или Dolby Vision и его можно
@@ -151,6 +153,7 @@ public final class VideoPlayerModel: NSObject {
         externalAudioLabels = externalAudio.map(\.label)
         externalSubtitleLabels = subtitles.map(\.label)
         lastLoad = (url, externalAudio, subtitles, voice)
+        scrubPreview.reset(url: url)
         lastStyle = style
         // Следующая серия грузится в тот же плеер — состояние прошлой
         // не должно в неё протечь.
@@ -226,6 +229,7 @@ public final class VideoPlayerModel: NSObject {
             engine.onAspect = { [weak self] aspect in self?.videoAspect = aspect }
         }
         isNative = true
+        scrubPreview.reset(url: url, usesSystem: true)
         lastLoad = (url, externalAudio, subtitles, voice)
         lastStyle = style
         status = .opening
@@ -564,6 +568,7 @@ public final class VideoPlayerModel: NSObject {
 
     public func stop() {
         leaveNative()
+        scrubPreview.reset(url: nil)
         pictureInPicture.cancel(closing: true)
         if castingTo != nil { cast(to: nil) }
         stopCastDiscovery()

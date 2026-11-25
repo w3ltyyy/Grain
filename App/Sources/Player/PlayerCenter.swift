@@ -156,6 +156,8 @@ final class PlayerCenter {
         self.request = request
         loadDatabaseSegments(for: request)
         video.pictureInPicture.startsAutomatically = Self.autoPictureInPicture
+        // По сотовой кадры при перемотке — только из скачанного.
+        video.scrubPreview.allowsStreaming = model?.isOnCellular != true
         GrainLog.playback.info("Плеер: «\(request.title, privacy: .public)», \(request.url.isFileURL ? String(localized: "файл") : String(localized: "поток")), HDR-движок: \(request.prefersNative)")
         video.load(
             request.url,

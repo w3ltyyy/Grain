@@ -212,6 +212,7 @@ struct MacPlayerView: View {
                 value: scrubbing ?? video.time,
                 duration: video.duration,
                 chapters: video.chapters,
+                preview: video.scrubPreview,
                 onChange: { scrubbing = $0; reveal(keep: true) },
                 onCommit: {
                     if let target = scrubbing {
@@ -817,6 +818,7 @@ private struct MacScrubber: View {
     let value: Double
     let duration: Double
     let chapters: [PlayerChapter]
+    let preview: ScrubPreview
     let onChange: (Double) -> Void
     let onCommit: () -> Void
 
@@ -859,10 +861,22 @@ private struct MacScrubber: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(.rect)
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: .debugHover)) { note in
+                let x = width * (note.object as? Double ?? 0)
+                hover = x
+                preview.show(at: duration * x / max(1, width), duration: duration)
+            }
+            #endif
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let point): hover = max(0, min(width, point.x))
-                case .ended: hover = nil
+                case .active(let point):
+                    let x = max(0, min(width, point.x))
+                    hover = x
+                    preview.show(at: duration * x / max(1, width), duration: duration)
+                case .ended:
+                    hover = nil
+                    if !dragging { preview.hide() }
                 }
             }
             .gesture(
@@ -871,9 +885,11 @@ private struct MacScrubber: View {
                         dragging = true
                         let x = max(0, min(width, drag.location.x))
                         onChange(duration * x / max(1, width))
+                        preview.show(at: duration * x / max(1, width), duration: duration)
                     }
                     .onEnded { _ in
                         dragging = false
+                        if hover == nil { preview.hide() }
                         onCommit()
                     }
             )
@@ -885,13 +901,23 @@ private struct MacScrubber: View {
         let time = duration * x / max(1, width)
         let chapter = chapters.last { $0.start <= time }?.name
         let label = [MacPlayerView.format(time), chapter].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        return Text(label)
-            .font(.system(size: 13, weight: .bold).monospacedDigit())
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .playerChrome(.capsule)
-            .fixedSize()
-            .offset(x: min(max(0, x - 40), width - 100), y: -34)
+        let size: CGFloat = preview.image == nil ? 100 : ScrubFrame.width
+        return Color.clear
+            .frame(width: size, height: 0)
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    if let image = preview.image { ScrubFrame(image: image).transition(.opacity) }
+                    Text(label)
+                        .font(.system(size: 13, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .playerChrome(.capsule)
+                }
+                .fixedSize()
+            }
+            .offset(x: min(max(0, x - size / 2), max(0, width - size)), y: -18)
+            .animation(GMotion.fade, value: preview.image == nil)
+            .allowsHitTesting(false)
     }
 }

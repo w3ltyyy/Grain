@@ -105,7 +105,7 @@ public final class PictureInPicture: NSObject {
     /// Основной плеер рисует в слой. Вызывается один раз для плеера:
     /// колбэки libvlc снять нельзя.
     func attach(to player: VLCMediaPlayer, duration: @escaping () -> TimeInterval) {
-        guard let native = Self.nativePlayer(player) else { return }
+        guard let native = NativePlayerPointer.of(player) else { return }
         isInline = true
         self.player = player
         inlineDuration = duration
@@ -159,7 +159,7 @@ public final class PictureInPicture: NSObject {
 
         let player = VLCMediaPlayer()
         self.player = player
-        guard let native = Self.nativePlayer(player) else {
+        guard let native = NativePlayerPointer.of(player) else {
             teardown()
             return
         }
@@ -255,16 +255,6 @@ public final class PictureInPicture: NSObject {
         controller.requiresLinearPlayback = false
         self.controller = controller
         return controller
-    }
-
-    /// Указатель на плеер libvlc внутри VLCKit: свойство есть, но в
-    /// публичных заголовках не объявлено.
-    private static func nativePlayer(_ player: VLCMediaPlayer) -> OpaquePointer? {
-        let selector = NSSelectorFromString("libVLCMediaPlayer")
-        guard player.responds(to: selector) else { return nil }
-        typealias Getter = @convention(c) (AnyObject, Selector) -> UnsafeMutableRawPointer?
-        let getter = unsafeBitCast(player.method(for: selector), to: Getter.self)
-        return getter(player, selector).map { OpaquePointer($0) }
     }
 
     // MARK: - Ход

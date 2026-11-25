@@ -732,6 +732,7 @@ struct PlayerScreen: View {
                 value: scrubbing ?? video.time,
                 duration: video.duration,
                 origin: video.time,
+                preview: video.scrubPreview,
                 onChange: { scrubbing = $0; hideTask?.cancel() },
                 onCommit: {
                     if let target = scrubbing {

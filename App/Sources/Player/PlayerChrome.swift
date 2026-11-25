@@ -317,6 +317,7 @@ struct PlayerScrubber: View {
     let duration: Double
     /// Где фильм сейчас — для подписи «+2:15».
     let origin: Double
+    let preview: ScrubPreview
     let onChange: (Double) -> Void
     let onCommit: () -> Void
 
@@ -335,9 +336,12 @@ struct PlayerScrubber: View {
                     .fill(.white)
                     .frame(width: max(height, width * fraction), height: height)
                 if dragging {
-                    bubble
-                        .fixedSize()
-                        .offset(x: min(max(0, width * fraction - 50), max(0, width - 100)), y: -54)
+                    // Кадр бывает выше надписи — всё вырастает вверх от полосы.
+                    let size = bubbleWidth
+                    Color.clear
+                        .frame(width: size, height: 0)
+                        .overlay(alignment: .bottom) { bubble.fixedSize() }
+                        .offset(x: min(max(0, width * fraction - size / 2), max(0, width - size)), y: -22)
                         .transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .bottom)))
                 }
             }
@@ -348,10 +352,13 @@ struct PlayerScrubber: View {
                     .onChanged { drag in
                         if !dragging { withAnimation(GMotion.grow) { dragging = true } }
                         let x = max(0, min(width, drag.location.x))
-                        onChange(duration * x / max(1, width))
+                        let time = duration * x / max(1, width)
+                        onChange(time)
+                        preview.show(at: time, duration: duration)
                     }
                     .onEnded { _ in
                         withAnimation(GMotion.grow) { dragging = false }
+                        preview.hide()
                         onCommit()
                     }
             )
@@ -360,7 +367,20 @@ struct PlayerScrubber: View {
         .sensoryFeedback(.impact(weight: .light), trigger: dragging)
     }
 
+    private var bubbleWidth: CGFloat { preview.image == nil ? 100 : ScrubFrame.width }
+
     private var bubble: some View {
+        VStack(spacing: 8) {
+            if let image = preview.image {
+                ScrubFrame(image: image)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .bottom)))
+            }
+            label
+        }
+        .animation(GMotion.grow, value: preview.image == nil)
+    }
+
+    private var label: some View {
         VStack(spacing: 1) {
             Text(PlayerTime.format(value))
                 .font(.system(size: 17, weight: .bold).monospacedDigit())
@@ -376,6 +396,28 @@ struct PlayerScrubber: View {
         .frame(width: 100)
         .padding(.vertical, 7)
         .playerChrome(.rect(cornerRadius: GRadius.m + 2, style: .continuous))
+    }
+}
+
+/// Кадр, на который попадёшь.
+struct ScrubFrame: View {
+    static let width: CGFloat = 184
+    let image: CGImage
+
+    /// Как у фильма: широкий — ниже, 4:3 — выше.
+    private var height: CGFloat {
+        guard image.width > 0 else { return Self.width * 9 / 16 }
+        return min(138, max(76, Self.width * CGFloat(image.height) / CGFloat(image.width)))
+    }
+
+    var body: some View {
+        Image(decorative: image, scale: 1)
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(contentMode: .fill)
+            .frame(width: Self.width, height: height)
+            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
     }
 }
 

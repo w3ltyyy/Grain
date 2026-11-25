@@ -3,6 +3,8 @@ import SwiftUI
 extension Notification.Name {
     /// Только отладка: прокрутить открытый экран до отметки по высоте.
     static let debugScroll = Notification.Name("Grain.debugScroll")
+    /// Только отладка: указатель на полосе перемотки, доля от нуля до единицы.
+    static let debugHover = Notification.Name("Grain.debugHover")
     /// Только отладка: набрать запрос в поиске.
     static let debugSearch = Notification.Name("Grain.debugSearch")
 }
