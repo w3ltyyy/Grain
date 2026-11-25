@@ -28,6 +28,7 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources/Assets.xcassets
+      - path: App/Resources/AppIcon.icon
       - path: Shared
     # Группа приложений — общая папка с виджетом.
     entitlements:
@@ -184,6 +185,8 @@ targets:
     sources:
       - path: Mac/Sources
       - path: Mac/Resources/Assets.xcassets
+      # Иконка у iPhone и Mac одна.
+      - path: App/Resources/AppIcon.icon
       - path: Shared
       - path: App/Sources
         excludes:
