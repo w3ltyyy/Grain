@@ -64,7 +64,7 @@ public struct EngineSettings: Sendable, Hashable, Codable {
     public var enableLPD: Bool
     public var enableDLNA: Bool
     /// Встроенный в движок поиск выключен: источники задаёт пользователь.
-    public let enableRutorSearch = false
+    public var enableRutorSearch: Bool { false }
 
     public init(
         cacheSize: Int,

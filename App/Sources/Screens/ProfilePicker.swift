@@ -18,6 +18,7 @@ struct ProfilePicker: View {
     @Environment(AppModel.self) private var model
     private var dismiss = DismissSurface()
     @State private var editing: Editing?
+    @State private var detent = PresentationDetent.medium
 
     init(firstTime: Bool = false) { self.firstTime = firstTime }
 
@@ -41,6 +42,11 @@ struct ProfilePicker: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GColor.surface)
         .presentationBackground(GColor.surface)
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .closableSheet(width: 560, height: editing != nil ? 660 : model.visibleProfiles.count > 3 ? 520 : 360)
+        // Редактору мало половины экрана.
+        .onChange(of: editing == nil) { _, closed in detent = closed ? .medium : .large }
         .sensoryFeedback(.selection, trigger: model.activeProfile)
     }
 

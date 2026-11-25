@@ -36,7 +36,7 @@ struct DownloadSheet: View {
     @State private var scrollY: CGFloat = 0
 
     private static let compact = PresentationDetent.height(440)
-    private static var frameHeight: CGFloat { GPlatform.isMac ? 150 : 172 }
+    private static var frameHeight: CGFloat { GPlatform.isMac ? 200 : 172 }
 
     init(
         item: MediaSummary, seasons: [SeasonSummary], season: Int, preselected: EpisodeTarget? = nil,

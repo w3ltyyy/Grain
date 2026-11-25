@@ -54,11 +54,8 @@ struct ProfileScreen: View {
                     .presentationDragIndicator(.visible)
                     .closableSheet(width: 520, height: 820)
             }
-            .growingPanel(isPresented: $choosingProfile, source: "profiles", width: 560, height: 560) {
+            .growingPanel(isPresented: $choosingProfile, source: "profiles", width: 560, height: 660) {
                 ProfilePicker()
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-                    .closableSheet(width: 560, height: 560)
             }
             .popsOnSwipeBack {
                 guard !model.profilePath.isEmpty else { return }

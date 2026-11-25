@@ -461,7 +461,7 @@ private struct DownloadedShowSheet: View {
     private let close = DismissSurface()
     let titleKey: String
 
-    private static var frameHeight: CGFloat { GPlatform.isMac ? 150 : 172 }
+    private static var frameHeight: CGFloat { GPlatform.isMac ? 200 : 172 }
     @State private var scrollY: CGFloat = 0
 
     private var records: [DownloadRecord] {

@@ -85,9 +85,8 @@ struct MacRootView: View {
         // Новый зритель — знакомство: жанры и перевод.
         .tasteOnboarding(model: model)
         // Только что связали устройство, а зрителей несколько.
-        .growingPanel(isPresented: Binding(get: { model.sync.asksWhoIsWatching }, set: { model.sync.asksWhoIsWatching = $0 }), width: 560, height: 560) {
+        .growingPanel(isPresented: Binding(get: { model.sync.asksWhoIsWatching }, set: { model.sync.asksWhoIsWatching = $0 }), width: 560, height: 660) {
             ProfilePicker(firstTime: true)
-                .closableSheet(width: 560, height: 560)
         }
         .sheet(item: $model.openedMagnet) { candidate in
             NavigationStack {

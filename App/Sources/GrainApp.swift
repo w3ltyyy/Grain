@@ -8,6 +8,7 @@ struct GrainApp: App {
     private let notificationRouter = NotificationRouter()
 
     init() {
+        _ = AppLanguage.keepRussianForExistingUsers()
         let model = AppModel()
         _model = State(initialValue: model)
         // Фоновая проверка новых серий регистрируется до конца запуска —
@@ -94,8 +95,6 @@ struct GrainApp: App {
                 .sheet(isPresented: Binding(get: { model.sync.asksWhoIsWatching }, set: { model.sync.asksWhoIsWatching = $0 })) {
                     ProfilePicker(firstTime: true)
                         .environment(model)
-                        .presentationDetents([.medium, .large])
-                        .presentationDragIndicator(.visible)
                 }
                 .sheet(item: $model.openedMagnet) { candidate in
                     NavigationStack {

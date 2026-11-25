@@ -295,7 +295,7 @@ struct TitleScreen: View {
             // прокрутке система рисовала его без наложений, и под описанием
             // висел яркий прямоугольник с резким краем.
             CatalogImage(url: model.images.url(item.backdropPath ?? item.posterPath, .backdropLarge))
-                .scaleEffect(drift ? 1.08 : 1.0, anchor: .topTrailing)
+                .scaleEffect(drift ? 1.1 : 1.03, anchor: .topTrailing)
                 .frame(height: Self.heroHeight)
                 .frame(maxWidth: .infinity)
                 .clipped()

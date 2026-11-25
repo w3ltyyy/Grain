@@ -17,6 +17,8 @@ struct GrainMacApp: App {
     @State private var showsSplash = true
 
     init() {
+        // До окна и движка: перезапуск пройдёт незаметно.
+        if AppLanguage.keepRussianForExistingUsers() { MacUpdater.relaunchNow() }
         let model = AppModel()
         _model = State(initialValue: model)
         notificationRouter.model = model

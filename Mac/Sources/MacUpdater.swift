@@ -187,12 +187,22 @@ final class MacUpdater {
 
     /// Закрыть и открыть заново — после смены языка.
     static func restart() {
+        openAfterExit()
+        NSApp.terminate(nil)
+    }
+
+    /// То же, пока приложение ещё не создано.
+    nonisolated static func relaunchNow() {
+        openAfterExit()
+        exit(0)
+    }
+
+    nonisolated private static func openAfterExit() {
         let pid = ProcessInfo.processInfo.processIdentifier
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-        shell.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; open \"\(Bundle.main.bundlePath)\""]
+        shell.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.1; done; open \"\(Bundle.main.bundlePath)\""]
         try? shell.run()
-        NSApp.terminate(nil)
     }
 
     /// Сценарий ждёт, пока Grain закроется, кладёт новое приложение на
