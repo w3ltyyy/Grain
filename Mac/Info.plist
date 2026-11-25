@@ -27,7 +27,7 @@
 			<string>app.grain.magnet</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>magnet</string>
+				<string>$(GRAIN_MAGNET_SCHEME)</string>
 			</array>
 		</dict>
 		<dict>
@@ -37,7 +37,7 @@
 			<string>app.grain.link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>grain</string>
+				<string>$(GRAIN_LINK_SCHEME)</string>
 			</array>
 		</dict>
 	</array>

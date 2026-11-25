@@ -49,13 +49,6 @@ final class AppModel {
     let downloads = DownloadManager()
     /// «Для вас» — лента рекомендаций по вкусу зрителя.
     let recommendations = RecommendationsStore()
-    /// Вкладка «Загрузки» появляется с первой загрузкой: пустая вкладка
-    /// в панели — лишний шум.
-    var showsDownloadsTab = false
-    /// Иконка загрузки, летящая с кнопки в панель вкладок.
-    private(set) var flight: DownloadFlight?
-    /// Сколько раз иконка долетела — повод для отклика и волны в панели.
-    private(set) var landings = 0
 
     // MARK: - Профили
 
@@ -603,7 +596,6 @@ final class AppModel {
         // умолчанию — Full HD без HDR. Явный выбор в настройках важнее.
         preferences.compactScreen = Self.isPhone
         preferences.avoidsHDR = Self.isPhone
-        showsDownloadsTab = !downloads.records.isEmpty
         player.model = self
         sync.model = self
         ExternalRatings.shared = ExternalRatings(session: AppNetwork.session)
@@ -614,36 +606,17 @@ final class AppModel {
             guard let self else { throw CancellationError() }
             return try await self.engineClient()
         }
+        downloads.isPlaying = { [weak self] in self?.player.isPlaying(hash: $0) == true }
+        downloads.onFinished = { [weak self] in
+            guard let self else { return }
+            DownloadAlerts.finished($0, in: self.downloads)
+        }
         catalog.route.onChange { [weak self] mirror in
             Task { @MainActor in
                 GrainLog.app.info("Каталог: путь \(mirror.id, privacy: .public)")
                 self?.images = TMDBImages(base: mirror.images)
             }
         }
-    }
-
-    // MARK: - Перелёт в загрузки
-
-    /// Запускает иконку с кнопки загрузки в панель вкладок.
-    func launchFlight(from frame: CGRect) {
-        flight = DownloadFlight(from: frame)
-    }
-
-    /// Иконка на полпути: панель расширяется заранее, чтобы к приземлению
-    /// место под вкладку уже было, — иначе иконка падает в пустоту, а
-    /// вкладка выскакивает следом.
-    func openDownloadsSlot() {
-        guard !showsDownloadsTab else { return }
-        withAnimation(.smooth(duration: 0.45)) {
-            showsDownloadsTab = true
-        }
-    }
-
-    /// Иконка долетела: волна и отклик.
-    func landFlight() {
-        flight = nil
-        landings += 1
-        openDownloadsSlot()
     }
 
     // MARK: - Движок

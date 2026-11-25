@@ -137,6 +137,53 @@ enum PlaybackBuilder {
         return nil
     }
 
+    /// Запрос для скачанного файла: играет с диска, без движка и без
+    /// интернета. Позиция общая с онлайн-просмотром: начали в сети —
+    /// досмотрите в самолёте.
+    static func local(_ record: DownloadRecord, model: AppModel, fromStart: Bool = false) -> PlaybackRequest {
+        let saved = model.history.progress(titleKey: record.titleKey, season: record.season, episode: record.episode)
+        let resume: TimeInterval? = fromStart ? nil : saved?.resumePosition.map { position in
+            saved?.candidate.infoHash == record.candidate.infoHash ? position : max(0, position - 10)
+        }
+        return PlaybackRequest(
+            url: model.downloads.localURL(record),
+            title: record.title,
+            item: record.item,
+            titleKey: record.titleKey,
+            season: record.season,
+            episode: record.episode,
+            voice: record.voice,
+            resumeAt: resume,
+            next: nextDownloaded(after: record, model: model).map { next in
+                NextUp(label: next.episode.map { label(season: next.season, episode: $0) }) { [weak model] in
+                    model.map { local(next, model: $0) }
+                }
+            },
+            onProgress: { [weak model] position, duration in
+                model?.record(WatchProgress(
+                    titleKey: record.titleKey,
+                    item: record.item,
+                    title: record.title,
+                    season: record.season,
+                    episode: record.episode,
+                    position: position,
+                    duration: duration,
+                    candidate: record.candidate,
+                    voice: record.voice
+                ))
+            }
+        )
+    }
+
+    /// Следующая серия, если она тоже скачана, — в том числе первая
+    /// следующего сезона.
+    private static func nextDownloaded(after record: DownloadRecord, model: AppModel) -> DownloadRecord? {
+        guard let season = record.season, let episode = record.episode else { return nil }
+        let downloads = model.downloads
+        return downloads.finished(titleKey: record.titleKey, season: season, episode: episode + 1)
+            ?? downloads.finished(titleKey: record.titleKey, season: season + 1, episode: 1)
+    }
+
     static func label(season: Int?, episode: Int) -> String {
         season.map { "Сезон \($0) · Серия \(episode)" } ?? "Серия \(episode)"
     }

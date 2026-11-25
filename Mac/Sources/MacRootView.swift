@@ -24,7 +24,7 @@ struct MacRootView: View {
 
     /// Порядок разделов — как в нижней панели: от него зависит, в какую
     /// сторону уезжает экран.
-    private static let order = ["home", "search", "profile", "downloads", "settings", "catalog"]
+    private static let order = ["home", "search", "downloads", "profile", "settings", "catalog"]
 
     private var center: PlayerCenter { model.player }
     private var playerCoversWindow: Bool { center.isActive && center.mode == .full }

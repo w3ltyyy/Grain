@@ -162,6 +162,8 @@ struct EpisodeCard: View {
 struct SeasonPicker: View {
     let seasons: [SeasonSummary]
     @Binding var selection: Int
+    /// Поля экрана: лента заходит под них до самого края.
+    var inset: CGFloat = GSpace.gutter
     let finished: (Int) -> Bool
     var body: some View {
         ScrollViewReader { proxy in
@@ -190,9 +192,9 @@ struct SeasonPicker: View {
                         .id(season.seasonNumber)
                     }
                 }
-                .padding(.horizontal, GSpace.gutter)
+                .padding(.horizontal, inset)
             }
-            .padding(.horizontal, -GSpace.gutter)
+            .padding(.horizontal, -inset)
             .scrollIndicators(.hidden)
             .horizontalScrollRegion()
             .onAppear { proxy.scrollTo(selection, anchor: .center) }

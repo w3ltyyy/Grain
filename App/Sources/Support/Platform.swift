@@ -169,7 +169,14 @@ enum AppFolder {
         #if os(iOS)
         return support
         #else
-        let url = support.appendingPathComponent("Grain", isDirectory: true)
+        // Отладочная сборка живёт в своей папке: историю, загрузки и движок
+        // установленного Grain она не трогает.
+        #if DEBUG
+        let folder = "Grain Debug"
+        #else
+        let folder = "Grain"
+        #endif
+        let url = support.appendingPathComponent(folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
         #endif
@@ -192,3 +199,8 @@ private struct RiseIn: ViewModifier {
     }
 }
 #endif
+
+extension EnvironmentValues {
+    /// Экран открыт в отдельном листе.
+    @Entry var isInSheet = false
+}

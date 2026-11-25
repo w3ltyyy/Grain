@@ -84,18 +84,21 @@ private extension PlatformImage {
 struct FilmButtonStyle: ButtonStyle {
     let tint: Color?
     var height: CGFloat = GPlatform.isMac ? 44 : 50
+    /// Нажимать пока нечего: спокойный графит вместо мутного цвета фильма.
+    var isDimmed = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(Color(white: 0.07))
+            .foregroundStyle(isDimmed ? GColor.textSecondary : Color(white: 0.07))
             .padding(.horizontal, 22)
             .frame(minHeight: height)
-            .background(tint ?? Color(white: 0.96), in: .capsule)
+            .background(isDimmed ? GColor.raised : tint ?? Color(white: 0.96), in: .capsule)
             .contentShape(.capsule)
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .brightness(configuration.isPressed ? -0.06 : 0)
             .animation(configuration.isPressed ? GMotion.pressDown : GMotion.pressUp, value: configuration.isPressed)
             .animation(GMotion.cinematic, value: tint)
+            .animation(GMotion.snappy, value: isDimmed)
             #if os(iOS)
             .sensoryFeedback(trigger: configuration.isPressed) { _, pressed in
                 pressed ? .impact(weight: .medium, intensity: 0.8) : nil

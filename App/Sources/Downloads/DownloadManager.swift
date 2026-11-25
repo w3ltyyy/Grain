@@ -1,7 +1,18 @@
 import SwiftUI
+import Network
 import GrainCore
 import GrainTorrent
 import GrainLibrary
+
+/// Что скачать: фильм или одна серия. Раздача ещё не открыта — файл внутри
+/// неё найдёт очередь, когда дойдёт до этой записи.
+struct DownloadPlan {
+    let session: WatchSession
+    /// «Сезон 1 · Серия 3», у фильма пусто.
+    let details: String
+    /// Оценка размера: точный станет известен, когда откроется раздача.
+    let expectedBytes: Int64
+}
 
 /// Загрузки для просмотра без интернета.
 ///
@@ -10,6 +21,10 @@ import GrainLibrary
 /// качается, пока приложение открыто: на это время экран не гаснет сам.
 /// Оборванная загрузка продолжается с того же байта, а после перезапуска
 /// приложения — сама.
+///
+/// В очереди бывают и записи без файла — серии, выбранные в карточке
+/// списком: раздачу каждой очередь открывает сама, а если та не отвечает,
+/// берёт запасную того же перевода.
 @MainActor
 @Observable
 final class DownloadManager {
@@ -17,18 +32,44 @@ final class DownloadManager {
     private(set) var records: [DownloadRecord] = []
     /// Скорость активной загрузки, байт/с.
     private(set) var speed: Double = 0
+    /// Почему очередь стоит, хотя в ней есть что качать.
+    private(set) var hold: Hold?
+
+    enum Hold: Equatable {
+        case offline, waitingForWiFi
+
+        var message: String {
+            switch self {
+            case .offline: "Нет подключения к интернету"
+            case .waitingForWiFi: "Ожидание Wi‑Fi"
+            }
+        }
+    }
 
     /// Откуда брать движок. Задаётся моделью приложения.
     @ObservationIgnored var clientProvider: (() async throws -> TorrServerClient)?
+    /// Загрузка завершилась — для уведомления.
+    @ObservationIgnored var onFinished: ((DownloadRecord) -> Void)?
+    /// Раздачу держит плеер — очереди её выгружать нельзя.
+    @ObservationIgnored var isPlaying: ((String) -> Bool)?
 
     @ObservationIgnored private var worker: DownloadWorker?
     @ObservationIgnored private var preparing: Task<Void, Never>?
+    @ObservationIgnored private var preparingID: UUID?
     @ObservationIgnored private var lastSample: (date: Date, bytes: Int64)?
     @ObservationIgnored private var lastSave = Date.distantPast
+    /// Сколько байт было, когда загрузка стартовала: поток, оборвавшийся на
+    /// том же месте, не перезапускается по кругу.
+    @ObservationIgnored private var startBytes: [UUID: Int64] = [:]
+    @ObservationIgnored private let pathMonitor = NWPathMonitor()
+    @ObservationIgnored private var online = true
+    @ObservationIgnored private var cellular = false
     #if os(macOS)
     /// Mac не засыпает, пока идут загрузки.
     @ObservationIgnored private var sleepGuard: NSObjectProtocol?
     #endif
+
+    static let cellularKey = "downloadsOnCellular"
 
     static let directory: URL = {
         let url = AppFolder.root.appendingPathComponent("Downloads", isDirectory: true)
@@ -48,6 +89,12 @@ final class DownloadManager {
            let stored = try? JSONDecoder().decode([DownloadRecord].self, from: data) {
             records = DownloadPlanner.afterRelaunch(stored)
         }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            let cellular = path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi)
+            Task { @MainActor in self?.networkChanged(online: online, cellular: cellular) }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "app.grain.downloads.network"))
     }
 
     // MARK: - Состояние
@@ -60,22 +107,40 @@ final class DownloadManager {
         records.first { $0.matches(infoHash: infoHash, fileID: fileID) }
     }
 
+    /// Загрузка серии или фильма, какой бы раздачей она ни шла.
+    func record(titleKey: String, season: Int?, episode: Int?) -> DownloadRecord? {
+        records.first { $0.covers(titleKey: titleKey, season: season, episode: episode) }
+    }
+
+    /// Скачанный файл серии или фильма, если он на месте.
+    func finished(titleKey: String, season: Int?, episode: Int?) -> DownloadRecord? {
+        guard let found = records.first(where: {
+            $0.isFinished && $0.covers(titleKey: titleKey, season: season, episode: episode)
+        }) else { return nil }
+        return FileManager.default.fileExists(atPath: localURL(found).path) ? found : nil
+    }
+
+    func records(titleKey: String) -> [DownloadRecord] {
+        records.filter { $0.titleKey == titleKey }
+    }
+
     /// Раздача сейчас качается — подготовке нельзя её выгружать.
     func isBusy(hash: String) -> Bool {
         records.contains { $0.isActive && $0.candidate.infoHash.value.lowercased() == hash.lowercased() }
     }
 
     var activeCount: Int { records.filter(\.isActive).count }
+    var isPaused: Bool { activeCount == 0 && records.contains { $0.status == .paused } }
 
     // MARK: - Действия
 
     enum EnqueueError: Error {
-        case noRoom(needed: Int64)
+        case noRoom(needed: Int64, available: Int64)
 
         var message: String {
             switch self {
-            case .noRoom(let needed):
-                "Не хватает места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) и ещё гигабайт про запас."
+            case .noRoom(let needed, let available):
+                "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file))."
             }
         }
     }
@@ -85,14 +150,12 @@ final class DownloadManager {
         session: WatchSession, file: TorrentFile, details: String,
         season: Int?, episode: Int?
     ) throws -> DownloadRecord {
-        if let existing = record(infoHash: session.candidate.infoHash, fileID: file.id) {
+        if let existing = record(infoHash: session.candidate.infoHash, fileID: file.id)
+            ?? record(titleKey: session.titleKey, season: season, episode: episode) {
             if case .failed = existing.status { resume(existing) }
             return existing
         }
-        let available = Self.availableSpace()
-        guard DownloadPlanner.hasRoom(available: available, needed: file.length) else {
-            throw EnqueueError.noRoom(needed: file.length)
-        }
+        try checkRoom(for: file.length)
         let record = DownloadRecord(
             titleKey: session.titleKey,
             item: session.item,
@@ -104,7 +167,8 @@ final class DownloadManager {
             voice: session.voice,
             fileID: file.id,
             fileName: file.name,
-            totalBytes: file.length
+            totalBytes: file.length,
+            alternates: session.alternates
         )
         records.append(record)
         save()
@@ -112,21 +176,85 @@ final class DownloadManager {
         return record
     }
 
+    /// Ставит в очередь фильм или несколько серий сразу. Уже скачанное и
+    /// то, что уже в очереди, второй раз не добавляется.
+    func enqueue(_ plans: [DownloadPlan]) throws {
+        let fresh = plans.filter { plan in
+            let target = plan.session.target
+            guard let existing = record(titleKey: plan.session.titleKey, season: target?.season, episode: target?.episode)
+            else { return true }
+            if case .failed = existing.status { resume(existing) }
+            return false
+        }
+        try checkRoom(for: fresh.reduce(0) { $0 + $1.expectedBytes })
+        let now = Date()
+        for (index, plan) in fresh.enumerated() {
+            let session = plan.session
+            records.append(DownloadRecord(
+                titleKey: session.titleKey,
+                item: session.item,
+                title: session.item?.title ?? session.candidate.title,
+                details: plan.details,
+                season: session.target?.season,
+                episode: session.target?.episode,
+                candidate: session.candidate,
+                voice: session.voice,
+                fileID: DownloadRecord.unresolvedFile,
+                fileName: "",
+                totalBytes: plan.expectedBytes,
+                // Порядок серий сохраняется и в очереди.
+                createdAt: now.addingTimeInterval(Double(index) * 0.001),
+                alternates: session.alternates
+            ))
+        }
+        save()
+        startNext()
+    }
+
+    private func checkRoom(for bytes: Int64) throws {
+        let available = Self.availableSpace()
+        let pending = DownloadPlanner.pending(in: records)
+        guard DownloadPlanner.hasRoom(available: available - pending, needed: bytes) else {
+            throw EnqueueError.noRoom(needed: bytes + pending, available: available)
+        }
+    }
+
     func pause(_ record: DownloadRecord) {
         update(record.id) { $0.status = .paused }
-        if worker?.id == record.id { stopWorker() }
+        stop(record.id)
         startNext()
     }
 
     func resume(_ record: DownloadRecord) {
         update(record.id) { $0.status = .queued }
+        startBytes[record.id] = nil
+        startNext()
+    }
+
+    func pauseAll() {
+        for record in records where record.isActive {
+            update(record.id) { $0.status = .paused }
+            stop(record.id)
+        }
+        refreshIdleTimer()
+    }
+
+    func resumeAll() {
+        for record in records where record.status == .paused { update(record.id) { $0.status = .queued } }
         startNext()
     }
 
     func delete(_ record: DownloadRecord) {
-        if worker?.id == record.id { stopWorker() }
-        try? FileManager.default.removeItem(at: localURL(record))
-        records.removeAll { $0.id == record.id }
+        delete([record])
+    }
+
+    func delete(_ doomed: [DownloadRecord]) {
+        for record in doomed {
+            stop(record.id)
+            try? FileManager.default.removeItem(at: localURL(record))
+        }
+        let ids = Set(doomed.map(\.id))
+        records.removeAll { ids.contains($0.id) }
         save()
         startNext()
     }
@@ -134,41 +262,64 @@ final class DownloadManager {
     /// Вызывается при возврате приложения на экран: движок мог остановиться.
     func wake() { startNext() }
 
+    /// Настройка «По сотовой сети» поменялась.
+    func policyChanged() { networkChanged(online: online, cellular: cellular) }
+
+    // MARK: - Сеть
+
+    private func networkChanged(online: Bool, cellular: Bool) {
+        self.online = online
+        self.cellular = cellular
+        // Ушли на сотовую, а качать по ней нельзя — ставим на ожидание.
+        if currentHold != nil, let id = worker?.id ?? preparingID {
+            stop(id)
+            if current(id)?.status == .downloading { update(id) { $0.status = .queued } }
+        }
+        startNext()
+    }
+
+    private var currentHold: Hold? {
+        if !online { return .offline }
+        if cellular, !UserDefaults.standard.bool(forKey: Self.cellularKey) { return .waitingForWiFi }
+        return nil
+    }
+
     // MARK: - Очередь
 
     private func startNext() {
         refreshIdleTimer()
-        guard worker == nil, preparing == nil,
+        hold = records.contains(where: { $0.status == .queued }) ? currentHold : nil
+        guard hold == nil, worker == nil, preparing == nil,
               let next = DownloadPlanner.next(in: records) else { return }
         update(next.id) { $0.status = .downloading }
+        preparingID = next.id
         preparing = Task { await start(next) }
     }
 
     private func start(_ record: DownloadRecord) async {
-        defer { preparing = nil }
+        let id = record.id
+        defer {
+            if preparingID == id {
+                preparing = nil
+                preparingID = nil
+            }
+        }
         do {
             guard let clientProvider else { throw CancellationError() }
             let client = try await clientProvider()
-            // Раздача добавляется заново с трекерами из магнита: после
-            // перезапуска движок о ней ничего не помнит.
-            let added = try await client.add(link: record.candidate.magnet, title: record.title)
-            let deadline = Date().addingTimeInterval(120)
-            var info = added
-            while info.files.isEmpty, Date() < deadline, !Task.isCancelled {
-                try await Task.sleep(for: .seconds(1))
-                info = try await client.torrent(hash: added.hash)
-            }
-            guard !info.files.isEmpty else {
-                fail(record.id, "Раздача не ответила. Попробуйте позже.")
-                return
-            }
-            guard current(record.id)?.status == .downloading else { return }
+            let hash = try await resolve(record, client: client)
+            try Task.checkCancellation()
+            guard let ready = current(id), ready.status == .downloading else { return }
 
-            let url = client.streamURL(hash: added.hash, fileID: record.fileID, name: record.fileName)
-            let id = record.id
+            guard DownloadPlanner.hasRoom(
+                available: Self.availableSpace(), needed: ready.totalBytes,
+                alreadyReceived: ready.receivedBytes, reserve: 1 << 28
+            ) else { throw DownloadFailure.noSpace }
+
+            let url = client.streamURL(hash: hash, fileID: ready.fileID, name: ready.fileName)
             let worker = DownloadWorker(
                 id: id,
-                fileURL: localURL(record),
+                fileURL: localURL(ready),
                 onProgress: { [weak self] bytes in
                     Task { @MainActor in self?.progress(id, bytes) }
                 },
@@ -178,17 +329,86 @@ final class DownloadManager {
             )
             self.worker = worker
             lastSample = nil
+            startBytes[id] = ready.receivedBytes
             worker.start(url: url)
         } catch is CancellationError {
             return
-        } catch let error as TorrServerClient.ClientError {
-            fail(record.id, error.message)
         } catch {
-            fail(record.id, error.localizedDescription)
+            guard !Task.isCancelled else { return }
+            preparing = nil
+            preparingID = nil
+            fail(id, Self.message(for: error))
         }
     }
 
+    /// Открывает раздачу и находит в ней файл. Основная не ответила —
+    /// открываются запасные, и берётся та, что оживёт первой.
+    private func resolve(_ record: DownloadRecord, client: TorrServerClient) async throws -> String {
+        // Файл известен (или уже начат): та же раздача, с трекерами из
+        // магнита — после перезапуска движок о ней ничего не помнит.
+        if record.isResolved {
+            let patience: TimeInterval = record.receivedBytes == 0 && !(record.alternates ?? []).isEmpty ? 45 : 120
+            if let hash = try await open(record.candidate, client: client, patience: patience, title: record.title) {
+                return hash
+            }
+            guard record.receivedBytes == 0, !(record.alternates ?? []).isEmpty else { throw DownloadFailure.noAnswer }
+        }
+
+        let target = record.season.flatMap { s in record.episode.map { EpisodeTarget(season: s, episode: $0) } }
+        let race = SourceRace(client: client, target: target) { [weak self] hash in
+            self?.isBusy(hash: hash) == true || self?.isPlaying?(hash) == true
+        }
+        await race.open(RaceLineup.make(
+            primary: record.candidate, alternates: record.alternates ?? [], reserves: []
+        ))
+        let outcome: SourceRace.Outcome
+        do {
+            outcome = try await race.run(timeout: 120, poll: .seconds(1))
+        } catch {
+            race.drop()
+            throw error
+        }
+        switch outcome {
+        case .won(let winner):
+            guard let file = winner.file else {
+                race.drop()
+                throw DownloadFailure.noFile
+            }
+            race.detach(winner.hash)
+            race.drop()
+            update(record.id) {
+                $0.candidate = winner.candidate
+                $0.alternates = ([record.candidate] + (record.alternates ?? []))
+                    .filter { $0.infoHash != winner.candidate.infoHash }
+                $0.fileID = file.id
+                $0.fileName = file.name
+                $0.totalBytes = file.length
+            }
+            return winner.hash
+        case .missingEpisode:
+            race.drop()
+            throw DownloadFailure.noFile
+        case .timedOut:
+            race.drop()
+            throw DownloadFailure.noAnswer
+        }
+    }
+
+    private func open(
+        _ candidate: TorrentCandidate, client: TorrServerClient, patience: TimeInterval, title: String
+    ) async throws -> String? {
+        let added = try await client.add(link: candidate.magnet, title: title)
+        let deadline = Date().addingTimeInterval(patience)
+        var info = added
+        while info.files.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .seconds(1))
+            info = (try? await client.torrent(hash: added.hash)) ?? info
+        }
+        return info.files.isEmpty ? nil : added.hash
+    }
+
     private func progress(_ id: UUID, _ bytes: Int64) {
+        guard worker?.id == id else { return }
         update(id, persist: false) { $0.receivedBytes = bytes }
         let now = Date()
         if let sample = lastSample, now.timeIntervalSince(sample.date) >= 1 {
@@ -209,32 +429,78 @@ final class DownloadManager {
         guard let record = current(id) else { startNext(); return }
         update(id) { $0.receivedBytes = bytes }
         if DownloadPlanner.isComplete(received: bytes, total: record.totalBytes) {
+            startBytes[id] = nil
             update(id) { $0.status = .finished }
+            if let done = current(id) {
+                onFinished?(done)
+                releaseIfIdle(done.candidate)
+            }
         } else if record.status == .downloading {
-            // Обрыв посреди файла: ставим обратно в очередь, докачка
-            // продолжится с этого же байта.
-            let message = (error as? URLError)?.code == .cancelled ? nil : error?.localizedDescription
-            if let message {
-                fail(id, "Связь с раздачей прервалась: \(message)")
-            } else {
+            if let error {
+                // Пропал интернет — это не ошибка загрузки: докачает сама.
+                if currentHold != nil {
+                    update(id) { $0.status = .queued }
+                } else {
+                    fail(id, Self.message(for: error))
+                    return
+                }
+            } else if bytes > startBytes[id] ?? 0 {
+                // Поток закрылся раньше времени: докачка продолжится с
+                // этого же байта.
                 update(id) { $0.status = .queued }
+            } else {
+                fail(id, DownloadFailure.interrupted.message)
+                return
             }
         }
         startNext()
     }
 
-    private func fail(_ id: UUID, _ message: String) {
-        update(id) { $0.status = .failed(message) }
-        if worker?.id == id { stopWorker() }
-        refreshIdleTimer()
+    /// Раздача больше ничего не качает и её не смотрят — движок свободен.
+    private func releaseIfIdle(_ candidate: TorrentCandidate) {
+        let hash = candidate.infoHash.value
+        guard !isBusy(hash: hash), isPlaying?(hash) != true, let clientProvider else { return }
+        Task { try? await (try await clientProvider()).drop(hash: hash.lowercased()) }
     }
 
-    private func stopWorker() {
-        worker?.cancel()
-        worker = nil
-        preparing?.cancel()
-        preparing = nil
-        speed = 0
+    /// Одна загрузка не удалась — очередь идёт дальше.
+    private func fail(_ id: UUID, _ message: String) {
+        GrainLog.playback.error("Загрузка: \(message, privacy: .public)")
+        // Без сети «не ответила» любая раздача — ждём сеть, а не ошибку.
+        if currentHold != nil {
+            update(id) { $0.status = .queued }
+        } else {
+            update(id) { $0.status = .failed(message) }
+        }
+        stop(id)
+        startNext()
+    }
+
+    private func stop(_ id: UUID) {
+        if worker?.id == id {
+            worker?.cancel()
+            worker = nil
+            speed = 0
+        }
+        if preparingID == id {
+            preparing?.cancel()
+            preparing = nil
+            preparingID = nil
+        }
+    }
+
+    private static func message(for error: Error) -> String {
+        switch error {
+        case let failure as DownloadFailure: return failure.message
+        case let error as TorrServerClient.ClientError: return error.message
+        default: break
+        }
+        let cocoa = error as NSError
+        let outOfSpace = cocoa.domain == NSCocoaErrorDomain && cocoa.code == NSFileWriteOutOfSpaceError
+            || cocoa.domain == NSPOSIXErrorDomain && cocoa.code == Int(ENOSPC)
+        if outOfSpace { return DownloadFailure.noSpace.message }
+        if (error as? URLError)?.code == .timedOut { return DownloadFailure.noAnswer.message }
+        return DownloadFailure.interrupted.message
     }
 
     // MARK: - Хранение
@@ -258,11 +524,11 @@ final class DownloadManager {
     /// Пока идёт загрузка, экран не гаснет сам: иначе телефон уснёт,
     /// движок остановится вместе с приложением и загрузка встанет.
     private func refreshIdleTimer() {
+        let busy = records.contains { $0.isActive } && currentHold == nil
         #if os(iOS)
-        UIApplication.shared.isIdleTimerDisabled = records.contains { $0.isActive }
+        UIApplication.shared.isIdleTimerDisabled = busy
         #else
         // Mac не засыпает, пока качаются загрузки.
-        let busy = records.contains { $0.isActive }
         if busy, sleepGuard == nil {
             sleepGuard = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .userInitiated], reason: "Загрузки Grain"
@@ -274,9 +540,24 @@ final class DownloadManager {
         #endif
     }
 
-    private static func availableSpace() -> Int64 {
+    static func availableSpace() -> Int64 {
         let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage ?? 0
+    }
+}
+
+/// Почему загрузка не удалась — словами для зрителя.
+enum DownloadFailure: Error {
+    case noAnswer, noFile, interrupted, noSpace, rejected
+
+    var message: String {
+        switch self {
+        case .noAnswer: "Раздача не отвечает"
+        case .noFile: "Нужной серии в раздаче нет"
+        case .interrupted: "Загрузка прервана"
+        case .noSpace: "Недостаточно места на устройстве"
+        case .rejected: "Раздача недоступна"
+        }
     }
 }
 
@@ -294,6 +575,8 @@ final class DownloadWorker: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     private var session: URLSession?
     private var received: Int64 = 0
     private var lastReport = Date.distantPast
+    /// Настоящая причина остановки: сама отмена запроса выглядит одинаково.
+    private var failure: Error?
 
     init(
         id: UUID, fileURL: URL,
@@ -312,6 +595,10 @@ final class DownloadWorker: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             files.createFile(atPath: fileURL.path, contents: nil)
         }
         handle = try? FileHandle(forWritingTo: fileURL)
+        guard handle != nil else {
+            onFinish(0, DownloadFailure.noSpace)
+            return
+        }
         received = Int64((try? handle?.seekToEnd()) ?? 0)
 
         var request = URLRequest(url: url)
@@ -344,11 +631,25 @@ final class DownloadWorker: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             try? handle?.truncate(atOffset: 0)
             received = 0
         }
+        // Докачан до последнего байта: просить больше нечего.
+        if status == 416 {
+            completionHandler(.cancel)
+            return
+        }
+        if status >= 400 { failure = DownloadFailure.rejected }
         completionHandler(status < 400 ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        handle?.write(data)
+        guard failure == nil else { return }
+        do {
+            // Не `write(_:)`: на заполненном диске он роняет приложение.
+            try handle?.write(contentsOf: data)
+        } catch {
+            failure = error
+            dataTask.cancel()
+            return
+        }
         received += Int64(data.count)
         let now = Date()
         if now.timeIntervalSince(lastReport) > 0.5 {
@@ -362,6 +663,6 @@ final class DownloadWorker: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         try? handle?.close()
         handle = nil
         session.finishTasksAndInvalidate()
-        onFinish(received, error)
+        onFinish(received, failure ?? error)
     }
 }

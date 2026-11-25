@@ -152,6 +152,11 @@ public struct SeasonDetails: Sendable, Hashable {
     public let seasonNumber: Int
     public let episodes: [Episode]
 
+    public init(seasonNumber: Int, episodes: [Episode]) {
+        self.seasonNumber = seasonNumber
+        self.episodes = episodes
+    }
+
     /// Типичная длительность серии.
     ///
     /// Поле `episode_run_time` у сериала TMDB больше не заполняет — у

@@ -233,7 +233,22 @@ struct TitleScreen: View {
                 onResume: { progress in
                     episodeSheet = nil
                     destination = .preparation(session(resuming: progress))
-                }
+                },
+                onDownload: { voice, tier in download(voice, tier, target: target) }
+            )
+        }
+        .growingPanel(isPresented: $showsDownloads, source: "download", width: 600, height: 760) {
+            DownloadSheet(
+                item: item,
+                seasons: show?.regularSeasons ?? [],
+                season: selectedSeason,
+                runtime: movie?.runtime,
+                remembered: remembered,
+                loadSeason: { number in
+                    if number == season?.seasonNumber { return season }
+                    return try? await model.catalog.season(showID: item.id, number: number)
+                },
+                candidates: { try await candidates(season: $0) }
             )
         }
         .growingPanel(item: $playingTrailer, source: "trailer", width: 860, height: 600) { trailer in
@@ -245,6 +260,11 @@ struct TitleScreen: View {
         }
         .navigationDestination(item: $destination) { route in
             RouteView(route: route)
+        }
+        .alert("Загрузка", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(downloadError ?? "")
         }
     }
 
@@ -423,7 +443,9 @@ struct TitleScreen: View {
                         .transition(.blurReplace)
                 } else {
                     Button {
-                        if let resume = resumable {
+                        if let local = localFile {
+                            model.player.play(PlaybackBuilder.local(local, model: model))
+                        } else if let resume = resumable {
                             destination = .preparation(session(resuming: resume))
                         } else {
                             Task { await startWatching(target: defaultTarget, forceSheet: false) }
@@ -447,7 +469,7 @@ struct TitleScreen: View {
                     // Цвета фильма — единственное цветное место интерфейса.
                     .buttonStyle(FilmButtonStyle(tint: filmColor))
                     .panelSource("watch")
-                    .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil))
+                    .disabled(watch == .searching || (item.kind == .movie && movie == nil && loadError == nil && localFile == nil))
                     .transition(.blurReplace)
                 }
 
@@ -465,18 +487,11 @@ struct TitleScreen: View {
                     .buttonStyle(ClusterIconStyle(isOn: saved))
                     .help(saved ? "Убрать из «Буду смотреть»" : "Буду смотреть")
                     .accessibilityLabel(saved ? "В списке" : "Буду смотреть")
-                    // Заперто — трейлер и «Поделиться» уходят: замку нужно
-                    // место для даты, а трейлеры есть в полке ниже.
+                    // Заперто — загрузка и «Поделиться» уходят: замку нужно
+                    // место для даты.
                     if lockTitle == nil {
-                        Button { playingTrailer = trailers.first } label: {
-                            Image(systemName: "play.rectangle")
-                        }
-                        .buttonStyle(ClusterIconStyle())
-                        .panelSource("trailer")
-                        .disabled(trailers.isEmpty)
-                        .help("Трейлер")
-                        .accessibilityLabel("Трейлер")
-                        .transition(.scale.combined(with: .opacity))
+                        downloadButton
+                            .transition(.scale.combined(with: .opacity))
                         ShareLink(item: shareURL, subject: Text(item.title), message: Text("«\(item.title)» — посмотри")) {
                             Image(systemName: "square.and.arrow.up")
                         }
@@ -509,6 +524,48 @@ struct TitleScreen: View {
     }
 
     @State private var qualityWatched = false
+    @State private var showsDownloads = false
+    @State private var downloadError: String?
+
+    /// Загрузка прямо с карточки: у фильма — лист с переводом и качеством,
+    /// у сериала — выбор серий и сезонов. Пока что-то качается, значок
+    /// показывает ход.
+    private var downloadButton: some View {
+        let records = model.downloads.records(titleKey: titleKey)
+        let active = records.filter { !$0.isFinished }
+        let shown = active.first { $0.status == .downloading } ?? active.first
+        return Button { showsDownloads = true } label: {
+            if let shown {
+                DownloadRing(record: shown, onImage: true).frame(width: 24, height: 24)
+            } else {
+                Image(systemName: item.kind == .movie && !records.isEmpty ? "checkmark" : "arrow.down")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+        }
+        .buttonStyle(ClusterIconStyle(isOn: item.kind == .movie && shown == nil && !records.isEmpty))
+        .panelSource("download")
+        .disabled(item.kind == .movie ? movie == nil && records.isEmpty : show == nil)
+        .help("Скачать")
+        .accessibilityLabel("Скачать")
+    }
+
+    /// Серия из её окна — сразу в очередь.
+    private func download(_ voice: WatchOptions.Voice, _ tier: WatchOptions.Tier, target: EpisodeTarget) {
+        let session = WatchSession(
+            item: item, candidate: tier.best, target: target, voice: voice.identity.label,
+            alternates: Array(tier.alternatives.prefix(5)), runtime: season?.typicalRuntime
+        )
+        do {
+            try model.downloads.enqueue([DownloadPlan(
+                session: session,
+                details: PlaybackBuilder.label(season: target.season, episode: target.episode),
+                expectedBytes: tier.best.watchedBytes
+            )])
+            DownloadAlerts.requestPermission()
+        } catch {
+            downloadError = (error as? DownloadManager.EnqueueError)?.message ?? error.localizedDescription
+        }
+    }
 
     /// Ключ поиска раздач: сезон у сериала, 0 у фильма.
     private var availabilityKey: Int { item.kind == .tv ? selectedSeason : 0 }
@@ -516,7 +573,7 @@ struct TitleScreen: View {
     /// Вместо «Смотреть» — замок: фильм ещё не вышел или раздач нет. Уже
     /// начатое не запирается: его продолжают с той же раздачи.
     private var lockTitle: String? {
-        guard resumable == nil else { return nil }
+        guard resumable == nil, localFile == nil else { return nil }
         let releaseDate: String?
         if item.kind == .movie {
             releaseDate = movie?.summary.date ?? item.date
@@ -809,7 +866,22 @@ struct TitleScreen: View {
         return Array((lower + higher).prefix(3))
     }
 
+    /// Скачанный файл того, что запустит «Смотреть».
+    private var localFile: DownloadRecord? {
+        if item.kind == .movie { return model.downloads.finished(titleKey: titleKey, season: nil, episode: nil) }
+        if let resume = resumable {
+            return model.downloads.finished(titleKey: titleKey, season: resume.season, episode: resume.episode)
+        }
+        guard let target = defaultTarget else { return nil }
+        return model.downloads.finished(titleKey: titleKey, season: target.season, episode: target.episode)
+    }
+
     private func startWatching(target: EpisodeTarget?, forceSheet: Bool) async {
+        // Скачано — играет с диска, раздачи и интернет не нужны.
+        if !forceSheet, let local = model.downloads.finished(titleKey: titleKey, season: target?.season, episode: target?.episode) {
+            model.player.play(PlaybackBuilder.local(local, model: model))
+            return
+        }
         watch = .searching
         do {
             let options = try await options(for: target)

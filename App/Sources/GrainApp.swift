@@ -31,12 +31,10 @@ struct GrainApp: App {
                     Tab("Главная", systemImage: "play.rectangle.on.rectangle", value: "home") {
                         HomeScreen()
                     }
-                    if model.showsDownloadsTab {
-                        Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
-                            DownloadsScreen()
-                        }
-                        .badge(model.downloads.activeCount)
+                    Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
+                        DownloadsScreen()
                     }
+                    .badge(model.downloads.activeCount)
                     Tab("Поиск", systemImage: "magnifyingglass", value: "search", role: .search) {
                         SearchScreen()
                     }
@@ -49,7 +47,6 @@ struct GrainApp: App {
                 // и переживают это.
                 .id(model.themeRevision)
                 .modifier(PlayerHost())
-                .overlay { FlightLayer() }
                 .environment(model)
                 .tint(Palette.accent)
                 .preferredColorScheme(appearance.colorScheme)

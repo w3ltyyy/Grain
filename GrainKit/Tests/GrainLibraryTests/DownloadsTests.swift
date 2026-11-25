@@ -68,4 +68,26 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(decoded, item)
         XCTAssertEqual(decoded.fraction, 0.5)
     }
+
+    func testUnresolvedEpisodeIsFoundByNumberAndSkippedInQueue() {
+        var episode = record(.queued, fileID: DownloadRecord.unresolvedFile)
+        episode.season = 1
+        episode.episode = 3
+        XCTAssertFalse(episode.isResolved)
+        XCTAssertTrue(episode.covers(titleKey: "movie:1", season: 1, episode: 3))
+        XCTAssertFalse(episode.covers(titleKey: "movie:1", season: 1, episode: 4))
+        XCTAssertNil(DownloadPlanner.next(in: [episode], skipping: [episode.id]))
+    }
+
+    func testPendingCountsOnlyWhatIsLeft() {
+        var half = record(.downloading)
+        half.receivedBytes = 400
+        XCTAssertEqual(DownloadPlanner.pending(in: [half, record(.queued), record(.finished), record(.paused)]), 1600)
+    }
+
+    /// Записи прежних версий — без запасных раздач.
+    func testOldRecordsWithoutAlternatesDecode() throws {
+        let data = try JSONEncoder().encode(record(.finished))
+        XCTAssertNil(try JSONDecoder().decode(DownloadRecord.self, from: data).alternates)
+    }
 }

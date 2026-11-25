@@ -20,8 +20,11 @@ struct EpisodeSheet: View {
     let load: () async throws -> WatchOptions
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
     let onResume: (WatchProgress) -> Void
+    /// Скачать эту серию выбранным переводом.
+    let onDownload: (WatchOptions.Voice, WatchOptions.Tier) -> Void
 
     @Environment(AppModel.self) private var model
+    private let close = DismissSurface()
     @State private var options: WatchOptions?
     @State private var error: String?
     @State private var attempt = 0
@@ -35,6 +38,14 @@ struct EpisodeSheet: View {
 
     private var target: EpisodeTarget { EpisodeTarget(season: episode.seasonNumber, episode: episode.episodeNumber) }
     private var framePath: String? { episode.stillPath ?? item.backdropPath }
+    private var titleKey: String { "\(item.kind.rawValue):\(item.id)" }
+    private var record: DownloadRecord? {
+        model.downloads.record(titleKey: titleKey, season: target.season, episode: target.episode)
+    }
+    /// Скачанный файл: играет с диска, раздачи для него не нужны.
+    private var local: DownloadRecord? {
+        model.downloads.finished(titleKey: titleKey, season: target.season, episode: target.episode)
+    }
 
     /// Запомненного перевода для серии нет — запускать другой молча нельзя.
     private var voiceMissing: Bool {
@@ -156,7 +167,22 @@ struct EpisodeSheet: View {
     /// Перевод и качество плашкой; нажатие — выбрать другие.
     @ViewBuilder
     private var source: some View {
-        if let error {
+        if let local {
+            HStack(spacing: GSpace.m) {
+                DownloadRing(record: local).frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Загружено")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Text([local.voice, DownloadText.size(local.totalBytes)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 14, weight: .medium).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .modifier(SourcePlate())
+        } else if let error {
             HStack(spacing: GSpace.m) {
                 Text(error)
                     .font(.system(size: 15, weight: .medium))
@@ -172,31 +198,7 @@ struct EpisodeSheet: View {
             .modifier(SourcePlate())
         } else if let suggestion {
             VStack(alignment: .leading, spacing: GSpace.m) {
-                Button { show(choosing: true) } label: {
-                    HStack(spacing: GSpace.m) {
-                        SignalBars(level: SourceHealth.level(seeders: suggestion.tier.peakSeeders, health: suggestion.tier.health), size: 18)
-                            .frame(width: 26)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(suggestion.voice.identity.label)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(GColor.textPrimary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Text(details(suggestion.tier))
-                                .font(.system(size: 14, weight: .medium).monospacedDigit())
-                                .foregroundStyle(GColor.textSecondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Text("Изменить")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(GColor.textSecondary)
-                            .fixedSize()
-                    }
-                    .modifier(SourcePlate())
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.pressable(scale: 0.98))
+                SourceRow(voice: suggestion.voice, tier: suggestion.tier, isEpisode: true) { show(choosing: true) }
                 if let notice = suggestion.notice {
                     Label(notice, systemImage: "exclamationmark.circle.fill")
                         .font(.system(size: 14, weight: .medium))
@@ -216,36 +218,39 @@ struct EpisodeSheet: View {
         }
     }
 
-    private func details(_ tier: WatchOptions.Tier) -> String {
-        var parts = [tier.tier.label]
-        if let range = tier.best.parsed.dynamicRange, range != .sdr { parts.append(range.label) }
-        parts.append(WatchSheet.episodeSize(tier.best, isEpisode: true))
-        return parts.joined(separator: " · ")
-    }
-
     // MARK: - Кнопки
 
     private var actions: some View {
         VStack(spacing: GSpace.s + 2) {
             if let progress, let position = progress.resumePosition {
-                Button { onResume(progress) } label: { label("Продолжить с \(Self.clock(position))", "play.fill") }
-                    .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
-                GButton(voiceMissing ? "Выбрать перевод" : "Смотреть сначала", variant: .secondary, size: .large, fullWidth: true) {
+                HStack(spacing: GSpace.s) {
+                    Button {
+                        if let local { play(local, fromStart: false) } else { onResume(progress) }
+                    } label: { label("Продолжить с \(Self.clock(position))", "play.fill") }
+                        .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
+                    downloadButton
+                }
+                GButton(voiceMissing && local == nil ? "Выбрать перевод" : "Смотреть сначала",
+                        variant: .secondary, size: .large, fullWidth: true) {
                     primary()
                 }
-                .disabled(suggestion == nil)
+                .disabled(suggestion == nil && local == nil)
             } else if let releaseTitle {
                 label(releaseTitle, "lock.fill")
                     .foregroundStyle(GColor.textSecondary)
                     .frame(minHeight: 56)
                     .background(GColor.raised, in: .capsule)
             } else {
-                Button { primary() } label: {
-                    label(voiceMissing ? "Выбрать перевод" : "Смотреть", voiceMissing ? "waveform" : "play.fill")
+                let choose = voiceMissing && local == nil
+                let ready = suggestion != nil || local != nil
+                HStack(spacing: GSpace.s) {
+                    Button { primary() } label: {
+                        label(choose ? "Выбрать перевод" : "Смотреть", choose ? "waveform" : "play.fill")
+                    }
+                    .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56, isDimmed: !ready))
+                    .disabled(!ready)
+                    if !choose { downloadButton }
                 }
-                .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
-                .opacity(suggestion == nil ? 0.4 : 1)
-                .disabled(suggestion == nil)
             }
         }
         .animation(GMotion.snappy, value: suggestion == nil)
@@ -270,9 +275,54 @@ struct EpisodeSheet: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Круглая кнопка загрузки рядом с «Смотреть»: скачать, а дальше —
+    /// пауза и удаление.
+    @ViewBuilder
+    private var downloadButton: some View {
+        if let record {
+            Menu {
+                if record.isActive {
+                    Button("Пауза", systemImage: "pause") { model.downloads.pause(record) }
+                } else if !record.isFinished {
+                    Button("Продолжить", systemImage: "arrow.down") { model.downloads.resume(record) }
+                }
+                Button("Удалить загрузку", systemImage: "trash", role: .destructive) { model.downloads.delete(record) }
+            } label: {
+                DownloadRing(record: record)
+                    .frame(width: 26, height: 26)
+                    .frame(width: 56, height: 56)
+                    .background(GColor.raised, in: .circle)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.pressable(scale: 0.9))
+            .accessibilityLabel("Загрузка")
+        } else {
+            Button {
+                if let suggestion { onDownload(suggestion.voice, suggestion.tier) }
+            } label: {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .frame(width: 56, height: 56)
+                    .background(GColor.raised, in: .circle)
+            }
+            .buttonStyle(.pressable(scale: 0.9))
+            .opacity(suggestion == nil ? 0.4 : 1)
+            .disabled(suggestion == nil || voiceMissing)
+            .accessibilityLabel("Скачать")
+        }
+    }
+
+    private func play(_ record: DownloadRecord, fromStart: Bool) {
+        close()
+        model.player.play(PlaybackBuilder.local(record, model: model, fromStart: fromStart))
+    }
+
     /// Главное действие: запуск, а если прежнего перевода нет — выбор.
     private func primary() {
-        if voiceMissing {
+        if let local {
+            play(local, fromStart: progress?.resumePosition != nil)
+        } else if voiceMissing {
             show(choosing: true)
         } else if let suggestion {
             onStart(suggestion.voice, suggestion.tier)
@@ -280,7 +330,7 @@ struct EpisodeSheet: View {
     }
 
     private func fetch() async {
-        guard releaseTitle == nil else { return }
+        guard releaseTitle == nil, local == nil else { return }
         do {
             let loaded = try await load()
             withAnimation(GMotion.snappy) {
@@ -303,7 +353,7 @@ struct EpisodeSheet: View {
 }
 
 /// Плашка источника: одна высота у поиска, ошибки и найденного.
-private struct SourcePlate: ViewModifier {
+struct SourcePlate: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, GSpace.l)

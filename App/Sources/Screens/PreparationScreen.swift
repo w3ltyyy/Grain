@@ -122,10 +122,8 @@ struct PreparationScreen: View {
         .navigationTitle("")
         .inlineNavigationTitle()
         .clearNavigationBar()
-        // Панель вкладок спрятана, чтобы кадр был во весь экран; выезжает
-        // на мгновение, когда в неё летит загрузка.
-        .tabBarVisible(showsTabBar)
-        .animation(Motion.spring, value: showsTabBar)
+        // Панель вкладок спрятана, чтобы кадр был во весь экран.
+        .tabBarVisible(false)
         .toolbar { episodeMenu }
         .toolbar { downloadButton }
         .task(id: attempt) {
@@ -384,8 +382,6 @@ struct PreparationScreen: View {
     // MARK: - Загрузка
 
     @State private var downloadMessage: String?
-    @State private var showsTabBar = false
-    @State private var downloadButtonFrame: CGRect = .zero
     @Environment(\.isInSheet) private var isInSheet
 
     private var downloaded: DownloadRecord? {
@@ -403,9 +399,6 @@ struct PreparationScreen: View {
                     Image(systemName: downloadIcon)
                         .contentTransition(.symbolEffect(.replace))
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            downloadButtonFrame = $0
-                        }
                 }
                 .disabled(!canDownload)
             }
@@ -436,32 +429,11 @@ struct PreparationScreen: View {
                 season: target?.season ?? entry?.season,
                 episode: target?.episode ?? entry?.episode
             )
-            celebrate()
+            flash("Добавлено в загрузки")
         } catch let error as DownloadManager.EnqueueError {
             flash(error.message)
         } catch {
             flash(error.localizedDescription)
-        }
-    }
-
-    /// В листе панели вкладок нет — там простая плашка. Иначе панель
-    /// выезжает, иконка летит в неё и панель снова уходит.
-    private func celebrate() {
-        guard !isInSheet else {
-            flash("Добавлено в загрузки")
-            return
-        }
-        let frame = downloadButtonFrame == .zero
-            ? CGRect(x: Self.screenWidth - 64, y: 70, width: 44, height: 44)
-            : downloadButtonFrame
-        showsTabBar = true
-        Task {
-            // Иконка стартует, когда панель уже почти выехала: цель видна.
-            try? await Task.sleep(for: .milliseconds(220))
-            model.launchFlight(from: frame)
-            // Полёт, волна и полторы секунды, чтобы увидеть новую вкладку.
-            try? await Task.sleep(for: .seconds(0.95 + 1.5))
-            showsTabBar = false
         }
     }
 

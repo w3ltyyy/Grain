@@ -126,7 +126,15 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        guard let item = EpisodeAlerts.item(from: response.notification.request.content.userInfo) else { return }
+        let info = response.notification.request.content.userInfo
+        if info["screen"] as? String == "downloads" {
+            await MainActor.run {
+                model?.player.minimize()
+                model?.selectedTab = "downloads"
+            }
+            return
+        }
+        guard let item = EpisodeAlerts.item(from: info) else { return }
         await MainActor.run { model?.open(.title(item)) }
     }
 
@@ -135,6 +143,11 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        // Список загрузок и так на экране — сообщать о нём незачем.
+        if notification.request.content.userInfo["screen"] as? String == "downloads",
+           await MainActor.run(body: { model?.selectedTab == "downloads" && model?.player.mode != .full }) {
+            return []
+        }
+        return [.banner, .sound]
     }
 }

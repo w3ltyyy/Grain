@@ -27,13 +27,17 @@ public struct DownloadRecord: Codable, Identifiable, Hashable, Sendable {
     public var episode: Int?
     public var candidate: TorrentCandidate
     public var voice: String?
-    /// Номер и имя файла внутри раздачи.
+    /// Номер и имя файла внутри раздачи. Пока раздача не открыта, файл
+    /// неизвестен: номер отрицательный, имя пустое.
     public var fileID: Int
     public var fileName: String
     public var totalBytes: Int64
     public var receivedBytes: Int64
     public var status: Status
     public var createdAt: Date
+    /// Запасные раздачи того же перевода: первая не ответила — берётся
+    /// следующая. Нет у записей прежних версий.
+    public var alternates: [TorrentCandidate]?
 
     public init(
         id: UUID = UUID(),
@@ -50,7 +54,8 @@ public struct DownloadRecord: Codable, Identifiable, Hashable, Sendable {
         totalBytes: Int64,
         receivedBytes: Int64 = 0,
         status: Status = .queued,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        alternates: [TorrentCandidate]? = nil
     ) {
         self.id = id
         self.titleKey = titleKey
@@ -67,6 +72,18 @@ public struct DownloadRecord: Codable, Identifiable, Hashable, Sendable {
         self.receivedBytes = receivedBytes
         self.status = status
         self.createdAt = createdAt
+        self.alternates = alternates
+    }
+
+    /// Номер файла до того, как раздача открыта.
+    public static let unresolvedFile = -1
+
+    /// Файл внутри раздачи уже найден. До этого размер — только оценка.
+    public var isResolved: Bool { fileID >= 0 }
+
+    /// Та же серия того же тайтла (у фильма — сам фильм).
+    public func covers(titleKey: String, season: Int?, episode: Int?) -> Bool {
+        self.titleKey == titleKey && self.season == season && self.episode == episode
     }
 
     public var fraction: Double {
@@ -111,6 +128,11 @@ public enum DownloadPlanner {
         available - reserve >= needed - alreadyReceived
     }
 
+    /// Сколько ещё предстоит скачать всему, что стоит в очереди.
+    public static func pending(in records: [DownloadRecord]) -> Int64 {
+        records.filter(\.isActive).reduce(0) { $0 + max(0, $1.totalBytes - $1.receivedBytes) }
+    }
+
     /// Файл докачан. Движок иногда закрывает поток на последних байтах
     /// без ошибки, поэтому сверяется размер, а не только отсутствие ошибки.
     public static func isComplete(received: Int64, total: Int64) -> Bool {
@@ -129,10 +151,12 @@ public enum DownloadPlanner {
 
     /// Какую загрузку запускать следующей: по одной за раз, в порядке
     /// добавления — несколько сразу делили бы скорость и не кончались.
-    public static func next(in records: [DownloadRecord]) -> DownloadRecord? {
+    ///
+    /// - Parameter skipping: записи, которые сейчас пробовать рано.
+    public static func next(in records: [DownloadRecord], skipping: Set<UUID> = []) -> DownloadRecord? {
         guard !records.contains(where: { $0.status == .downloading }) else { return nil }
         return records
-            .filter { $0.status == .queued }
+            .filter { $0.status == .queued && !skipping.contains($0.id) }
             .min { $0.createdAt < $1.createdAt }
     }
 }

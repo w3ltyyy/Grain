@@ -23,6 +23,12 @@ struct WatchSheet: View {
     var sizesItself = false
     /// Кадр сверху вместо кадра сериала — например, кадр серии.
     var framePath: String? = nil
+    /// Размеры — на серию, хотя конкретной серии нет: выбирают сразу для
+    /// нескольких.
+    var perEpisode = false
+    /// Что делает главная кнопка: запускает или только выбирает.
+    var actionTitle = "Смотреть"
+    var actionSymbol = "play.fill"
     /// Лист открыт из окна серии: стрелка возвращает туда.
     var onBack: (() -> Void)? = nil
     let onStart: (WatchOptions.Voice, WatchOptions.Tier) -> Void
@@ -52,6 +58,9 @@ struct WatchSheet: View {
         expanded: Bool = false,
         sizesItself: Bool = false,
         framePath: String? = nil,
+        perEpisode: Bool = false,
+        actionTitle: String = "Смотреть",
+        actionSymbol: String = "play.fill",
         onBack: (() -> Void)? = nil,
         initial: ChoiceMemory.Choice?,
         onStart: @escaping (WatchOptions.Voice, WatchOptions.Tier) -> Void
@@ -63,6 +72,9 @@ struct WatchSheet: View {
         self.notice = notice
         self.sizesItself = sizesItself
         self.framePath = framePath
+        self.perEpisode = perEpisode
+        self.actionTitle = actionTitle
+        self.actionSymbol = actionSymbol
         self.onBack = onBack
         self.onStart = onStart
         // С предупреждением («прежнего перевода здесь нет») выбирать
@@ -550,7 +562,7 @@ struct WatchSheet: View {
     }
 
     private func episodeSize(_ candidate: TorrentCandidate) -> String {
-        Self.episodeSize(candidate, isEpisode: target != nil)
+        Self.episodeSize(candidate, isEpisode: target != nil || perEpisode)
     }
 
     /// Размер того, что реально качается: у пака — на одну серию.
@@ -566,9 +578,9 @@ struct WatchSheet: View {
 
     static func sizeLabel(_ bytes: Int64) -> String {
         let gb = Double(bytes) / 1_000_000_000
-        if gb >= 10 { return String(format: "%.0f ГБ", gb) }
-        if gb >= 1 { return String(format: "%.1f ГБ", gb) }
-        return String(format: "%.0f МБ", Double(bytes) / 1_000_000)
+        let digits = gb >= 1 && gb < 10 ? 1 : 0
+        let value = (gb >= 1 ? gb : Double(bytes) / 1_000_000).formatted(.number.precision(.fractionLength(digits)).grouping(.never))
+        return gb >= 1 ? "\(value) ГБ" : "\(value) МБ"
     }
 
     private var startButton: some View {
@@ -576,10 +588,10 @@ struct WatchSheet: View {
             if let voice, let chosen = selectedTier { onStart(voice, chosen) }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "play.fill")
+                Image(systemName: actionSymbol)
                     .font(.system(size: 17, weight: .bold))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Смотреть")
+                    Text(actionTitle)
                         .font(.system(size: 17, weight: .semibold))
                     if expanded, let voice, let chosen = selectedTier {
                         Text("\(voice.identity.label) · \(chosen.tier.label)")
@@ -600,8 +612,7 @@ struct WatchSheet: View {
             .frame(maxWidth: .infinity)
         }
         // Цвета фильма — как «Смотреть» в карточке.
-        .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56))
-        .opacity(selectedTier == nil ? 0.4 : 1)
+        .buttonStyle(FilmButtonStyle(tint: filmColor, height: 56, isDimmed: selectedTier == nil))
         .disabled(selectedTier == nil)
     }
 }

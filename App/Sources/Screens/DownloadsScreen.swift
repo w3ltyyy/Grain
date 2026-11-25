@@ -3,28 +3,57 @@ import GrainLibrary
 import GrainPlayer
 
 /// Скачанное для просмотра без интернета.
+///
+/// Сверху — то, что качается сейчас, широкой карточкой; очередь под ней —
+/// строками. Готовое собрано по тайтлам: сериал — одна плитка, серии
+/// внутри неё.
 struct DownloadsScreen: View {
     @Environment(AppModel.self) private var model
+    @State private var opened: Group?
 
     private var downloads: DownloadManager { model.downloads }
 
-    private var sorted: [DownloadRecord] { downloads.records.sorted { $0.createdAt > $1.createdAt } }
-    private var active: [DownloadRecord] { sorted.filter { !$0.isFinished } }
-    private var finished: [DownloadRecord] { sorted.filter(\.isFinished) }
+    private var queue: [DownloadRecord] {
+        downloads.records.filter { !$0.isFinished }.sorted { $0.createdAt < $1.createdAt }
+    }
+    private var current: DownloadRecord? { queue.first { $0.status == .downloading } ?? queue.first }
+
+    /// Готовое, собранное по тайтлам: свежее — первым.
+    struct Group: Identifiable, Equatable {
+        let id: String
+        let records: [DownloadRecord]
+
+        var title: String { records[0].title }
+        var isShow: Bool { records.contains { $0.episode != nil } }
+        var bytes: Int64 { records.reduce(0) { $0 + $1.totalBytes } }
+        var artPath: String? { records[0].item?.backdropPath ?? records[0].item?.posterPath }
+    }
+
+    private var groups: [Group] {
+        Dictionary(grouping: downloads.records.filter(\.isFinished), by: \.titleKey)
+            .map { key, list in
+                Group(id: key, records: list.sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) })
+            }
+            .sorted { ($0.records.map(\.createdAt).max() ?? .distantPast) > ($1.records.map(\.createdAt).max() ?? .distantPast) }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: GSpace.section) {
                     VStack(alignment: .leading, spacing: GSpace.l) {
-                        header
+                        Text("Загрузки")
+                            .font(.gTitle)
+                            .tracking(-0.6)
+                            .foregroundStyle(GColor.textPrimary)
+                            .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
                         StorageMeter(used: used, active: downloads.activeCount > 0)
                     }
                     if downloads.records.isEmpty {
                         empty
                     } else {
-                        if !active.isEmpty { activeSection }
-                        if !finished.isEmpty { finishedSection }
+                        if !queue.isEmpty { queueSection }
+                        if !groups.isEmpty { finishedSection }
                     }
                 }
                 .padding(.horizontal, GSpace.gutter)
@@ -43,31 +72,25 @@ struct DownloadsScreen: View {
                 RouteView(route: route)
             }
         }
+        .growingPanel(item: $opened, source: opened.map { "group-\($0.id)" }, width: 600, height: 700) { group in
+            DownloadedShowSheet(titleKey: group.id)
+        }
     }
 
     private var used: Int64 { downloads.records.reduce(Int64(0)) { $0 + $1.receivedBytes } }
 
-    private var header: some View {
-        Text("Загрузки")
-            .font(.gTitle)
-            .tracking(-0.6)
-            .foregroundStyle(GColor.textPrimary)
-            .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
-    }
-
     /// Пусто — одна строка и действие.
     private var empty: some View {
-        VStack(alignment: .leading, spacing: GSpace.m) {
-            Text("Скачанное смотрится без интернета — в дороге и в самолёте. Скачать можно на экране подготовки фильма: кнопка \(Image(systemName: "arrow.down.circle")) вверху.")
-                .font(.system(size: 15))
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            Text("Загруженные фильмы и серии доступны без интернета.")
+                .font(.system(size: 16))
                 .foregroundStyle(GColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            GButton("Найти фильм", symbol: "magnifyingglass", variant: .secondary) {
+            GButton("Найти", symbol: "magnifyingglass", variant: .primary, size: .large) {
                 model.selectedTab = "search"
             }
-            // Пусто, но список «Буду смотреть» есть — из него и предлагаем.
             if !model.watchlist.items.isEmpty {
-                GShelf("Взять в дорогу") {
+                GShelf("Буду смотреть") {
                     ForEach(model.watchlist.items.prefix(12)) { item in
                         NavigationLink(value: Route.title(item)) {
                             PosterCard(item: item, images: model.images, width: GSize.posterSmall)
@@ -76,29 +99,58 @@ struct DownloadsScreen: View {
                     }
                 }
                 .padding(.horizontal, -GSpace.gutter)
-                .padding(.top, GSpace.xl)
+                .padding(.top, GSpace.l)
             }
         }
         .appear()
     }
 
-    // MARK: - Качаются
+    // MARK: - Очередь
 
-    private var activeSection: some View {
+    private var queueSection: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            sectionTitle("Качаются", detail: downloads.activeCount > 0 ? "пока Grain открыт — экран не погаснет" : nil)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 420 : 300), spacing: GSpace.m)],
-                      spacing: GSpace.m) {
-                ForEach(active) { record in
-                    ActiveDownloadCard(
-                        record: record,
-                        speed: record.status == .downloading ? downloads.speed : 0,
-                        action: { primaryAction(record) }
-                    )
-                    .contextMenu { deleteButton(record) }
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)),
-                                            removal: .opacity.combined(with: .scale(scale: 0.96))))
+            HStack {
+                Text("Загружается")
+                    .font(.gSection)
+                    .foregroundStyle(GColor.textPrimary)
+                Spacer()
+                if queue.count > 1 {
+                    GButton(downloads.activeCount > 0 ? "Приостановить" : "Продолжить",
+                            symbol: downloads.activeCount > 0 ? "pause.fill" : "arrow.down",
+                            variant: .secondary, size: .small) {
+                        downloads.activeCount > 0 ? downloads.pauseAll() : downloads.resumeAll()
+                    }
+                    .fixedSize()
                 }
+            }
+            if let hold = downloads.hold {
+                Label(hold.message, systemImage: hold == .offline ? "wifi.slash" : "wifi")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(GColor.warning)
+                    .transition(.opacity)
+            }
+            if let current {
+                ActiveDownloadCard(
+                    record: current,
+                    speed: current.status == .downloading ? downloads.speed : 0,
+                    hold: downloads.hold,
+                    action: { primaryAction(current) }
+                )
+                .id(current.id)
+                .contextMenu { deleteButton(current) }
+                .transition(.opacity.combined(with: .offset(y: 10)))
+            }
+            let rest = queue.filter { $0.id != current?.id }
+            if !rest.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(rest) { record in
+                        QueueRow(record: record, hold: downloads.hold) { primaryAction(record) }
+                            .contextMenu { deleteButton(record) }
+                            .transition(.opacity)
+                    }
+                }
+                .padding(.vertical, 6)
+                .background(GColor.surface, in: .rect(cornerRadius: GRadius.xl, style: .continuous))
             }
         }
     }
@@ -107,20 +159,25 @@ struct DownloadsScreen: View {
 
     private var finishedSection: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            sectionTitle("Готово к просмотру", detail: "\(finished.count) · \(ByteCountFormatter.string(fromByteCount: finished.reduce(0) { $0 + $1.totalBytes }, countStyle: .file))")
+            Text("Загружено")
+                .font(.gSection)
+                .foregroundStyle(GColor.textPrimary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: GPlatform.isMac ? 220 : 160), spacing: GSpace.m, alignment: .top)],
                       spacing: GSpace.l) {
-                ForEach(finished) { record in
-                    Button { play(record) } label: {
-                        FinishedDownloadCard(
-                            record: record,
-                            progress: model.history.progress(titleKey: record.titleKey, season: record.season, episode: record.episode)
-                        )
+                ForEach(groups) { group in
+                    Button { open(group) } label: {
+                        FinishedCard(group: group, progress: progress(of: group))
+                            .panelSource("group-\(group.id)")
                     }
                     .buttonStyle(.pressable(scale: 0.97))
                     .contextMenu {
-                        Button("Смотреть", systemImage: "play.fill") { play(record) }
-                        deleteButton(record)
+                        if !group.isShow { Button("Смотреть", systemImage: "play.fill") { open(group) } }
+                        if let item = group.records[0].item {
+                            NavigationLink(value: Route.title(item)) { Label("О фильме", systemImage: "info.circle") }
+                        }
+                        Button("Удалить", systemImage: "trash", role: .destructive) {
+                            withAnimation(Motion.spring) { downloads.delete(group.records) }
+                        }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
@@ -128,17 +185,17 @@ struct DownloadsScreen: View {
         }
     }
 
-    private func sectionTitle(_ title: String, detail: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.gSection)
-                .foregroundStyle(GColor.textPrimary)
-            if let detail {
-                Text(detail)
-                    .font(.system(size: 14))
-                    .foregroundStyle(GColor.textSecondary)
-            }
+    private func open(_ group: Group) {
+        if group.isShow {
+            opened = group
+        } else {
+            model.player.play(PlaybackBuilder.local(group.records[0], model: model))
         }
+    }
+
+    private func progress(of group: Group) -> WatchProgress? {
+        guard !group.isShow else { return nil }
+        return model.history.progress(titleKey: group.id, season: nil, episode: nil)
     }
 
     private func deleteButton(_ record: DownloadRecord) -> some View {
@@ -149,60 +206,9 @@ struct DownloadsScreen: View {
 
     private func primaryAction(_ record: DownloadRecord) {
         switch record.status {
-        case .finished: play(record)
+        case .finished: model.player.play(PlaybackBuilder.local(record, model: model))
         case .downloading, .queued: downloads.pause(record)
         case .paused, .failed: downloads.resume(record)
-        }
-    }
-
-    // MARK: - Просмотр
-
-    private func play(_ record: DownloadRecord) {
-        model.player.play(request(for: record))
-    }
-
-    /// Запрос к плееру для локального файла. Позиция общая с онлайн-
-    /// просмотром той же раздачи: начали в сети — досмотрите в самолёте.
-    private func request(for record: DownloadRecord) -> PlaybackRequest {
-        let saved = model.history.progress(titleKey: record.titleKey, season: record.season, episode: record.episode)
-        let resume = saved?.candidate.infoHash == record.candidate.infoHash ? saved?.resumePosition : nil
-        let model = self.model
-        return PlaybackRequest(
-            url: downloads.localURL(record),
-            title: record.title,
-            item: record.item,
-            titleKey: record.titleKey,
-            season: record.season,
-            episode: record.episode,
-            voice: record.voice,
-            resumeAt: resume,
-            next: nextDownloaded(after: record).map { next in
-                NextUp(label: next.episode.map { PlaybackBuilder.label(season: next.season, episode: $0) }) {
-                    request(for: next)
-                }
-            },
-            onProgress: { [weak model] position, duration in
-                model?.record(WatchProgress(
-                    titleKey: record.titleKey,
-                    item: record.item,
-                    title: record.title,
-                    season: record.season,
-                    episode: record.episode,
-                    position: position,
-                    duration: duration,
-                    candidate: record.candidate,
-                    voice: record.voice
-                ))
-            }
-        )
-    }
-
-    /// Следующая серия, если она тоже скачана.
-    private func nextDownloaded(after record: DownloadRecord) -> DownloadRecord? {
-        guard let season = record.season, let episode = record.episode else { return nil }
-        return downloads.records.first {
-            $0.isFinished && $0.titleKey == record.titleKey
-                && $0.season == season && $0.episode == episode + 1
         }
     }
 }
@@ -268,12 +274,13 @@ private struct StorageMeter: View {
     }
 }
 
-/// Качающееся — широкой карточкой: кадр, название на нём, толстая полоса,
-/// процент крупно, скорость и сколько осталось. Пауза — кругом на кадре.
+/// Качающееся сейчас — широкой карточкой: кадр, название на нём, толстая
+/// полоса, процент крупно, скорость и сколько осталось.
 private struct ActiveDownloadCard: View {
     @Environment(AppModel.self) private var model
     let record: DownloadRecord
     let speed: Double
+    let hold: DownloadManager.Hold?
     let action: () -> Void
 
     var body: some View {
@@ -282,40 +289,41 @@ private struct ActiveDownloadCard: View {
                 RemoteImage(url: model.images.url(record.item?.backdropPath ?? record.item?.posterPath, .backdrop))
                     .aspectRatio(16 / 9, contentMode: .fill)
                     .frame(maxWidth: .infinity)
-                    .frame(height: GPlatform.isMac ? 200 : 170)
+                    .frame(height: GPlatform.isMac ? 260 : 190)
                     .clipped()
                     .overlay {
-                        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                        LinearGradient(colors: [.clear, GColor.surface], startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom)
                     }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(record.title)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 22, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(GColor.textPrimary)
                         .lineLimit(1)
                     if !record.details.isEmpty {
                         Text(record.details)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(GColor.textSecondary)
                             .lineLimit(1)
                     }
                 }
-                .padding(GSpace.l)
+                .padding(.horizontal, GSpace.l)
             }
             .overlay(alignment: .topTrailing) {
                 Button(action: action) {
-                    Image(systemName: icon)
+                    Image(systemName: DownloadIcon.action(record))
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.45), in: .circle)
+                        .background(.black.opacity(0.5), in: .circle)
                 }
                 .buttonStyle(.pressable(scale: 0.88))
                 .padding(GSpace.m)
-                .accessibilityLabel(record.status == .downloading || record.status == .queued ? "Пауза" : "Продолжить")
+                .accessibilityLabel(record.isActive ? "Пауза" : "Продолжить")
             }
 
-            VStack(alignment: .leading, spacing: GSpace.s) {
+            VStack(alignment: .leading, spacing: GSpace.s + 2) {
                 HStack(alignment: .lastTextBaseline) {
                     HStack(alignment: .lastTextBaseline, spacing: 3) {
                         Text("\(Int(record.fraction * 100))")
@@ -324,9 +332,9 @@ private struct ActiveDownloadCard: View {
                         Text("%").font(.system(size: 15, weight: .semibold))
                     }
                     Spacer()
-                    Text(statusLine)
+                    Text(DownloadText.status(record, speed: speed, hold: hold))
                         .font(.system(size: 14, weight: .medium).monospacedDigit())
-                        .foregroundStyle(statusColor)
+                        .foregroundStyle(DownloadIcon.isFailed(record) ? GColor.warning : GColor.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .contentTransition(.numericText())
@@ -338,59 +346,83 @@ private struct ActiveDownloadCard: View {
             .padding(GSpace.l)
         }
         .background(GColor.surface)
-        .clipShape(.rect(cornerRadius: GRadius.xl, style: .continuous))
+        .clipShape(.rect(cornerRadius: 26, style: .continuous))
+    }
+}
+
+/// Ждущее в очереди — строкой: постер, название, состояние и кнопка.
+private struct QueueRow: View {
+    @Environment(AppModel.self) private var model
+    let record: DownloadRecord
+    let hold: DownloadManager.Hold?
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: GSpace.m) {
+            RemoteImage(url: model.images.url(record.item?.posterPath ?? record.item?.backdropPath, .posterSmall))
+                .frame(width: 40, height: 60)
+                .clipShape(.rect(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(record.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
+                if !record.details.isEmpty {
+                    Text(record.details)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(GColor.textSecondary)
+                        .lineLimit(1)
+                }
+                Text(DownloadText.status(record, speed: 0, hold: hold))
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(DownloadIcon.isFailed(record) ? GColor.warning : GColor.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: GSpace.s)
+            Button(action: action) {
+                Image(systemName: DownloadIcon.action(record))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(GColor.textPrimary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 38, height: 38)
+                    .background(GColor.raised, in: .circle)
+            }
+            .buttonStyle(.pressable(scale: 0.88))
+            .accessibilityLabel(record.isActive ? "Пауза" : "Продолжить")
+        }
+        .padding(.horizontal, GSpace.m)
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}
+
+private enum DownloadIcon {
+    static func isFailed(_ record: DownloadRecord) -> Bool {
+        if case .failed = record.status { return true }
+        return false
     }
 
-    private var icon: String {
+    static func action(_ record: DownloadRecord) -> String {
         switch record.status {
         case .downloading, .queued: "pause.fill"
         case .failed: "arrow.clockwise"
         default: "arrow.down"
         }
     }
-
-    /// «2,4 МБ/с · ещё ~6 мин», «Пауза · 1,2 из 8 ГБ».
-    private var statusLine: String {
-        let total = ByteCountFormatter.string(fromByteCount: record.totalBytes, countStyle: .file)
-        let received = ByteCountFormatter.string(fromByteCount: record.receivedBytes, countStyle: .file)
-        switch record.status {
-        case .downloading:
-            guard speed > 0 else { return "\(received) из \(total)" }
-            let left = Double(max(0, record.totalBytes - record.receivedBytes)) / speed
-            let rate = String(format: "%.1f МБ/с", speed / 1_048_576).replacingOccurrences(of: ".", with: ",")
-            return "\(rate) · ещё \(Self.duration(left))"
-        case .queued: return "В очереди · \(received) из \(total)"
-        case .paused: return "Пауза · \(received) из \(total)"
-        case .failed(let message): return message
-        case .finished: return total
-        }
-    }
-
-    private var statusColor: Color {
-        if case .failed = record.status { return GColor.warning }
-        return GColor.textSecondary
-    }
-
-    static func duration(_ seconds: Double) -> String {
-        let minutes = Int((seconds / 60).rounded(.up))
-        if minutes < 1 { return "меньше минуты" }
-        if minutes < 60 { return "~\(minutes) мин" }
-        return "~\(minutes / 60) ч \(minutes % 60) мин"
-    }
 }
 
-/// Готовое — кадром 16:9 с названием и размером; начатое — с полосой
-/// просмотра на кадре.
-private struct FinishedDownloadCard: View {
+/// Готовое — кадром 16:9: у фильма размер и полоса просмотра, у сериала —
+/// сколько серий на устройстве.
+private struct FinishedCard: View {
     @Environment(AppModel.self) private var model
-    let record: DownloadRecord
+    let group: DownloadsScreen.Group
     let progress: WatchProgress?
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.s) {
-            RemoteImage(url: model.images.url(record.item?.backdropPath ?? record.item?.posterPath, .backdrop))
-                .aspectRatio(16 / 9, contentMode: .fill)
-                .frame(maxWidth: .infinity)
+            Color.clear
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay { RemoteImage(url: model.images.url(group.artPath, .backdrop)).aspectRatio(contentMode: .fill) }
                 .clipShape(.rect(cornerRadius: GRadius.l, style: .continuous))
                 .overlay(alignment: .bottom) {
                     if let progress, !progress.isFinished, progress.fraction > 0.01 {
@@ -399,15 +431,8 @@ private struct FinishedDownloadCard: View {
                             .padding(.bottom, GSpace.s)
                     }
                 }
-                .overlay(alignment: .topLeading) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white, .black.opacity(0.45))
-                        .padding(GSpace.s)
-                        .accessibilityHidden(true)
-                }
             VStack(alignment: .leading, spacing: 2) {
-                Text(record.title)
+                Text(group.title)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(GColor.textPrimary)
                     .lineLimit(1)
@@ -418,13 +443,119 @@ private struct FinishedDownloadCard: View {
             }
         }
         .contentShape(.rect)
+        .hoverLift(1.02)
     }
 
     private var detail: String {
-        var parts: [String] = []
-        if let season = record.season, let episode = record.episode { parts.append("S\(season)E\(episode)") }
-        parts.append(ByteCountFormatter.string(fromByteCount: record.totalBytes, countStyle: .file))
-        if let progress, progress.isFinished { parts.append("досмотрено") }
-        return parts.joined(separator: " · ")
+        let size = DownloadText.size(group.bytes)
+        guard group.isShow else { return size }
+        let count = group.records.count
+        return "\(count) \(Plural.form(count, "серия", "серии", "серий")) · \(size)"
+    }
+}
+
+/// Серии сериала на устройстве: смотреть и удалять по одной или все.
+private struct DownloadedShowSheet: View {
+    @Environment(AppModel.self) private var model
+    private let close = DismissSurface()
+    let titleKey: String
+
+    private static var frameHeight: CGFloat { GPlatform.isMac ? 150 : 172 }
+    @State private var scrollY: CGFloat = 0
+
+    private var records: [DownloadRecord] {
+        model.downloads.records(titleKey: titleKey).filter(\.isFinished)
+            .sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: GSpace.l) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(records.first?.title ?? "")
+                        .font(.system(size: 26, weight: .bold))
+                        .tracking(-0.6)
+                        .foregroundStyle(GColor.textPrimary)
+                        .lineLimit(2)
+                    Text(DownloadText.size(records.reduce(0) { $0 + $1.totalBytes }))
+                        .font(.system(size: 15, weight: .medium).monospacedDigit())
+                        .foregroundStyle(GColor.textSecondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: Self.frameHeight, alignment: .bottomLeading)
+                VStack(spacing: 2) {
+                    ForEach(records) { record in row(record) }
+                }
+                .padding(.horizontal, -10)
+                GButton("Удалить все", symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                    let doomed = records
+                    close()
+                    withAnimation(Motion.spring) { model.downloads.delete(doomed) }
+                }
+            }
+            .padding(.horizontal, GSpace.l + 4)
+            .padding(.bottom, GSpace.xl)
+        }
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+            scrollY = y
+        }
+        .background(alignment: .top) {
+            SheetFrame(url: model.images.url(records.first?.item?.backdropPath, .backdropLarge),
+                       height: Self.frameHeight, scrollY: scrollY)
+        }
+        .background(GColor.surface)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(GColor.surface)
+        .closableSheet(width: 600, height: 620)
+        // Удалили последнюю — показывать нечего.
+        .onChange(of: records.isEmpty) { _, gone in if gone { close() } }
+    }
+
+    private func row(_ record: DownloadRecord) -> some View {
+        let progress = model.history.progress(titleKey: titleKey, season: record.season, episode: record.episode)
+        return HStack(spacing: GSpace.m) {
+            Button {
+                close()
+                model.player.play(PlaybackBuilder.local(record, model: model))
+            } label: {
+                HStack(spacing: GSpace.m) {
+                    Image(systemName: progress?.isFinished == true ? "checkmark" : "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(GColor.textPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(GColor.raised, in: .circle)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(record.details)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(GColor.textPrimary)
+                            .lineLimit(1)
+                        Text([record.voice, DownloadText.size(record.totalBytes)].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 13, weight: .medium).monospacedDigit())
+                            .foregroundStyle(GColor.textSecondary)
+                            .lineLimit(1)
+                        if let progress, !progress.isFinished, progress.fraction > 0.01 {
+                            GProgressBar(progress.fraction, height: 3).frame(maxWidth: 160)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.pressable(scale: 0.98))
+            Button {
+                withAnimation(Motion.spring) { model.downloads.delete(record) }
+            } label: {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(GColor.textSecondary)
+                    .frame(width: 38, height: 38)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.pressable(scale: 0.88))
+            .accessibilityLabel("Удалить")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 }

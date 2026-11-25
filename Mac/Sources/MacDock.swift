@@ -20,15 +20,12 @@ struct MacDock: View {
     }
 
     private var items: [Item] {
-        var list = [
+        [
             Item(id: "home", title: "Главная", symbol: "play.rectangle.on.rectangle"),
             Item(id: "search", title: "Поиск", symbol: "magnifyingglass"),
+            Item(id: "downloads", title: "Загрузки", symbol: "arrow.down.circle"),
             Item(id: "profile", title: "Профиль", symbol: "person.crop.circle"),
         ]
-        if model.showsDownloadsTab || !model.downloads.records.isEmpty {
-            list.append(Item(id: "downloads", title: "Загрузки", symbol: "arrow.down.circle"))
-        }
-        return list
     }
 
     var body: some View {
