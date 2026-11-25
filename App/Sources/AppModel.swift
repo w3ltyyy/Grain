@@ -34,6 +34,9 @@ final class AppModel {
     private(set) var images: TMDBImages
     /// Загрузки для просмотра без интернета.
     let downloads = DownloadManager()
+    /// Вкладка «Загрузки» появляется с первой загрузкой. Удалили последнюю —
+    /// вкладка остаётся, пока зритель на ней: исчезать из-под пальца нельзя.
+    var showsDownloadsTab: Bool { !downloads.records.isEmpty || selectedTab == "downloads" }
     /// «Для вас» — лента рекомендаций по вкусу зрителя.
     let recommendations = RecommendationsStore()
 

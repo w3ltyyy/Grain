@@ -143,16 +143,23 @@ public struct SourceProbe: Sendable {
     public static func normalize(_ raw: String) -> URL? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        if text.lowercased().hasPrefix("stremio://") { text = "https://" + text.dropFirst("stremio://".count) }
+        if text.lowercased().hasPrefix("stremio://") { text = String(text.dropFirst("stremio://".count)) }
         if !text.contains("://") {
-            let host = text.prefix { $0 != "/" && $0 != ":" }
-            let local = host == "localhost" || host.hasPrefix("127.") || host.hasPrefix("192.168.")
-                || host.hasPrefix("10.") || host.hasSuffix(".local")
-            text = (local ? "http://" : "https://") + text
+            let host = String(text.prefix { $0 != "/" && $0 != ":" })
+            text = (isLocal(host) ? "http://" : "https://") + text
         }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty else { return nil }
         return url
+    }
+
+    /// Адрес домашней сети: там обычно нет HTTPS.
+    static func isLocal(_ host: String) -> Bool {
+        if !host.contains(".") || host.hasSuffix(".local") { return true }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return false }
+        return parts[0] == 10 || parts[0] == 127 || (parts[0] == 192 && parts[1] == 168)
+            || (parts[0] == 172 && (16...31).contains(parts[1]))
     }
 
     static func stremioName(_ data: Data) -> String? {

@@ -15,6 +15,10 @@ final class SourcesTests: XCTestCase {
         XCTAssertEqual(SourceProbe.normalize(" example.com ")?.absoluteString, "https://example.com")
         XCTAssertEqual(SourceProbe.normalize("192.168.1.5:9117")?.absoluteString, "http://192.168.1.5:9117")
         XCTAssertEqual(SourceProbe.normalize("stremio://addon.example/manifest.json")?.absoluteString, "https://addon.example/manifest.json")
+        XCTAssertEqual(SourceProbe.normalize("stremio://192.168.1.5:7000/manifest.json")?.absoluteString, "http://192.168.1.5:7000/manifest.json")
+        XCTAssertEqual(SourceProbe.normalize("nas:9117")?.absoluteString, "http://nas:9117")
+        XCTAssertEqual(SourceProbe.normalize("172.20.0.2:9117")?.scheme, "http")
+        XCTAssertEqual(SourceProbe.normalize("172.40.0.2")?.scheme, "https")
         XCTAssertNil(SourceProbe.normalize(""))
         XCTAssertNil(SourceProbe.normalize("ftp://example.com"))
     }

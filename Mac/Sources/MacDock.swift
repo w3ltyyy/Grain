@@ -20,12 +20,16 @@ struct MacDock: View {
     }
 
     private var items: [Item] {
-        [
+        var list = [
             Item(id: "home", title: String(localized: "Главная"), symbol: "play.rectangle.on.rectangle"),
             Item(id: "search", title: String(localized: "Поиск"), symbol: "magnifyingglass"),
-            Item(id: "downloads", title: String(localized: "Загрузки"), symbol: "arrow.down.circle"),
             Item(id: "profile", title: String(localized: "Профиль"), symbol: "person.crop.circle"),
         ]
+        // Раздел появляется с первой загрузкой.
+        if model.showsDownloadsTab {
+            list.insert(Item(id: "downloads", title: String(localized: "Загрузки"), symbol: "arrow.down.circle"), at: 2)
+        }
+        return list
     }
 
     var body: some View {

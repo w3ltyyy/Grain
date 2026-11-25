@@ -112,6 +112,7 @@ struct MacCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Button("Загрузки") { model.selectedTab = "downloads" }
                 .keyboardShortcut("3", modifiers: .command)
+                .disabled(!model.showsDownloadsTab)
         }
         CommandMenu("Воспроизведение") {
             let center = model.player

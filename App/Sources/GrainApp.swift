@@ -32,10 +32,12 @@ struct GrainApp: App {
                     Tab("Главная", systemImage: "play.rectangle.on.rectangle", value: "home") {
                         HomeScreen()
                     }
-                    Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
-                        DownloadsScreen()
+                    if model.showsDownloadsTab {
+                        Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
+                            DownloadsScreen()
+                        }
+                        .badge(model.downloads.activeCount)
                     }
-                    .badge(model.downloads.activeCount)
                     Tab("Поиск", systemImage: "magnifyingglass", value: "search", role: .search) {
                         SearchScreen()
                     }
