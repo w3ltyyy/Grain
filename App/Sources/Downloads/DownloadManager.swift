@@ -32,6 +32,15 @@ final class DownloadManager {
     private(set) var records: [DownloadRecord] = []
     /// Скорость активной загрузки, байт/с.
     private(set) var speed: Double = 0
+    /// Сколько скачано прямо сейчас — отдельно от `records`. Ход загрузки
+    /// меняется дважды в секунду, и раньше вместе с ним перерисовывалось
+    /// всё, что читает список: панель вкладок, карточка тайтла, главная.
+    /// Теперь ход читают только индикаторы — через `fresh(_:)`, — а список
+    /// меняется, когда меняется статус.
+    private(set) var live: [UUID: Int64] = [:]
+    /// Сколько загрузок активно. Хранится, а не вычисляется: значок вкладки
+    /// не должен перечитывать список на каждом шаге.
+    private(set) var activeCount = 0
     /// Почему очередь стоит, хотя в ней есть что качать.
     private(set) var hold: Hold?
 
@@ -93,6 +102,7 @@ final class DownloadManager {
            let stored = try? JSONDecoder().decode([DownloadRecord].self, from: data) {
             records = DownloadPlanner.afterRelaunch(stored)
         }
+        recount()
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
             let cellular = path.usesInterfaceType(.cellular) && !path.usesInterfaceType(.wifi)
@@ -136,7 +146,13 @@ final class DownloadManager {
         records.contains { $0.isActive && $0.candidate.infoHash.value.lowercased() == hash.lowercased() }
     }
 
-    var activeCount: Int { records.filter(\.isActive).count }
+    /// Запись с текущим ходом загрузки — для индикаторов.
+    func fresh(_ record: DownloadRecord) -> DownloadRecord {
+        guard let bytes = live[record.id], bytes != record.receivedBytes else { return record }
+        var copy = record
+        copy.receivedBytes = bytes
+        return copy
+    }
     var isPaused: Bool { activeCount == 0 && records.contains { $0.status == .paused } }
 
     // MARK: - Действия
@@ -178,6 +194,7 @@ final class DownloadManager {
             alternates: session.alternates
         )
         records.append(record)
+        recount()
         save()
         startNext()
         return record
@@ -214,13 +231,14 @@ final class DownloadManager {
                 alternates: session.alternates
             ))
         }
+        recount()
         save()
         startNext()
     }
 
     private func checkRoom(for bytes: Int64) throws {
         let available = Self.availableSpace()
-        let pending = DownloadPlanner.pending(in: records)
+        let pending = DownloadPlanner.pending(in: records.map(fresh))
         guard DownloadPlanner.hasRoom(available: available - pending, needed: bytes) else {
             throw EnqueueError.noRoom(needed: bytes + pending, available: available)
         }
@@ -262,6 +280,8 @@ final class DownloadManager {
         }
         let ids = Set(doomed.map(\.id))
         records.removeAll { ids.contains($0.id) }
+        for id in ids { live[id] = nil }
+        recount()
         save()
         startNext()
     }
@@ -425,7 +445,7 @@ final class DownloadManager {
 
     private func progress(_ id: UUID, _ bytes: Int64) {
         guard worker?.id == id else { return }
-        update(id, persist: false) { $0.receivedBytes = bytes }
+        live[id] = bytes
         let now = Date()
         if let sample = lastSample, now.timeIntervalSince(sample.date) >= 1 {
             let instant = Double(bytes - sample.bytes) / now.timeIntervalSince(sample.date)
@@ -523,18 +543,27 @@ final class DownloadManager {
     // MARK: - Хранение
 
     private func current(_ id: UUID) -> DownloadRecord? {
-        records.first { $0.id == id }
+        records.first { $0.id == id }.map(fresh)
     }
 
     private func update(_ id: UUID, persist: Bool = true, _ change: (inout DownloadRecord) -> Void) {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-        change(&records[index])
+        // Сначала — накопленный ход: статус меняется вместе с ним.
+        var record = fresh(records[index])
+        change(&record)
+        records[index] = record
+        recount()
         if persist { save() }
+    }
+
+    private func recount() {
+        let count = records.filter(\.isActive).count
+        if count != activeCount { activeCount = count }
     }
 
     private func save() {
         lastSave = Date()
-        guard let data = try? JSONEncoder().encode(records) else { return }
+        guard let data = try? JSONEncoder().encode(records.map(fresh)) else { return }
         try? data.write(to: Self.indexURL, options: .atomic)
     }
 
@@ -572,7 +601,7 @@ final class DownloadManager {
         batch.formUnion(active.map(\.id))
         let whole = records.filter { batch.contains($0.id) && ($0.isActive || $0.isFinished) }
         let total = whole.reduce(0) { $0 + $1.totalBytes }
-        let received = whole.reduce(0) { $0 + $1.receivedBytes }
+        let received = whole.reduce(0) { $0 + fresh($1).receivedBytes }
         var details = [shown.details].filter { !$0.isEmpty }
         if active.count > 1 { details.append(String(localized: "Осталось загрузок: \(active.count)")) }
         if details.isEmpty {

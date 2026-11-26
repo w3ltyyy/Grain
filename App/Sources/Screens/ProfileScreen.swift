@@ -166,6 +166,10 @@ struct ProfileScreen: View {
             .padding(.horizontal, GSpace.gutter)
             .padding(.top, GPlatform.isMac ? 56 : 58)
             .pageColumn()
+            // Оттягивают страницу — кнопки стоят на месте, тянется только кадр.
+            .visualEffect { content, proxy in
+                content.offset(y: -max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY))
+            }
         }
     }
 

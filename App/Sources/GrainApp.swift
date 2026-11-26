@@ -22,6 +22,12 @@ struct GrainApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSplash = true
 
+    /// Вкладка на экране: выбрана и не закрыта плеером. Под плеером
+    /// витрина главной не листается, не вибрирует и не тратит батарею.
+    private func onScreen(_ tab: String) -> Bool {
+        model.selectedTab == tab && !(model.player.isActive && model.player.mode == .full)
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -31,18 +37,22 @@ struct GrainApp: App {
                 TabView(selection: $model.selectedTab) {
                     Tab("Главная", systemImage: "play.rectangle.on.rectangle", value: "home") {
                         HomeScreen()
+                            .environment(\.tabIsActive, onScreen("home"))
                     }
                     if model.showsDownloadsTab {
                         Tab("Загрузки", systemImage: "arrow.down.circle", value: "downloads") {
                             DownloadsScreen()
+                            .environment(\.tabIsActive, onScreen("downloads"))
                         }
                         .badge(model.downloads.activeCount)
                     }
                     Tab("Поиск", systemImage: "magnifyingglass", value: "search", role: .search) {
                         SearchScreen()
+                            .environment(\.tabIsActive, onScreen("search"))
                     }
                     Tab("Профиль", systemImage: "person.crop.circle", value: "profile") {
                         ProfileScreen()
+                            .environment(\.tabIsActive, onScreen("profile"))
                     }
                 }
                 // Новый акцентный цвет — интерфейс пересобирается целиком.

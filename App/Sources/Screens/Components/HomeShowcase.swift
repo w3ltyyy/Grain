@@ -38,6 +38,9 @@ struct HomeShowcase: View {
     /// Направление последней смены — подпись въезжает с той стороны.
     @State private var forward = true
     @State private var drag: CGFloat = 0
+    /// Смены кадра руками. Отклик — только на них: смена по таймеру
+    /// вибрировала и под открытым плеером.
+    @State private var userSteps = 0
 
     /// Трейлер текущего кадра: ключ YouTube и пошло ли видео на самом деле.
     @State private var trailer: (itemID: Int, key: String)?
@@ -103,7 +106,7 @@ struct HomeShowcase: View {
         // Двумя пальцами по трекпаду — листать кадры, как фото.
         .trackpadSwipe(enabled: visible) { forward in step(forward ? 1 : -1) }
         #endif
-        .sensoryFeedback(.selection, trigger: index)
+        .sensoryFeedback(.selection, trigger: userSteps)
         .onAppear {
             appeared = true
             shownAt = Date()
@@ -409,12 +412,13 @@ struct HomeShowcase: View {
 
     // MARK: - Смена кадров
 
-    private func step(_ delta: Int) {
-        go(to: (index + delta + items.count) % items.count, forward: delta > 0)
+    private func step(_ delta: Int, byUser: Bool = true) {
+        go(to: (index + delta + items.count) % items.count, forward: delta > 0, byUser: byUser)
     }
 
-    private func go(to position: Int, forward: Bool? = nil) {
+    private func go(to position: Int, forward: Bool? = nil, byUser: Bool = true) {
         guard position != index, items.indices.contains(position) else { return }
+        if byUser { userSteps += 1 }
         self.forward = forward ?? (position > index)
         trailerPlaying = false
         withAnimation(GMotion.gentle) { index = position }
@@ -434,7 +438,7 @@ struct HomeShowcase: View {
                 shownAt = Date().addingTimeInterval(-min(Date().timeIntervalSince(shownAt), dwell * 0.6))
                 continue
             }
-            if Date().timeIntervalSince(shownAt) >= dwell { step(1) }
+            if Date().timeIntervalSince(shownAt) >= dwell { step(1, byUser: false) }
         }
     }
 

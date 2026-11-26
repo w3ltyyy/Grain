@@ -268,7 +268,7 @@ struct DownloadSheet: View {
     private var dock: some View {
         VStack(spacing: GSpace.s) {
             if let record = movieRecord, !Self.isFailed(record) {
-                MovieRecordControls(record: record, speed: downloads.speed, tint: filmColor) { close() }
+                MovieRecordControls(record: record, tint: filmColor) { close() }
             } else {
                 Button { Task { await start() } } label: {
                     HStack(spacing: GSpace.s + 2) {
@@ -469,6 +469,7 @@ struct SourceRow: View {
 
 /// Серия в листе загрузки: кадр, номер с названием и отметка справа.
 private struct EpisodePickRow: View {
+    @Environment(AppModel.self) private var model
     let episode: Episode
     let url: URL?
     let record: DownloadRecord?
@@ -519,7 +520,7 @@ private struct EpisodePickRow: View {
         if isFuture, let date = episode.airDate.flatMap(ReleaseDate.parse) { return String(localized: "Выйдет \(ReleaseDate.short(date))") }
         switch record?.status {
         case .finished: return String(localized: "Загружено")
-        case .downloading: return String(localized: "Загрузка \(Int((record?.fraction ?? 0) * 100)) %")
+        case .downloading: return String(localized: "Загрузка \(Int((record.map(model.downloads.fresh)?.fraction ?? 0) * 100)) %")
         case .queued: return String(localized: "В очереди")
         case .paused: return String(localized: "Пауза")
         case .failed(let message): return message
@@ -552,8 +553,12 @@ private struct EpisodePickRow: View {
 /// Состояние загрузки кружком: кольцо — сколько скачано, внутри — что
 /// происходит. Готово — залитый круг с галочкой.
 struct DownloadRing: View {
+    @Environment(AppModel.self) private var model
     let record: DownloadRecord
     var onImage = false
+
+    /// Ход загрузки — свой, чтобы экран вокруг не перерисовывался.
+    private var live: DownloadRecord { model.downloads.fresh(record) }
 
     private var ink: Color { onImage ? .white : GColor.textPrimary }
 
@@ -570,11 +575,11 @@ struct DownloadRing: View {
                 } else {
                     Circle().stroke(ink.opacity(0.2), lineWidth: width).padding(width / 2)
                     Circle()
-                        .trim(from: 0, to: max(0.02, record.fraction))
+                        .trim(from: 0, to: max(0.02, live.fraction))
                         .stroke(ink, style: StrokeStyle(lineWidth: width, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .padding(width / 2)
-                        .animation(.smooth(duration: 0.5), value: record.fraction)
+                        .animation(.smooth(duration: 0.5), value: live.fraction)
                     Image(systemName: symbol)
                         .font(.system(size: side * 0.36, weight: .heavy))
                         .foregroundStyle(ink)
@@ -599,9 +604,10 @@ struct DownloadRing: View {
 private struct MovieRecordControls: View {
     @Environment(AppModel.self) private var model
     let record: DownloadRecord
-    let speed: Double
     let tint: Color?
     let close: () -> Void
+    /// Ход загрузки — свой, чтобы список вокруг не перерисовывался.
+    private var live: DownloadRecord { model.downloads.fresh(record) }
 
     var body: some View {
         VStack(spacing: GSpace.m) {
@@ -619,17 +625,17 @@ private struct MovieRecordControls: View {
                 .buttonStyle(FilmButtonStyle(tint: tint, height: 56))
             } else {
                 HStack {
-                    Text("\(Int(record.fraction * 100)) %")
+                    Text("\(Int(live.fraction * 100)) %")
                         .font(.system(size: 17, weight: .bold).monospacedDigit())
-                        .contentTransition(.numericText(value: record.fraction))
+                        .contentTransition(.numericText(value: live.fraction))
                     Spacer()
-                    Text(DownloadText.status(record, speed: speed, hold: model.downloads.hold))
+                    Text(DownloadText.status(live, speed: model.downloads.speed, hold: model.downloads.hold))
                         .font(.system(size: 14, weight: .medium).monospacedDigit())
                         .foregroundStyle(GColor.textSecondary)
                         .lineLimit(1)
                 }
                 .foregroundStyle(GColor.textPrimary)
-                GProgressBar(record.fraction, tint: GColor.textPrimary, height: 8)
+                GProgressBar(live.fraction, tint: GColor.textPrimary, height: 8)
             }
             HStack(spacing: GSpace.s) {
                 if !record.isFinished {

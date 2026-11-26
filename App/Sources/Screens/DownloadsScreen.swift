@@ -52,7 +52,7 @@ struct DownloadsScreen: View {
                             .tracking(-0.6)
                             .foregroundStyle(GColor.textPrimary)
                             .padding(.top, GPlatform.isMac ? GSpace.xxl : GSpace.l)
-                        StorageMeter(used: used, active: downloads.activeCount > 0)
+                        StorageMeter(active: downloads.activeCount > 0)
                     }
                     if records.isEmpty {
                         empty
@@ -81,8 +81,6 @@ struct DownloadsScreen: View {
             DownloadedShowSheet(titleKey: group.id)
         }
     }
-
-    private var used: Int64 { downloads.records.reduce(Int64(0)) { $0 + $1.receivedBytes } }
 
     /// Пусто — одна строка и действие.
     private var empty: some View {
@@ -137,7 +135,6 @@ struct DownloadsScreen: View {
             if let current {
                 ActiveDownloadCard(
                     record: current,
-                    speed: current.status == .downloading ? downloads.speed : 0,
                     hold: downloads.hold,
                     action: { primaryAction(current) }
                 )
@@ -221,8 +218,12 @@ struct DownloadsScreen: View {
 /// Память устройства толстой полосой: сколько заняли загрузки и сколько
 /// ещё свободно — сразу видно, влезет ли следующий фильм.
 private struct StorageMeter: View {
-    let used: Int64
+    @Environment(AppModel.self) private var model
     let active: Bool
+
+    private var used: Int64 {
+        model.downloads.records.reduce(Int64(0)) { $0 + model.downloads.fresh($1).receivedBytes }
+    }
     @State private var capacity: (free: Int64, total: Int64)?
 
     var body: some View {
@@ -284,9 +285,11 @@ private struct StorageMeter: View {
 private struct ActiveDownloadCard: View {
     @Environment(AppModel.self) private var model
     let record: DownloadRecord
-    let speed: Double
     let hold: DownloadManager.Hold?
     let action: () -> Void
+    /// Ход загрузки — свой, чтобы список вокруг не перерисовывался.
+    private var live: DownloadRecord { model.downloads.fresh(record) }
+    private var speed: Double { record.status == .downloading ? model.downloads.speed : 0 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -331,13 +334,13 @@ private struct ActiveDownloadCard: View {
             VStack(alignment: .leading, spacing: GSpace.s + 2) {
                 HStack(alignment: .lastTextBaseline) {
                     HStack(alignment: .lastTextBaseline, spacing: 3) {
-                        Text("\(Int(record.fraction * 100))")
+                        Text("\(Int(live.fraction * 100))")
                             .font(.system(size: 28, weight: .bold).monospacedDigit())
-                            .contentTransition(.numericText(value: record.fraction))
+                            .contentTransition(.numericText(value: live.fraction))
                         Text("%").font(.system(size: 15, weight: .semibold))
                     }
                     Spacer()
-                    Text(DownloadText.status(record, speed: speed, hold: hold))
+                    Text(DownloadText.status(live, speed: speed, hold: hold))
                         .font(.system(size: 14, weight: .medium).monospacedDigit())
                         .foregroundStyle(DownloadIcon.isFailed(record) ? GColor.warning : GColor.textSecondary)
                         .lineLimit(1)
@@ -345,8 +348,8 @@ private struct ActiveDownloadCard: View {
                         .contentTransition(.numericText())
                 }
                 .foregroundStyle(GColor.textPrimary)
-                GProgressBar(record.fraction, tint: record.status == .downloading ? GColor.textPrimary : GColor.textTertiary, height: 8)
-                    .animation(.smooth(duration: 0.6), value: record.fraction)
+                GProgressBar(live.fraction, tint: record.status == .downloading ? GColor.textPrimary : GColor.textTertiary, height: 8)
+                    .animation(.smooth(duration: 0.6), value: live.fraction)
             }
             .padding(GSpace.l)
         }
@@ -361,6 +364,8 @@ private struct QueueRow: View {
     let record: DownloadRecord
     let hold: DownloadManager.Hold?
     let action: () -> Void
+    /// Ход загрузки — свой, чтобы список вокруг не перерисовывался.
+    private var live: DownloadRecord { model.downloads.fresh(record) }
 
     var body: some View {
         HStack(spacing: GSpace.m) {
@@ -378,7 +383,7 @@ private struct QueueRow: View {
                         .foregroundStyle(GColor.textSecondary)
                         .lineLimit(1)
                 }
-                Text(DownloadText.status(record, speed: 0, hold: hold))
+                Text(DownloadText.status(live, speed: 0, hold: hold))
                     .font(.system(size: 13, weight: .medium).monospacedDigit())
                     .foregroundStyle(DownloadIcon.isFailed(record) ? GColor.warning : GColor.textSecondary)
                     .lineLimit(1)
