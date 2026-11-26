@@ -13,6 +13,8 @@ struct SearchScreen: View {
     @State private var results = SearchResults()
     @State private var isSearching = false
     @State private var error: String?
+    /// Нашлось только в другой раскладке — показываем, что искали на самом деле.
+    @State private var corrected: String?
     @State private var path: [Route] = []
     @State private var trending: [MediaSummary] = []
     @State private var scope: Scope = .all
@@ -212,6 +214,13 @@ struct SearchScreen: View {
 
     private var found: some View {
         VStack(alignment: .leading, spacing: GSpace.section) {
+            if let corrected {
+                Text("Показаны результаты для «\(corrected)»")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+                    .padding(.horizontal, GSpace.gutter)
+                    .padding(.bottom, -GSpace.l)
+            }
             if scope == .all, let best = results.media.first(where: { $0.backdropPath != nil }) {
                 bestMatch(best)
             }
@@ -375,15 +384,24 @@ struct SearchScreen: View {
     /// Ищет с небольшой задержкой, чтобы не дёргать каталог на каждую букву.
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard text.count >= 2 else { results = SearchResults(); error = nil; scope = .all; return }
+        guard text.count >= 2 else { results = SearchResults(); error = nil; corrected = nil; scope = .all; return }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
 
         isSearching = true
         defer { isSearching = false }
         do {
-            let found = try await model.catalog.searchAll(text)
-            withAnimation(GMotion.spring) { results = found }
+            var found = try await model.catalog.searchAll(text)
+            var fixed: String?
+            // «штеукыеуддфк» — это «interstellar» в русской раскладке.
+            if found.isEmpty, let swapped = KeyboardLayout.swapped(text) {
+                let retry = try await model.catalog.searchAll(swapped)
+                if !retry.isEmpty { found = retry; fixed = swapped }
+            }
+            withAnimation(GMotion.spring) {
+                results = found
+                corrected = fixed
+            }
             error = nil
         } catch is CancellationError {
             return

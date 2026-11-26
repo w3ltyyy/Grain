@@ -8026,6 +8026,23 @@
         }
       }
     },
+    "Показаны результаты для «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing results for “%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны результаты для «%@»"
+          }
+        }
+      }
+    },
     "Показать": {
       "extractionState": "manual",
       "localizations": {

@@ -106,9 +106,9 @@ struct ProfileScreen: View {
             }
             .overlay { FilmGrain(animated: false).opacity(0.4) }
             // Оттянули — кадр растёт вместе с затемнением.
-            .visualEffect { content, proxy in
+            .visualEffect { [height = Self.headerHeight] content, proxy in
                 let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
-                return content.scaleEffect(y > 0 ? 1 + y / Self.headerHeight : 1, anchor: .bottom)
+                return content.scaleEffect(y > 0 ? 1 + y / height : 1, anchor: .bottom)
             }
 
             VStack(alignment: .leading, spacing: GSpace.l) {

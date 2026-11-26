@@ -531,7 +531,7 @@ struct TitleScreen: View {
                 GBanner(message, symbol: "exclamationmark.triangle.fill", tone: .warning)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if item.kind == .movie, lockTitle == nil, qualityWatched || isWatchFailed {
+            if item.kind == .movie, lockTitle == nil, qualityWatched || (isWatchFailed && nothingFound) {
                 qualityAlertButton
                     .transition(.opacity)
             }
@@ -541,6 +541,9 @@ struct TitleScreen: View {
     }
 
     @State private var qualityWatched = false
+    /// Источники ответили, а раздач нет — тогда и предлагаем «Сообщить,
+    /// когда выйдет». Источник не ответил — это о сети, а не о фильме.
+    @State private var nothingFound = false
     @State private var providers: WatchProviders?
     @State private var showsDownloads = false
     @State private var showsSources = false
@@ -735,7 +738,8 @@ struct TitleScreen: View {
                         GButton(overviewExpanded ? String(localized: "Свернуть") : String(localized: "Ещё"), variant: .ghost, size: .small) {
                             withAnimation(Motion.spring) { overviewExpanded.toggle() }
                         }
-                        .padding(.leading, -GSpace.s)
+                        // Надпись — ровно по краю текста: у маленькой кнопки поля 11.
+                        .padding(.leading, -11)
                     }
                 }
             }
@@ -904,9 +908,11 @@ struct TitleScreen: View {
             return
         }
         watch = .searching
+        nothingFound = false
         do {
             let options = try await options(for: target)
             guard !options.isEmpty else {
+                nothingFound = true
                 watch = .failed(target == nil
                     ? String(localized: "Раздач не нашлось. Возможно, фильм ещё не вышел в хорошем качестве.")
                     : String(localized: "Раздач с этой серией не нашлось."))
