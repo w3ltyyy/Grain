@@ -4,11 +4,11 @@
 // Адреса сервисов. Свои значения впишите в Secrets.xcconfig — он читается
 // последним. Пустое значение выключает сервис. «//» в xcconfig начинает
 // комментарий, поэтому адрес пишется через $().
-GRAIN_SYNC_URL = https:/$()/grsync.heartqwwa.lol/sync/v1/
-GRAIN_CATALOG_PROXY = https:/$()/tmdb.heartqwwa.lol
+GRAIN_SYNC_URL = https:/$()/sync.grained.space/sync/v1/
+GRAIN_CATALOG_PROXY = https:/$()/tmdb.grained.space
 GRAIN_UPDATE_REPOSITORY = w3ltyyy/Grain
 // Бот поддержки в Telegram и приём отчётов об ошибке.
 GRAIN_SUPPORT_BOT = GrainAppBot
-GRAIN_REPORT_URL = https:/$()/grsync.heartqwwa.lol/report
+GRAIN_REPORT_URL = https:/$()/grained.space/report
 
 #include? "Secrets.xcconfig"

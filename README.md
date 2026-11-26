@@ -16,7 +16,7 @@ Catalog, your own sources, a built-in torrent engine, and a player in one app.
 
 **English** · [Русский](README.ru.md)
 
-[Download](../../releases/latest) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md) · [Telegram](https://t.me/GrainAppHub)
+[Download](https://grained.space) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md) · [Telegram](https://t.me/GrainAppHub)
 
 <img src="docs/images/cover-en.webp" width="900" alt="Grain on Mac and iPhone">
 

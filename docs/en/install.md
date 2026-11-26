@@ -17,7 +17,7 @@ Requires iOS or iPadOS 18 and newer.
 
 3. Open **Settings → General → VPN & Device Management** and trust the developer profile.
 
-To let Grain update itself, add the source `https://grsync.heartqwwa.lol/apps.json` to AltStore or SideStore, or tap “Add to AltStore” in the [bot](https://t.me/GrainAppBot?start=install).
+To let Grain update itself, add the source `https://grained.space/apps.json` to AltStore or SideStore, or tap “Add to AltStore” in the [bot](https://t.me/GrainAppBot?start=install).
 4. If asked, enable **Settings → Privacy & Security → Developer Mode** and restart.
 
 With a free Apple ID the app must be refreshed every seven days. Library and settings are kept.

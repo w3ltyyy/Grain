@@ -16,7 +16,7 @@
 
 [English](README.md) · **Русский**
 
-[Скачать](../../releases/latest) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md) · [Telegram](https://t.me/GrainAppHub)
+[Скачать](https://grained.space) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md) · [Telegram](https://t.me/GrainAppHub)
 
 <img src="docs/images/cover-ru.webp" width="900" alt="Grain на Mac и iPhone">
 
