@@ -22,8 +22,8 @@ Pick it under **Choose audio and quality**. Grain remembers the choice for the w
 ### Where is the Downloads tab?
 It appears after the first download. Press the arrow next to **Watch** or inside an episode.
 
-### Downloads stop when the iPhone is locked
-iOS suspends apps in the background. Keep Grain open; the screen stays on while downloading.
+### Downloads in the background
+On iOS 26 and later downloads continue in the background with progress on the Lock Screen. On iOS 18 Grain keeps going for about 30 seconds and resumes where it stopped the next time you open it.
 
 ### How do I link devices?
 **Settings → Sync → Show code** on one device, scan it with the other.
@@ -38,4 +38,4 @@ Open the menu in the player and choose the TV: AirPlay for MP4 files, Chromecast
 Grain is a player and a catalog. It contains no content or source addresses. What you watch and whether you have the rights to it is your responsibility. Streaming services available in your country are listed under **Where to watch**.
 
 ### How do I report a bug?
-**Settings → About → Bug report** creates a file without keys. Attach it to an [issue](../../../../issues).
+**Settings → About → Bug report** creates a file without keys. Send it to the [Telegram bot](https://t.me/GrainAppBot) or attach it to an [issue](../../../../issues).

@@ -12,10 +12,11 @@ Catalog, your own sources, a built-in torrent engine, and a player in one app.
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1f1f22?style=flat-square)](LICENSE)
+[![Telegram](https://img.shields.io/badge/Telegram-1f1f22?style=flat-square&logo=telegram)](https://t.me/GrainAppBot)
 
 **English** · [Русский](README.ru.md)
 
-[Download](../../releases/latest) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md)
+[Download](../../releases/latest) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md) · [Telegram](https://t.me/GrainAppBot)
 
 <img src="docs/images/cover-en.webp" width="900" alt="Grain on Mac and iPhone">
 
@@ -93,7 +94,7 @@ Open any title and press **Watch**. To pick the audio and quality yourself, use 
 
 ## Contributing
 
-Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+News, guides and help are in [Telegram](https://t.me/GrainAppBot). Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 

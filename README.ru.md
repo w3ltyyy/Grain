@@ -12,10 +12,11 @@
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1f1f22?style=flat-square)](LICENSE)
+[![Telegram](https://img.shields.io/badge/Telegram-1f1f22?style=flat-square&logo=telegram)](https://t.me/GrainAppBot)
 
 [English](README.md) · **Русский**
 
-[Скачать](../../releases/latest) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md)
+[Скачать](../../releases/latest) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md) · [Telegram](https://t.me/GrainAppBot)
 
 <img src="docs/images/cover-ru.webp" width="900" alt="Grain на Mac и iPhone">
 
@@ -93,7 +94,7 @@
 
 ## Участие
 
-Сообщения об ошибках и запросы на слияние приветствуются. См. [CONTRIBUTING.md](CONTRIBUTING.md).
+Новости, инструкции и помощь — в [Telegram](https://t.me/GrainAppBot). Сообщения об ошибках и запросы на слияние приветствуются. См. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Благодарности
 
