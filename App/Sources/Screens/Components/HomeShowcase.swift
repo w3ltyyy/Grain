@@ -37,7 +37,15 @@ struct HomeShowcase: View {
     @State private var hovering = false
     /// Направление последней смены — подпись въезжает с той стороны.
     @State private var forward = true
-    @State private var drag: CGFloat = 0
+    #if os(iOS)
+    /// Страница ленты кадров. Лента — много копий витрины подряд, начало —
+    /// в середине: листать можно без края. До конца копий — сотни кадров;
+    /// дошли — лента в покое тихо возвращается в середину.
+    @State private var slot: Int?
+    /// Палец на ленте или лента ещё катится — авто-листание ждёт.
+    @State private var phase: ScrollPhase = .idle
+    private static let copies = 101
+    #endif
     /// Смены кадра руками. Отклик — только на них: смена по таймеру
     /// вибрировала и под открытым плеером.
     @State private var userSteps = 0
@@ -78,16 +86,7 @@ struct HomeShowcase: View {
     private var current: MediaSummary { items[min(index, items.count - 1)] }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            backdrop
-            scrim
-            caption
-                .padding(.horizontal, inset)
-                .padding(.bottom, GPlatform.isMac ? 56 : 30)
-            #if os(macOS)
-            arrows
-            #endif
-        }
+        stage
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipped()
@@ -95,7 +94,6 @@ struct HomeShowcase: View {
         .environment(\.colorScheme, .dark)
         #if os(iOS)
         .overlay(alignment: .topLeading) { wordmark }
-        .gesture(swipe)
         .visualEffect { content, proxy in
             // Оттягивание ленты вниз: кадр растёт вверх от нижнего края.
             let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
@@ -123,6 +121,19 @@ struct HomeShowcase: View {
 
     // MARK: - Кадр
 
+    #if os(macOS)
+    /// На Mac кадры сменяют друг друга наплывом, подпись въезжает сбоку.
+    private var stage: some View {
+        ZStack(alignment: .bottomLeading) {
+            backdrop
+            scrim
+            caption
+                .padding(.horizontal, inset)
+                .padding(.bottom, 56)
+            arrows
+        }
+    }
+
     private var backdrop: some View {
         ZStack {
             Color.black
@@ -135,8 +146,8 @@ struct HomeShowcase: View {
             .overlay { trailerLayer }
         }
         .animation(.easeInOut(duration: 1.1), value: current.id)
-        .offset(x: drag * 0.25)
     }
+    #endif
 
     /// Беззвучный трейлер поверх кадра. Невидим, пока YouTube не сообщит,
     /// что видео пошло: недоступный YouTube не должен заменить кадр
@@ -233,11 +244,11 @@ struct HomeShowcase: View {
         .animation(GMotion.gentle, value: current.id)
     }
 
-    private func eyebrow(_ item: MediaSummary) -> String {
+    private func eyebrow(_ item: MediaSummary, position: Int? = nil) -> String {
         let kind = item.kind == .movie ? String(localized: "Фильм") : String(localized: "Сериал")
         // Под возрастным порогом это подборка, а не тренды.
         if model.isChild { return kind }
-        return String(localized: "\(kind) · №\(index + 1) в трендах недели")
+        return String(localized: "\(kind) · №\((position ?? index) + 1) в трендах недели")
     }
 
     /// Логотип, а если его нет — название крупно.
@@ -394,19 +405,123 @@ struct HomeShowcase: View {
             .allowsHitTesting(false)
     }
 
-    /// Свайп вбок меняет кадр; вертикальный ход отдаётся ленте.
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 18)
-            .onChanged { value in
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                drag = value.translation.width
+    /// Лента кадров: страница едет ровно за пальцем, кадр внутри неё —
+    /// медленнее (параллакс), подпись — быстрее и гаснет к краю. Соседний
+    /// кадр притушен — глубина, как у витрины Apple TV. Горизонтальная
+    /// лента системная, поэтому вертикальная прокрутка главной с неё
+    /// начинается так же, как с любого другого места.
+    private var stage: some View {
+        let count = items.count
+        return ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(0..<count * Self.copies, id: \.self) { position in
+                    page(items[position % count], position: position)
+                        .containerRelativeFrame(.horizontal)
+                }
             }
-            .onEnded { value in
-                let width = value.translation.width
-                withAnimation(GMotion.spring) { drag = 0 }
-                guard abs(width) > abs(value.translation.height), abs(width) > 60 else { return }
-                step(width < 0 ? 1 : -1)
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $slot)
+        .scrollIndicators(.hidden)
+        .scrollDisabled(count < 2)
+        .onScrollPhaseChange { _, new in
+            phase = new
+            if new == .idle { settle() }
+        }
+        .onAppear {
+            // Начинаем со средней копии: листать можно в обе стороны.
+            if slot == nil { slot = middle(index) }
+        }
+        .onChange(of: slot) { _, new in
+            guard let new, count > 0 else { return }
+            let position = new % count
+            guard position != index else { return }
+            // Отклик — только когда листает палец, не таймер.
+            if phase == .interacting || phase == .decelerating { userSteps += 1 }
+            forward = position > index || (index == count - 1 && position == 0)
+            trailerPlaying = false
+            index = position
+            shownAt = Date()
+        }
+        .overlay(alignment: .bottomLeading) {
+            segments
+                .padding(.horizontal, inset)
+                .padding(.bottom, 30)
+        }
+    }
+
+    private func page(_ item: MediaSummary, position: Int) -> some View {
+        let isCurrent = position == slot
+        return ZStack(alignment: .bottomLeading) {
+            ZStack {
+                Color.black
+                ShowcaseFrame(
+                    url: images.url(item.backdropPath, .backdropLarge),
+                    anchor: Self.anchors[position % Self.anchors.count],
+                    active: isCurrent
+                )
+                if isCurrent { trailerLayer }
             }
+            .visualEffect { content, proxy in
+                content.offset(x: -proxy.frame(in: .scrollView(axis: .horizontal)).minX * 0.55)
+            }
+            scrim
+            pageCaption(item, position: position % max(1, items.count))
+                .padding(.horizontal, inset)
+                // Под подписью — полоски, они стоят на месте.
+                .padding(.bottom, 30 + 20 + GSpace.m + GSpace.s)
+                .visualEffect { content, proxy in
+                    let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX
+                    let width = max(1, proxy.size.width)
+                    return content
+                        .offset(x: shift * 0.3)
+                        .opacity(1 - min(1, abs(shift) / width * 1.8))
+                }
+        }
+        .visualEffect { content, proxy in
+            // Уходящий и приходящий кадр притушены: глубина без лишних слоёв.
+            let shift = abs(proxy.frame(in: .scrollView(axis: .horizontal)).minX)
+            return content.brightness(-min(0.35, shift / max(1, proxy.size.width) * 0.45))
+        }
+        .clipped()
+    }
+
+    private func pageCaption(_ item: MediaSummary, position: Int) -> some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            Text(eyebrow(item, position: position))
+                .gEyebrowStyle(.white.opacity(0.72))
+            title(item)
+            meta(item)
+            if !item.overview.isEmpty {
+                Text(item.overview)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.66))
+                    .lineLimit(2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            actions(item)
+                .padding(.top, GSpace.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Та же позиция в средней копии ленты.
+    private func middle(_ position: Int) -> Int {
+        items.count * (Self.copies / 2) + position
+    }
+
+    /// Лента остановилась у края копий — незаметно переносим её в
+    /// середину: кадр тот же, листать можно дальше без конца.
+    private func settle() {
+        guard let current = slot, items.count > 1 else { return }
+        let edge = items.count * 3
+        guard current < edge || current >= items.count * Self.copies - edge else { return }
+        let target = middle(current % items.count)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { slot = target }
     }
     #endif
 
@@ -419,10 +534,18 @@ struct HomeShowcase: View {
     private func go(to position: Int, forward: Bool? = nil, byUser: Bool = true) {
         guard position != index, items.indices.contains(position) else { return }
         if byUser { userSteps += 1 }
+        #if os(iOS)
+        // Лента сама доедет до кадра; индекс обновится по её позиции.
+        // Ближайший путь: вперёд — следующей страницей, к полоске — внутри копии.
+        let base = slot ?? middle(index)
+        let delta = forward == true && position == 0 ? items.count - index : position - index
+        withAnimation(.smooth(duration: 0.85)) { slot = base + delta }
+        #else
         self.forward = forward ?? (position > index)
         trailerPlaying = false
         withAnimation(GMotion.gentle) { index = position }
         shownAt = Date()
+        #endif
     }
 
     /// Следующий кадр, когда полоска дошла до конца.
@@ -433,6 +556,13 @@ struct HomeShowcase: View {
             // секунду сбрасывала отсчёт, и вся невидимая главная
             // перерисовывалась. Отсчёт заново — когда вкладка вернётся.
             guard visible, items.count > 1 else { continue }
+            #if os(iOS)
+            // Палец на ленте — отсчёт заново, когда отпустят.
+            if phase != .idle {
+                shownAt = Date()
+                continue
+            }
+            #endif
             // Под курсором на Mac витрина ждёт: человек читает.
             if hovering {
                 shownAt = Date().addingTimeInterval(-min(Date().timeIntervalSince(shownAt), dwell * 0.6))
@@ -483,18 +613,25 @@ struct HomeShowcase: View {
 
 // MARK: - Кадр с наплывом
 
-/// Кадр, который медленно приближается к одной из точек.
+/// Кадр, который медленно приближается к одной из точек. Наплыв идёт,
+/// пока кадр на экране; ушёл — мягко возвращается к началу.
 private struct ShowcaseFrame: View {
     let url: URL?
     let anchor: UnitPoint
+    var active = true
     @State private var drift = false
 
     var body: some View {
         RemoteImage(url: url)
             .scaleEffect(drift ? 1.12 : 1.02, anchor: anchor)
-            .onAppear {
-                withAnimation(.linear(duration: 16)) { drift = true }
+            .onAppear { if active { start() } }
+            .onChange(of: active) { _, now in
+                if now { start() } else { withAnimation(.smooth(duration: 0.8)) { drift = false } }
             }
+    }
+
+    private func start() {
+        withAnimation(.linear(duration: 16)) { drift = true }
     }
 }
 

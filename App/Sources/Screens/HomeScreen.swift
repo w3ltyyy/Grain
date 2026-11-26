@@ -377,6 +377,10 @@ struct HomeScreen: View {
                 airing = airingNow
             }
             error = nil
+        } catch is CancellationError {
+            // Ушли с главной, пока она грузилась: это не ошибка каталога.
+            // Вернутся — `.task` загрузит заново.
+            return
         } catch let failure as TMDBClient.TMDBError {
             error = failure.message
         } catch {
