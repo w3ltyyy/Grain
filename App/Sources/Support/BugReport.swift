@@ -41,10 +41,15 @@ final class CrashCollector: NSObject, @unchecked Sendable {
 #if canImport(MetricKit)
 extension CrashCollector: MXMetricManagerSubscriber {
     func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        var crashed = false
         for payload in payloads where !(payload.crashDiagnostics ?? []).isEmpty || !(payload.hangDiagnostics ?? []).isEmpty {
-            let name = "diagnostic-\(Int(payload.timeStampEnd.timeIntervalSince1970)).json"
+            // Падения и зависания — разными именами: спрашивать об отчёте стоит только после падения.
+            let crash = !(payload.crashDiagnostics ?? []).isEmpty
+            crashed = crashed || crash
+            let name = "\(crash ? "crash" : "hang")-\(Int(payload.timeStampEnd.timeIntervalSince1970)).json"
             try? payload.jsonRepresentation().write(to: Self.folder.appendingPathComponent(name))
         }
+        if crashed { Task { @MainActor in CrashWatch.shared.check() } }
     }
 }
 #endif

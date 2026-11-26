@@ -78,6 +78,8 @@ struct GrainApp: App {
                 .modifier(SourceLinkPrompt(model: model))
                 .modifier(TorrentDrop(model: model))
                 .modifier(ProfileSwitchPrompt(model: model))
+                .modifier(CrashPrompt(model: model))
+                .modifier(WhatsNewPrompt(model: model))
                 // Движок стартует сразу: пока зритель листает главную, Go-рантайм
                 // и DHT уже прогреваются, и фильм запускается быстрее.
                 .task {

@@ -20,6 +20,7 @@ struct ProfilePicker: View {
     private var dismiss = DismissSurface()
     @State private var editing: Editing?
     @State private var detent = PresentationDetent.medium
+    @State private var removing: ViewerProfile?
 
     init(firstTime: Bool = false) { self.firstTime = firstTime }
 
@@ -66,6 +67,15 @@ struct ProfilePicker: View {
         // Редактору мало половины экрана.
         .onChange(of: editing == nil && afterPIN == nil) { _, closed in detent = closed ? .medium : .large }
         .sensoryFeedback(.selection, trigger: model.activeProfile)
+        .confirmationDialog("Удалить «\(removing?.displayName ?? "")»?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { profile in
+            Button("Удалить вместе с историей", role: .destructive) {
+                withAnimation(GMotion.snappy) { model.deleteProfile(profile.id) }
+            }
+        } message: { _ in
+            Text("История и списки зрителя будут удалены на всех связанных устройствах.")
+        }
     }
 
     private var list: some View {
@@ -154,6 +164,13 @@ struct ProfilePicker: View {
             .contentShape(.rect)
         }
         .buttonStyle(.pressable(scale: 0.94))
+        .contextMenu {
+            Button("Изменить", systemImage: "pencil") { edit(profile) }
+            // Из детского профиля удаляют через редактор — после PIN.
+            if profile.id != ViewerProfile.main, !model.isChild {
+                Button("Удалить", systemImage: "trash", role: .destructive) { removing = profile }
+            }
+        }
         .overlay(alignment: .topTrailing) {
             Button { edit(profile) } label: {
                 Image(systemName: "pencil")
@@ -325,9 +342,15 @@ struct ProfileEditor: View {
                         }
                     }
                 }
-                if let profile, profile.id != ViewerProfile.main, profile.id != model.activeProfile {
-                    GButton(String(localized: "Удалить зрителя"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
-                        confirmRemoval = true
+                if let profile {
+                    if profile.id == ViewerProfile.main {
+                        Text("Основного зрителя удалить нельзя.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(GColor.textSecondary)
+                    } else {
+                        GButton(String(localized: "Удалить зрителя"), symbol: "trash.fill", variant: .destructive, size: .large, fullWidth: true) {
+                            confirmRemoval = true
+                        }
                     }
                 }
             }

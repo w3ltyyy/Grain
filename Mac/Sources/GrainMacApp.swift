@@ -52,6 +52,8 @@ struct GrainMacApp: App {
                 .modifier(SourceLinkPrompt(model: model))
                 .modifier(TorrentDrop(model: model))
                 .modifier(ProfileSwitchPrompt(model: model))
+                .modifier(CrashPrompt(model: model))
+                .modifier(WhatsNewPrompt(model: model))
         }
         .defaultSize(width: 1320, height: 840)
         .windowToolbarStyle(.unifiedCompact)

@@ -88,6 +88,7 @@ Open any title and press **Watch**. To pick the audio and quality yourself, use 
 ## Privacy
 
 - No accounts, analytics, or ads.
+- A bug report is sent to the developer only when you press **Send to Telegram**. It contains no keys or passwords.
 - History and lists stay on your devices. Sync is optional and encrypted with a key that only your devices have.
 - Source keys are stored in the Keychain on iOS and in a private file on Mac.
 - Grain connects to TMDB for the catalog, to the sources you add, and to torrent peers. Your IP address is visible to peers, as in any torrent client.

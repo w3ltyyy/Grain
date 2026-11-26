@@ -580,6 +580,23 @@
         }
       }
     },
+    "Grain закрылся с ошибкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grain quit unexpectedly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grain закрылся с ошибкой"
+          }
+        }
+      }
+    },
     "Grain не содержит и не распространяет материалы. Используйте источники и материалы, на которые у вас есть права.": {
       "extractionState": "manual",
       "localizations": {
@@ -2620,6 +2637,23 @@
         }
       }
     },
+    "Добавьте Grain в AltStore или SideStore — новые версии будут ставиться без компьютера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Grain to AltStore or SideStore and new versions install without a computer."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте Grain в AltStore или SideStore — новые версии будут ставиться без компьютера."
+          }
+        }
+      }
+    },
     "Добавьте индексатор в Prowlarr и откройте его сведения.": {
       "extractionState": "manual",
       "localizations": {
@@ -2820,6 +2854,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another audio"
+          }
+        }
+      }
+    },
+    "Если Grain закроется с ошибкой, он предложит отправить отчёт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Grain quits unexpectedly, it offers to send a report."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если Grain закроется с ошибкой, он предложит отправить отчёт."
           }
         }
       }
@@ -5782,6 +5833,23 @@
         }
       }
     },
+    "Не удалось отправить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось отправить"
+          }
+        }
+      }
+    },
     "Не удалось отправить. Поделитесь файлом.": {
       "extractionState": "manual",
       "localizations": {
@@ -6309,6 +6377,23 @@
         }
       }
     },
+    "Новости в Telegram": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "News in Telegram"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новости в Telegram"
+          }
+        }
+      }
+    },
     "Новые": {
       "extractionState": "manual",
       "localizations": {
@@ -6513,6 +6598,23 @@
         }
       }
     },
+    "Обновления сами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic updates"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновления сами"
+          }
+        }
+      }
+    },
     "Образец субтитров": {
       "extractionState": "manual",
       "localizations": {
@@ -6662,6 +6764,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Primary"
+          }
+        }
+      }
+    },
+    "Основного зрителя удалить нельзя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main viewer can’t be removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основного зрителя удалить нельзя."
           }
         }
       }
@@ -7125,6 +7244,40 @@
         }
       }
     },
+    "Отчёт в Telegram": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports in Telegram"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт в Telegram"
+          }
+        }
+      }
+    },
+    "Отчёт можно отправить позже: Настройки → О приложении.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can send the report later: Settings → About."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт можно отправить позже: Настройки → О приложении."
+          }
+        }
+      }
+    },
     "Отчёт об ошибке": {
       "extractionState": "manual",
       "localizations": {
@@ -7138,6 +7291,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bug report"
+          }
+        }
+      }
+    },
+    "Отчёт об ошибке уходит в бот одной кнопкой, ответ придёт туда же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A bug report goes to the bot with one tap, and the reply arrives there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт об ошибке уходит в бот одной кнопкой, ответ придёт туда же."
+          }
+        }
+      }
+    },
+    "Отчёт поможет найти причину. В нём нет ключей и паролей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A report helps find the cause. It contains no keys or passwords."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт поможет найти причину. В нём нет ключей и паролей."
           }
         }
       }
@@ -8124,6 +8311,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portuguese"
+          }
+        }
+      }
+    },
+    "После сбоя": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After a crash"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После сбоя"
           }
         }
       }
@@ -10950,6 +11154,23 @@
         }
       }
     },
+    "Удаление зрителя": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing viewers"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление зрителя"
+          }
+        }
+      }
+    },
     "Удалить": {
       "extractionState": "manual",
       "localizations": {
@@ -11065,6 +11286,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from diary"
+          }
+        }
+      }
+    },
+    "Удалить можно любого зрителя, кроме основного, — и того, кто смотрит сейчас.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any viewer except the main one can be removed, including the one watching now."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить можно любого зрителя, кроме основного, — и того, кто смотрит сейчас."
           }
         }
       }
@@ -11660,6 +11898,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "What's new in %@"
+          }
+        }
+      }
+    },
+    "Что нового в Grain %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s new in Grain %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нового в Grain %@"
           }
         }
       }

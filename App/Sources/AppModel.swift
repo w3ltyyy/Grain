@@ -173,8 +173,11 @@ final class AppModel {
     }
 
     /// Удаляется только не основной и не тот, кто смотрит сейчас.
+    /// Основного зрителя удалить нельзя: на нём держится библиотека
+    /// устройства. Удаляют того, кто смотрит сейчас, — переходим к основному.
     func deleteProfile(_ id: String) {
-        guard id != ViewerProfile.main, id != activeProfile else { return }
+        guard id != ViewerProfile.main, profiles.contains(where: { $0.id == id }) else { return }
+        if id == activeProfile { switchProfile(to: ViewerProfile.main) }
         profiles.removeAll { $0.id == id }
         ProfileStorage.saveList(profiles)
         ProfileStorage.erase(id)
