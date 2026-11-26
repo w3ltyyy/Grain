@@ -38,4 +38,4 @@ Open the menu in the player and choose the TV: AirPlay for MP4 files, Chromecast
 Grain is a player and a catalog. It contains no content or source addresses. What you watch and whether you have the rights to it is your responsibility. Streaming services available in your country are listed under **Where to watch**.
 
 ### How do I report a bug?
-**Settings → About → Bug report** creates a file without keys. Send it to the [Telegram bot](https://t.me/GrainAppBot) or attach it to an [issue](../../../../issues).
+**Settings → About → Bug report** creates a file without keys. **Send to Telegram** passes it to the [bot](https://t.me/GrainAppBot), and the reply arrives there. You can also attach the file to an [issue](../../../../issues).

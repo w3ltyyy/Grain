@@ -158,43 +158,107 @@ enum BugReport {
     }
 }
 
-/// Строка в настройках: собрать отчёт и отправить его куда угодно —
-/// в Telegram, почтой, AirDrop.
+/// Плашка в настройках: собрать отчёт и отправить его в Telegram-бот
+/// поддержки одним нажатием — или поделиться файлом куда угодно.
 struct BugReportRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
     @State private var report: URL?
     @State private var building = false
+    @State private var sending = false
+    @State private var failed = false
 
     var body: some View {
         // Плашкой, а не строкой списка: вопрос, одна строка о том, что
-        // внутри, и кнопка.
-        HStack(alignment: .center, spacing: GSpace.m) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Отчёт об ошибке")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(GColor.textPrimary)
-                Text("Сведения об устройстве, настройки без ключей и журнал за час.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(GColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            if let report {
-                ShareLink(item: report) {
-                    GButtonLabel(title: "Отправить", symbol: "square.and.arrow.up", size: .small)
+        // внутри, и кнопки.
+        VStack(alignment: .leading, spacing: GSpace.m) {
+            HStack(alignment: .center, spacing: GSpace.m) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Отчёт об ошибке")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Text("Сведения об устройстве, настройки без ключей и журнал за час.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(GColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(GButtonStyle(variant: .primary, size: .small))
-            } else {
-                GButton("Создать", variant: .secondary, size: .small, isLoading: building) {
-                    building = true
-                    Task {
-                        report = await BugReport.make(model: model)
-                        building = false
+                Spacer(minLength: 0)
+                if report == nil {
+                    GButton("Создать", variant: .secondary, size: .small, isLoading: building) {
+                        building = true
+                        Task {
+                            report = await BugReport.make(model: model)
+                            building = false
+                        }
                     }
                 }
+            }
+            if let report {
+                HStack(spacing: GSpace.s) {
+                    if TelegramSupport.canSendReports {
+                        GButton(String(localized: "Отправить в Telegram"), symbol: "paperplane.fill", variant: .primary,
+                                size: .small, isLoading: sending) { send(report) }
+                    }
+                    ShareLink(item: report) {
+                        GButtonLabel(title: TelegramSupport.canSendReports ? nil : String(localized: "Отправить"),
+                                     symbol: "square.and.arrow.up", size: .small)
+                    }
+                    .buttonStyle(GButtonStyle(variant: TelegramSupport.canSendReports ? .secondary : .primary,
+                                              size: .small, iconOnly: TelegramSupport.canSendReports))
+                    .accessibilityLabel("Поделиться файлом")
+                }
+                .transition(.opacity.combined(with: .offset(y: -4)))
+            }
+            if failed {
+                Label("Не удалось отправить. Поделитесь файлом.", systemImage: "exclamationmark.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(GColor.warning)
+                    .transition(.opacity)
             }
         }
         .padding(GSpace.l)
         .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+        .animation(GMotion.snappy, value: report)
+        .animation(GMotion.snappy, value: failed)
+    }
+
+    /// Отчёт уходит на сервер бота, а Telegram открывается сразу с ним:
+    /// пользователю остаётся описать, что случилось.
+    private func send(_ file: URL) {
+        sending = true
+        failed = false
+        Task {
+            defer { sending = false }
+            do {
+                openURL(try await TelegramSupport.upload(report: file))
+            } catch {
+                failed = true
+            }
+        }
+    }
+}
+
+/// Плашка «Telegram»: помощь, источники и новости.
+struct TelegramRow: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let link = TelegramSupport.link() {
+            HStack(alignment: .center, spacing: GSpace.m) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Помощь в Telegram")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Text("Установка, источники и ответы на вопросы.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(GColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                GButton("Открыть", variant: .secondary, size: .small) { openURL(link) }
+            }
+            .padding(GSpace.l)
+            .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+        }
     }
 }

@@ -450,6 +450,7 @@ private struct AboutPanel: View {
                     .foregroundStyle(GColor.textSecondary)
             }
             BugReportRow()
+            TelegramRow()
             VStack(alignment: .leading, spacing: GSpace.l) {
                 note("Каталог", "Сведения о фильмах предоставлены TMDB. Продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.",
                      link: "https://www.themoviedb.org")

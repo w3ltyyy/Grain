@@ -49,6 +49,8 @@ targets:
         GrainSyncURL: $(GRAIN_SYNC_URL)
         GrainCatalogProxy: $(GRAIN_CATALOG_PROXY)
         GrainUpdateRepository: $(GRAIN_UPDATE_REPOSITORY)
+        GrainSupportBot: $(GRAIN_SUPPORT_BOT)
+        GrainReportURL: $(GRAIN_REPORT_URL)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru, en]
         # Чёрный экран запуска: перед заставкой не мелькает белое.
@@ -228,6 +230,8 @@ targets:
         GrainSyncURL: $(GRAIN_SYNC_URL)
         GrainCatalogProxy: $(GRAIN_CATALOG_PROXY)
         GrainUpdateRepository: $(GRAIN_UPDATE_REPOSITORY)
+        GrainSupportBot: $(GRAIN_SUPPORT_BOT)
+        GrainReportURL: $(GRAIN_REPORT_URL)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru, en]
         LSApplicationCategoryType: public.app-category.entertainment

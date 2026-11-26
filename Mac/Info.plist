@@ -69,6 +69,10 @@
 	<string>$(GRAIN_SYNC_URL)</string>
 	<key>GrainUpdateRepository</key>
 	<string>$(GRAIN_UPDATE_REPOSITORY)</string>
+	<key>GrainSupportBot</key>
+	<string>$(GRAIN_SUPPORT_BOT)</string>
+	<key>GrainReportURL</key>
+	<string>$(GRAIN_REPORT_URL)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.entertainment</string>
 	<key>NSAppTransportSecurity</key>

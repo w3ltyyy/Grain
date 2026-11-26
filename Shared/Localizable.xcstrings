@@ -5782,6 +5782,23 @@
         }
       }
     },
+    "Не удалось отправить. Поделитесь файлом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send. Share the file instead."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось отправить. Поделитесь файлом."
+          }
+        }
+      }
+    },
     "Не удалось расшифровать — похоже, ключ не тот": {
       "extractionState": "manual",
       "localizations": {
@@ -7091,6 +7108,23 @@
         }
       }
     },
+    "Отправить в Telegram": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to Telegram"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить в Telegram"
+          }
+        }
+      }
+    },
     "Отчёт об ошибке": {
       "extractionState": "manual",
       "localizations": {
@@ -7601,6 +7635,23 @@
         }
       }
     },
+    "Поделиться файлом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться файлом"
+          }
+        }
+      }
+    },
     "Подключаемся к пирам": {
       "extractionState": "manual",
       "localizations": {
@@ -7920,6 +7971,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Polish"
+          }
+        }
+      }
+    },
+    "Помощь в Telegram": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help in Telegram"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Помощь в Telegram"
           }
         }
       }
@@ -11099,6 +11167,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installing"
+          }
+        }
+      }
+    },
+    "Установка, источники и ответы на вопросы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installation, sources and answers."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установка, источники и ответы на вопросы."
           }
         }
       }
