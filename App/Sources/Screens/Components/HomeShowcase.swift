@@ -467,9 +467,9 @@ struct HomeShowcase: View {
 
     /// На сколько кадр заходит на соседей: на стыке они смазываются и
     /// перетекают друг в друга, а не режутся по линии.
-    private static let bleed: CGFloat = 56
+    private static let bleed: CGFloat = 110
     /// Длина смаза у самого стыка на середине свайпа, в точках.
-    private static let smear: CGFloat = 44
+    private static let smear: CGFloat = 90
 
     private func page(_ item: MediaSummary, position: Int) -> some View {
         let isCurrent = position == slot
@@ -511,13 +511,13 @@ struct HomeShowcase: View {
             let amount = sin(.pi * progress)
             return content
                 // Уходящий и приходящий кадр притушены: глубина без лишних слоёв.
-                .brightness(-min(0.35, progress * 0.45))
+                .brightness(-min(0.18, progress * 0.25))
                 .layerEffect(
                     ShaderLibrary.seamBlur(
                         .float2(proxy.size), .float(bleed), .float(shift),
                         .float(amount), .float(Self.smear)
                     ),
-                    maxSampleOffset: CGSize(width: Self.smear, height: 0),
+                    maxSampleOffset: CGSize(width: Self.smear, height: Self.smear * 0.3),
                     isEnabled: amount > 0.002
                 )
         }
