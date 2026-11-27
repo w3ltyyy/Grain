@@ -192,6 +192,7 @@ struct PersonScreen: View {
                         GridPoster(item: item, images: model.images)
                     }
                     .buttonStyle(.pressable)
+                    .scrollDepth()
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
             }

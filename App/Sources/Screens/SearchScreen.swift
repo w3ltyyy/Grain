@@ -337,6 +337,7 @@ struct SearchScreen: View {
                             .matchedTransitionSource(id: source, in: zoom)
                     }
                     .buttonStyle(.pressable)
+                    .scrollDepth()
                     .simultaneousGesture(TapGesture().onEnded { remember(query) })
                     .appear(delay: Double(index % 12) * 0.025)
                 }
