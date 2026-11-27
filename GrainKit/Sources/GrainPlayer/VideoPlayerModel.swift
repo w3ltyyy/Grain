@@ -89,6 +89,11 @@ public final class VideoPlayerModel: NSObject {
     @ObservationIgnored private var lastLoad: (url: URL, audio: [LabeledTrack], subtitles: [LabeledTrack], voice: String?)?
     @ObservationIgnored private var pendingRestore: Restore?
     @ObservationIgnored private var lastStyle = SubtitleStyle()
+    /// С каким масштабом субтитров открыто видео: VLC читает его только
+    /// при открытии, а дальше размер меняется относительно него.
+    @ObservationIgnored private var openedScale = 100
+    /// Размер текста меняли на лету — у следующего видео его надо вернуть.
+    @ObservationIgnored private var liveFontSize = false
     /// Параметры потока на Chromecast, когда трансляция идёт напрямую.
     @ObservationIgnored private var castOptions: [String: Any]?
     /// Главы читаются один раз, когда длина файла уже известна.
@@ -126,7 +131,7 @@ public final class VideoPlayerModel: NSObject {
     ///   - voice: перевод, выбранный в листе «Как смотреть». Совпадающая
     ///     дорожка включится сама.
     ///   - style: размер и фон субтитров. VLC читает их при открытии
-    ///     видео, поэтому смена стиля — это ``reload(style:)``.
+    ///     видео; размер потом меняет ``apply(style:)``.
     public func load(
         _ url: URL,
         externalAudio: [LabeledTrack] = [],
@@ -155,6 +160,12 @@ public final class VideoPlayerModel: NSObject {
         lastLoad = (url, externalAudio, subtitles, voice)
         scrubPreview.reset(url: url)
         lastStyle = style
+        openedScale = style.scale
+        if liveFontSize {
+            // Масштаб снова задаёт само видео: обычный размер VLC.
+            setTextRendererFontSize(Self.defaultRelativeFontSize)
+            liveFontSize = false
+        }
         // Следующая серия грузится в тот же плеер — состояние прошлой
         // не должно в неё протечь.
         status = .opening
@@ -259,10 +270,45 @@ public final class VideoPlayerModel: NSObject {
         isNative = false
     }
 
-    /// Перезапуск с той же секунды и теми же дорожками — чтобы применить
-    /// новый стиль субтитров.
-    public func reload(style: SubtitleStyle) {
+    /// Новый стиль субтитров. Размер VLC меняет на лету — видео идёт
+    /// дальше. Подложку он читает только при открытии, поэтому она
+    /// применяется перезапуском с той же секунды. Системный плеер (HDR)
+    /// субтитры рисует сам — ему перезапуск ничего не даст.
+    public func apply(style: SubtitleStyle) {
+        guard style != lastStyle else { return }
+        if native != nil {
+            lastStyle = style
+            return
+        }
+        if style.background == lastStyle.background, resizeSubtitles(to: style.scale) {
+            lastStyle = style
+            return
+        }
         restart(style: style)
+    }
+
+    /// Обычный размер текста VLC: высота кадра, делённая на это число.
+    private static let defaultRelativeFontSize = 16
+
+    /// Размер субтитров без перезапуска. VLC берёт масштаб видео при
+    /// открытии, а относительный размер шрифта можно поменять на ходу:
+    /// чтобы получить `scale`, делим поправку на масштаб открытия.
+    private func resizeSubtitles(to scale: Int) -> Bool {
+        guard scale > 0 else { return false }
+        let relative = Double(Self.defaultRelativeFontSize) * Double(openedScale) / Double(scale)
+        guard setTextRendererFontSize(max(1, Int(relative.rounded()))) else { return false }
+        liveFontSize = true
+        return true
+    }
+
+    /// Метод есть в VLCKit, но не объявлен в заголовке. Нет его — `false`,
+    /// и стиль применяется перезапуском.
+    @discardableResult
+    private func setTextRendererFontSize(_ size: Int) -> Bool {
+        let selector = NSSelectorFromString("setTextRendererFontSize:")
+        guard player.responds(to: selector) else { return false }
+        player.perform(selector, with: NSNumber(value: size))
+        return true
     }
 
     /// Открывает видео заново с того же места — когда поток оборвался:

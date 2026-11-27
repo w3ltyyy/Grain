@@ -96,17 +96,17 @@ struct PlaybackSettingsSheet: View {
         .buttonRepeatBehavior(.enabled)
     }
 
-    /// Стиль субтитров VLC читает при открытии видео, поэтому применяется
-    /// перезапуском с той же секунды. Чтобы ползунок не дёргал видео на
-    /// каждом шаге — с небольшой задержкой.
+    /// Размер меняется на лету, подложка — перезапуском с той же секунды.
+    /// Небольшая задержка — чтобы частые нажатия не перезапускали видео
+    /// на каждом шаге.
     private func apply() {
         guard style != model.subtitleStyle else { return }
         model.subtitleStyle = style
         reloadTask?.cancel()
         reloadTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            video.reload(style: style)
+            video.apply(style: style)
         }
     }
 }

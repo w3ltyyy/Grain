@@ -106,6 +106,23 @@ enum MacDebug {
             let text = "state=\(center.playbackState.rawValue) \(center.nowPlayingInfo ?? [:])"
             try? text.write(toFile: parts[1], atomically: true, encoding: .utf8)
         case "quit": NSApp.terminate(nil)
+        // `subscale:150` — размер субтитров, как ползунок в листе субтитров.
+        case "subscale":
+            guard let scale = Int(parts[1]) else { return }
+            var style = model.subtitleStyle
+            style.scale = scale
+            model.subtitleStyle = style
+            model.player.video.apply(style: style)
+        // `tracks:/путь.txt` — дорожки субтитров, выбранная и время.
+        case "tracks":
+            let video = model.player.video
+            let text = "time=\(video.time) current=\(String(describing: video.currentSubtitle)) tracks=\(video.subtitleTracks)"
+            try? text.write(toFile: parts[1], atomically: true, encoding: .utf8)
+        // `subtitle:0` — включить дорожку субтитров по номеру в списке.
+        case "subtitle":
+            let tracks = model.player.video.subtitleTracks
+            guard let index = Int(parts[1]), tracks.indices.contains(index) else { return }
+            model.player.video.selectSubtitle(tracks[index])
         // `playurl:http://…|hdr` — сыграть адрес; с `|hdr` — как HDR-раздачу.
         case "playurl":
             let bits = parts[1].split(separator: "|").map(String.init)
