@@ -19,15 +19,19 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
     /// Номера жанров TMDB. Основа вкусов в рекомендациях. В истории,
     /// записанной до их появления, их нет — поэтому необязательные.
     public let genreIDs: [Int]
+    /// Сколько зрителей оценили. Нужно, чтобы 9,0 от десяти голосов не
+    /// обгоняла 8,4 от двадцати тысяч. У старых записей — 0.
+    public let voteCount: Int
 
     public var year: Int? { date.flatMap { Int($0.prefix(4)) } }
 
     public init(
         id: Int, kind: MediaKind, title: String, originalTitle: String,
         overview: String, posterPath: String?, backdropPath: String?,
-        date: String?, voteAverage: Double, genreIDs: [Int] = []
+        date: String?, voteAverage: Double, genreIDs: [Int] = [], voteCount: Int = 0
     ) {
         self.genreIDs = genreIDs
+        self.voteCount = voteCount
         self.id = id
         self.kind = kind
         self.title = title
@@ -40,7 +44,7 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, originalTitle, overview, posterPath, backdropPath, date, voteAverage, genreIDs
+        case id, kind, title, originalTitle, overview, posterPath, backdropPath, date, voteAverage, genreIDs, voteCount
     }
 
     public init(from decoder: Decoder) throws {
@@ -55,6 +59,7 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
         date = try c.decodeIfPresent(String.self, forKey: .date)
         voteAverage = try c.decode(Double.self, forKey: .voteAverage)
         genreIDs = try c.decodeIfPresent([Int].self, forKey: .genreIDs) ?? []
+        voteCount = try c.decodeIfPresent(Int.self, forKey: .voteCount) ?? 0
     }
 
     /// Тот же тайтл с жанрами из подробной карточки.
@@ -63,7 +68,7 @@ public struct MediaSummary: Sendable, Hashable, Identifiable, Codable {
         return MediaSummary(
             id: id, kind: kind, title: title, originalTitle: originalTitle, overview: overview,
             posterPath: posterPath, backdropPath: backdropPath, date: date,
-            voteAverage: voteAverage, genreIDs: ids
+            voteAverage: voteAverage, genreIDs: ids, voteCount: voteCount
         )
     }
 }

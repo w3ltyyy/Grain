@@ -347,6 +347,8 @@ struct ForYouShelf: View {
                             .matchedTransitionSource(id: source, in: zoom)
                     }
                     .buttonStyle(.pressable)
+                    .simultaneousGesture(TapGesture().onEnded { model.recommendations.recordOpened(recommendation) })
+                    .onAppear { model.recommendations.recordShown(recommendation) }
                     .shelfTransition()
                     .contextMenu {
                         Button("Не интересно", systemImage: "hand.thumbsdown") {

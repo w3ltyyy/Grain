@@ -8230,6 +8230,23 @@
         }
       }
     },
+    "Попробуйте новое": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try something new"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попробуйте новое"
+          }
+        }
+      }
+    },
     "Попробуйте ослабить условия.": {
       "extractionState": "manual",
       "localizations": {

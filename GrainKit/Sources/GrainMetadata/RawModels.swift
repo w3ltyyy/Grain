@@ -59,7 +59,8 @@ struct RawItem: Decodable {
             backdropPath: backdropPath,
             date: (releaseDate ?? firstAirDate).flatMap { $0.isEmpty ? nil : $0 },
             voteAverage: voteAverage ?? 0,
-            genreIDs: genreIds ?? []
+            genreIDs: genreIds ?? [],
+            voteCount: voteCount ?? 0
         )
     }
 }
@@ -82,6 +83,7 @@ struct RawMovie: Decodable {
     let backdropPath: String?
     let releaseDate: String?
     let voteAverage: Double?
+    let voteCount: Int?
     let runtime: Int?
     let genres: [Genre]?
     let credits: RawCredits?
@@ -103,7 +105,8 @@ struct RawMovie: Decodable {
                 backdropPath: backdropPath,
                 date: releaseDate.flatMap { $0.isEmpty ? nil : $0 },
                 voteAverage: voteAverage ?? 0,
-                genreIDs: (genres ?? []).map(\.id)
+                genreIDs: (genres ?? []).map(\.id),
+                voteCount: voteCount ?? 0
             ),
             tagline: tagline.flatMap { $0.isEmpty ? nil : $0 },
             runtime: runtime.flatMap { $0 > 0 ? $0 : nil },
@@ -128,6 +131,7 @@ struct RawShow: Decodable {
     let backdropPath: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    let voteCount: Int?
     let numberOfEpisodes: Int?
     let genres: [Genre]?
     let seasons: [SeasonSummary]?
@@ -150,7 +154,8 @@ struct RawShow: Decodable {
                 backdropPath: backdropPath,
                 date: firstAirDate.flatMap { $0.isEmpty ? nil : $0 },
                 voteAverage: voteAverage ?? 0,
-                genreIDs: (genres ?? []).map(\.id)
+                genreIDs: (genres ?? []).map(\.id),
+                voteCount: voteCount ?? 0
             ),
             genres: genres ?? [],
             imdbID: externalIds?.imdbId.flatMap { $0.isEmpty ? nil : $0 },
@@ -209,7 +214,7 @@ extension MediaSummary {
         MediaSummary(
             id: id, kind: kind, title: title, originalTitle: originalTitle,
             overview: text, posterPath: posterPath, backdropPath: backdropPath,
-            date: date, voteAverage: voteAverage
+            date: date, voteAverage: voteAverage, genreIDs: genreIDs, voteCount: voteCount
         )
     }
 }

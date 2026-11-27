@@ -318,8 +318,10 @@ struct HomeScreen: View {
     }
 
     private func shelf(_ row: Row) -> some View {
-        GShelf(row.title, subtitle: row.subtitle, action: row.feed.map(showAll)) {
-            ForEach(row.items) { item in
+        // Популярное — под вкус зрителя; «Лучшие» и подборки — как есть.
+        let items = ["shows", "movies"].contains(row.id) ? model.recommendations.personalize(row.items) : row.items
+        return GShelf(row.title, subtitle: row.subtitle, action: row.feed.map(showAll)) {
+            ForEach(items) { item in
                 let source = "\(row.id)-\(item.kind.rawValue)-\(item.id)"
                 NavigationLink(value: Route.title(item, zoom: source)) {
                     PosterCard(item: item, images: model.images)
