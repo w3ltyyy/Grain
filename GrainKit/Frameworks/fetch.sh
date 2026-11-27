@@ -11,7 +11,7 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TORRSERVER="${TORRSERVER_VERSION:-MatriX.145}"
+TORRSERVER="${TORRSERVER_VERSION:-MatriX.152}"
 VLC_FILE="MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz"
 VLC_MAC_FILE="VLCKit-3.7.3-319ed2c0-79128878.tar.xz"
 
