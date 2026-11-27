@@ -427,9 +427,6 @@ struct HomeShowcase: View {
         .scrollDisabled(count < 2)
         .onScrollPhaseChange { _, new in
             phase = new
-            // Под размытием стыка видео не рисуется — трейлер на время
-            // свайпа убираем, он вернётся, когда кадр встанет.
-            if new != .idle { trailerPlaying = false }
             if new == .idle { settle() }
         }
         .onAppear {
@@ -465,15 +462,11 @@ struct HomeShowcase: View {
         30 + 20 + GSpace.m + GSpace.s + GSize.control + GSpace.m + GSpace.xs
     }
 
-    /// На сколько кадр заходит на соседей: на стыке они смазываются и
-    /// перетекают друг в друга, а не режутся по линии.
-    private static let bleed: CGFloat = 110
-    /// Длина смаза у самого стыка на середине свайпа, в точках.
-    private static let smear: CGFloat = 90
-
+    /// Смена кадра — наплывом: следующий кадр въезжает поверх текущего,
+    /// а тот почти стоит на месте и притухает, как лист под листом. Всё на
+    /// сдвигах и яркости — свайп идёт на полной частоте экрана.
     private func page(_ item: MediaSummary, position: Int) -> some View {
         let isCurrent = position == slot
-        let bleed = Self.bleed
         return ZStack(alignment: .bottomLeading) {
             ZStack {
                 Color.black
@@ -482,46 +475,62 @@ struct HomeShowcase: View {
                     anchor: Self.anchors[position % Self.anchors.count],
                     active: isCurrent
                 )
-                if isCurrent && phase == .idle { trailerLayer }
+                if isCurrent { trailerLayer }
             }
             .visualEffect { content, proxy in
-                let minX = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
-                return content.offset(x: -minX * 0.55)
+                let move = Self.move(proxy)
+                // Кадр слева остаётся под следующим, справа — въезжает
+                // с лёгким параллаксом.
+                let lag = move.shift < 0 ? 0.82 : 0.14
+                return content
+                    .offset(x: -max(move.shift, -move.width) * lag)
+                    .brightness(move.shift < 0 ? -0.32 * move.progress : 0)
             }
+            // По странице — после сдвига: иначе кромка кадра вылезает из-под
+            // затемнения соседней страницей.
+            .clipped()
             scrim
             pageCaption(item, position: position % max(1, items.count))
-                .padding(.horizontal, inset + bleed)
+                .padding(.horizontal, inset)
                 // Под подписью — кнопки и полоски, они стоят на месте.
                 .padding(.bottom, fixedHeight)
                 .visualEffect { content, proxy in
-                    let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
-                    let width = max(1, proxy.size.width - 2 * bleed)
+                    let move = Self.move(proxy)
+                    let lag = move.shift < 0 ? 0.6 : -0.25
                     return content
-                        .offset(x: shift * 0.3)
-                        .opacity(1 - min(1, abs(shift) / width * 1.8))
+                        .offset(x: -max(move.shift, -move.width) * lag)
+                        .opacity(1 - min(1, move.progress * (move.shift < 0 ? 2.4 : 1.6)))
                 }
         }
-        .visualEffect { content, proxy in
-            // Сдвиг страницы от её места: кадр шире страницы на `bleed`
-            // с каждой стороны.
-            let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
-            let width = max(1, proxy.size.width - 2 * bleed)
-            let progress = min(1, abs(shift) / width)
-            // Смаз сильнее всего на середине свайпа, в покое его нет.
-            let amount = sin(.pi * progress)
-            return content
-                // Уходящий и приходящий кадр притушены: глубина без лишних слоёв.
-                .brightness(-min(0.18, progress * 0.25))
-                .layerEffect(
-                    ShaderLibrary.seamBlur(
-                        .float2(proxy.size), .float(bleed), .float(shift),
-                        .float(amount), .float(Self.smear)
-                    ),
-                    maxSampleOffset: CGSize(width: Self.smear, height: Self.smear * 0.3),
-                    isEnabled: amount > 0.002
-                )
+        // Тень от кромки въезжающего кадра на тот, что под ним.
+        .overlay(alignment: .leading) {
+            LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 44)
+                .mask {
+                    // Ниже подписи кадр переходит в фон страницы — там тени нет.
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.78),
+                        .init(color: .clear, location: 0.94),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .visualEffect { content, proxy in
+                    // Тень видна, пока кадр въезжает, и гаснет у самого места.
+                    let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX
+                    let width = max(1, proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? 1)
+                    return content.opacity(shift > 0 ? min(1, shift / width * 5) : 0)
+                }
+                .offset(x: -44)
+                .allowsHitTesting(false)
         }
-        .padding(.horizontal, -bleed)
+    }
+
+    /// Где страница относительно своего места: сдвиг в точках, ширина и
+    /// доля пути от 0 до 1.
+    nonisolated private static func move(_ proxy: GeometryProxy) -> (shift: CGFloat, width: CGFloat, progress: CGFloat) {
+        let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX
+        let width = max(1, proxy.size.width)
+        return (shift, width, min(1, abs(shift) / width))
     }
 
     private func pageCaption(_ item: MediaSummary, position: Int) -> some View {
