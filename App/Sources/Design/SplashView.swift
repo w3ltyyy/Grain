@@ -1,97 +1,140 @@
 import SwiftUI
 
-/// Заставка при запуске — как начало сеанса в кинозале.
+/// Заставка при запуске — начало сеанса, как в проекторной.
 ///
-/// Из темноты с зерном плёнки разгорается луч проектора, в его свете
-/// проступают буквы, по названию пробегает блик — и зал «открывается»:
-/// заставка чуть приближается и растворяется, под ней уже главная.
-/// Всё вместе — меньше двух секунд: пока она идёт, грузится каталог.
+/// В темноте идёт живое плёночное зерно. Название проявляется, как кадр в
+/// проявителе: сначала из одного зерна, потом объектив наводит резкость и
+/// кадр перестаёт дрожать. Затем кадр разрезается по горизонтали, половины
+/// расходятся вверх и вниз — вместе с половинами названия, — а под ними из
+/// глубины выходит приложение. Всё вместе — меньше двух секунд: пока она
+/// идёт, грузится каталог.
+///
+/// Всё считается от времени с начала, кадр за кадром: так наводка
+/// резкости, дрожание и разрез не мешают друг другу.
 struct SplashView: View {
+    /// Половины начали расходиться — приложению пора выходить вперёд.
+    var onOpen: () -> Void = {}
     let onFinish: () -> Void
 
-    @State private var beam = false
-    @State private var lettersShown = 0
-    @State private var shine = false
-    @State private var underline = false
-    @State private var leaving = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start: Date?
+    @State private var focused = false
 
-    private let letters = Array("Grain")
-    private static let size: CGFloat = GPlatform.isMac ? 88 : 64
+    private static let size: CGFloat = GPlatform.isMac ? 96 : 68
+
+    // Тайминг, секунды от начала.
+    private static let developEnd = 0.8
+    private static let focusStart = 0.18
+    private static let focusEnd = 0.95
+    private static let splitStart = 1.25
+    private static let splitLength = 0.7
 
     var body: some View {
-        ZStack {
-            Color.black
-
-            // Луч проектора: конус света сверху, расходящийся к центру.
-            RadialGradient(
-                colors: [Palette.accent.opacity(0.55), Palette.accent.opacity(0.12), .clear],
-                center: .center, startRadius: 0, endRadius: beam ? 360 : 10
-            )
-            .scaleEffect(x: 1.4, y: 1)
-            .opacity(beam ? 1 : 0)
-            .blur(radius: 30)
-
-            FilmGrain()
-                .opacity(0.35)
-
-            VStack(spacing: 14) {
-                HStack(spacing: 0) {
-                    ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
-                        Text(String(letter))
-                            .font(.system(size: Self.size, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
-                            .opacity(index < lettersShown ? 1 : 0)
-                            .blur(radius: index < lettersShown ? 0 : 14)
-                            .offset(y: index < lettersShown ? 0 : 18)
-                            .scaleEffect(index < lettersShown ? 1 : 1.3)
-                    }
+        TimelineView(.animation(paused: start == nil)) { context in
+            let t = start.map { context.date.timeIntervalSince($0) } ?? 0
+            let state = Moment(t: t, reduceMotion: reduceMotion)
+            GeometryReader { proxy in
+                let half = proxy.size.height / 2
+                let shift = (half + 40) * state.split
+                ZStack {
+                    frame(state)
+                        .mask(alignment: .top) { Rectangle().frame(height: half) }
+                        .offset(y: -shift)
+                    frame(state)
+                        .mask(alignment: .bottom) { Rectangle().frame(height: half) }
+                        .offset(y: shift)
                 }
-                .overlay {
-                    // Блик, пробегающий по буквам.
-                    GeometryReader { proxy in
-                        LinearGradient(
-                            colors: [.clear, .white.opacity(0.9), .clear],
-                            startPoint: .leading, endPoint: .trailing
-                        )
-                        .frame(width: proxy.size.width * 0.35)
-                        .offset(x: shine ? proxy.size.width * 1.2 : -proxy.size.width * 0.5)
-                        .blendMode(.overlay)
-                    }
-                    .mask {
-                        Text("Grain")
-                            .font(.system(size: Self.size, weight: .black, design: .rounded))
-                    }
-                    .allowsHitTesting(false)
-                }
-                .shadow(color: Palette.accent.opacity(0.8), radius: beam ? 24 : 0)
-
-                Capsule()
-                    .fill(Palette.accentGradient)
-                    .frame(width: underline ? 120 : 0, height: 4)
-                    .shadow(color: Palette.accent, radius: 8)
             }
+            .opacity(state.fade)
         }
         .ignoresSafeArea()
-        .scaleEffect(leaving ? 1.12 : 1)
-        .opacity(leaving ? 0 : 1)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: focused)
         .task { await play() }
-        .allowsHitTesting(!leaving)
+    }
+
+    /// Кадр целиком: темнота, зерно и название. Рисуется дважды — для
+    /// верхней и нижней половины; зерно у обеих идёт по одним часам, так
+    /// что шва не видно.
+    private func frame(_ state: Moment) -> some View {
+        ZStack {
+            Color.black
+            FilmGrain().opacity(0.45)
+            wordmark(state)
+                .offset(state.weave)
+        }
+    }
+
+    private func wordmark(_ state: Moment) -> some View {
+        let text = Text("Grain")
+            .font(.system(size: Self.size, weight: .black, design: .rounded))
+            .tracking(-1)
+        return text
+            .foregroundStyle(.white.opacity(0.22 + 0.78 * state.developed))
+            // Пока не проявилось — буквы из зерна.
+            .overlay {
+                FilmGrain()
+                    .opacity(1.3 - state.developed)
+                    .mask { text }
+            }
+            .blur(radius: max(0, 10 * (1 - state.focus)))
+            .scaleEffect(1 + 0.08 * (1 - state.focus))
     }
 
     private func play() async {
-        withAnimation(.easeOut(duration: 0.9)) { beam = true }
-        try? await Task.sleep(for: .milliseconds(180))
-        for index in letters.indices {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
-                lettersShown = index + 1
-            }
-            try? await Task.sleep(for: .milliseconds(85))
-        }
-        withAnimation(.easeInOut(duration: 0.55)) { shine = true }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.1)) { underline = true }
-        try? await Task.sleep(for: .milliseconds(750))
-        withAnimation(.easeIn(duration: 0.45)) { leaving = true }
-        try? await Task.sleep(for: .milliseconds(450))
+        start = Date()
+        let open = reduceMotion ? 0.7 : Self.splitStart
+        let length = reduceMotion ? 0.35 : Self.splitLength
+        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : Self.focusEnd))
+        focused = true
+        try? await Task.sleep(for: .seconds(open - (reduceMotion ? 0 : Self.focusEnd)))
+        onOpen()
+        try? await Task.sleep(for: .seconds(length))
         onFinish()
+    }
+
+    /// Состояние заставки в момент `t`.
+    private struct Moment {
+        var developed: Double = 1
+        var focus: Double = 1
+        var weave: CGSize = .zero
+        var split: Double = 0
+        var fade: Double = 1
+
+        init(t: Double, reduceMotion: Bool) {
+            if reduceMotion {
+                // Без движения: надпись сразу, потом растворение.
+                fade = 1 - Self.clamp((t - 0.7) / 0.35)
+                return
+            }
+            developed = Self.easeOut(Self.clamp(t / SplashView.developEnd))
+            let f = Self.clamp((t - SplashView.focusStart) / (SplashView.focusEnd - SplashView.focusStart))
+            focus = Self.easeOutBack(f)
+            // Проектор встаёт на ход: кадр мелко дрожит и затихает. Шаг —
+            // 24 кадра в секунду, как у плёнки.
+            let amplitude = 2.4 * (1 - Self.clamp(t / SplashView.focusEnd))
+            if amplitude > 0 {
+                let frame = Double(Int(t * 24))
+                weave = CGSize(width: Self.noise(frame * 1.7) * amplitude * 0.6,
+                               height: Self.noise(frame * 3.1 + 11) * amplitude)
+            }
+            split = Self.easeInOut(Self.clamp((t - SplashView.splitStart) / SplashView.splitLength))
+        }
+
+        static func clamp(_ x: Double) -> Double { min(1, max(0, x)) }
+        static func easeOut(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
+        /// Резкость «доходит» чуть дальше и возвращается — как у объектива.
+        static func easeOutBack(_ x: Double) -> Double {
+            let c = 1.2
+            return 1 + (c + 1) * pow(x - 1, 3) + c * pow(x - 1, 2)
+        }
+        /// Медленный старт, быстрая середина, мягкая остановка.
+        static func easeInOut(_ x: Double) -> Double {
+            x < 0.5 ? 8 * pow(x, 4) : 1 - pow(-2 * x + 2, 4) / 2
+        }
+        /// Псевдослучайное число от −1 до 1, одинаковое для одного кадра.
+        static func noise(_ x: Double) -> Double {
+            let s = sin(x * 12.9898) * 43758.5453
+            return (s - s.rounded(.down)) * 2 - 1
+        }
     }
 }

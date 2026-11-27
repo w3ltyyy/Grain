@@ -15,6 +15,8 @@ struct GrainMacApp: App {
     private let notificationRouter = NotificationRouter()
     @AppStorage("appearance") private var appearance = Appearance.dark
     @State private var showsSplash = true
+    /// Заставка расходится — окно выходит из глубины вперёд.
+    @State private var revealed = false
 
     init() {
         // До окна и движка: перезапуск пройдёт незаметно.
@@ -29,9 +31,13 @@ struct GrainMacApp: App {
         Window("Grain", id: "main") {
             ZStack {
                 MacRootView()
+                    .scaleEffect(revealed ? 1 : 0.94)
+                    .brightness(revealed ? 0 : -0.25)
                 if showsSplash {
-                    // Та же заставка, что на iPhone: луч проектора и название.
-                    SplashView { showsSplash = false }
+                    // Та же заставка, что на iPhone: проявка названия и разрез кадра.
+                    SplashView(onOpen: {
+                        withAnimation(.timingCurve(0.72, 0, 0.18, 1, duration: 0.8)) { revealed = true }
+                    }) { showsSplash = false }
                         .zIndex(10)
                 }
             }

@@ -21,6 +21,8 @@ struct GrainApp: App {
     @AppStorage("appearance") private var appearance = Appearance.dark
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSplash = true
+    /// Заставка расходится — приложение выходит из глубины вперёд.
+    @State private var revealed = false
 
     /// Вкладка на экране: выбрана и не закрыта плеером. Под плеером
     /// витрина главной не листается, не вибрирует и не тратит батарею.
@@ -60,6 +62,8 @@ struct GrainApp: App {
                 // и переживают это.
                 .id(model.themeRevision)
                 .modifier(PlayerHost())
+                .scaleEffect(revealed ? 1 : 0.92)
+                .brightness(revealed ? 0 : -0.25)
                 .environment(model)
                 .tint(Palette.accent)
                 .preferredColorScheme(appearance.colorScheme)
@@ -124,7 +128,9 @@ struct GrainApp: App {
                     .tint(Palette.accent)
                 }
                 if showsSplash {
-                    SplashView { showsSplash = false }
+                    SplashView(onOpen: {
+                        withAnimation(.timingCurve(0.72, 0, 0.18, 1, duration: 0.8)) { revealed = true }
+                    }) { showsSplash = false }
                         .zIndex(10)
                 }
             }
