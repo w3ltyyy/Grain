@@ -427,6 +427,9 @@ struct HomeShowcase: View {
         .scrollDisabled(count < 2)
         .onScrollPhaseChange { _, new in
             phase = new
+            // Под размытием стыка видео не рисуется — трейлер на время
+            // свайпа убираем, он вернётся, когда кадр встанет.
+            if new != .idle { trailerPlaying = false }
             if new == .idle { settle() }
         }
         .onAppear {
@@ -445,14 +448,32 @@ struct HomeShowcase: View {
             shownAt = Date()
         }
         .overlay(alignment: .bottomLeading) {
-            segments
-                .padding(.horizontal, inset)
-                .padding(.bottom, 30)
+            // Кнопки и полоски стоят на месте, листаются только кадры с
+            // подписями. Кнопки всегда про кадр, который сейчас в центре.
+            VStack(alignment: .leading, spacing: GSpace.m + GSpace.s) {
+                actions(current)
+                segments
+            }
+            .padding(.horizontal, inset)
+            .padding(.bottom, 30)
         }
     }
 
+    /// Сколько места снизу у неподвижных кнопок и полосок — подпись
+    /// страницы стоит над ними.
+    private var fixedHeight: CGFloat {
+        30 + 20 + GSpace.m + GSpace.s + GSize.control + GSpace.m + GSpace.xs
+    }
+
+    /// На сколько кадр заходит на соседей: на стыке они смазываются и
+    /// перетекают друг в друга, а не режутся по линии.
+    private static let bleed: CGFloat = 56
+    /// Длина смаза у самого стыка на середине свайпа, в точках.
+    private static let smear: CGFloat = 44
+
     private func page(_ item: MediaSummary, position: Int) -> some View {
         let isCurrent = position == slot
+        let bleed = Self.bleed
         return ZStack(alignment: .bottomLeading) {
             ZStack {
                 Color.black
@@ -461,30 +482,46 @@ struct HomeShowcase: View {
                     anchor: Self.anchors[position % Self.anchors.count],
                     active: isCurrent
                 )
-                if isCurrent { trailerLayer }
+                if isCurrent && phase == .idle { trailerLayer }
             }
             .visualEffect { content, proxy in
-                content.offset(x: -proxy.frame(in: .scrollView(axis: .horizontal)).minX * 0.55)
+                let minX = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
+                return content.offset(x: -minX * 0.55)
             }
             scrim
             pageCaption(item, position: position % max(1, items.count))
-                .padding(.horizontal, inset)
-                // Под подписью — полоски, они стоят на месте.
-                .padding(.bottom, 30 + 20 + GSpace.m + GSpace.s)
+                .padding(.horizontal, inset + bleed)
+                // Под подписью — кнопки и полоски, они стоят на месте.
+                .padding(.bottom, fixedHeight)
                 .visualEffect { content, proxy in
-                    let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX
-                    let width = max(1, proxy.size.width)
+                    let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
+                    let width = max(1, proxy.size.width - 2 * bleed)
                     return content
                         .offset(x: shift * 0.3)
                         .opacity(1 - min(1, abs(shift) / width * 1.8))
                 }
         }
         .visualEffect { content, proxy in
-            // Уходящий и приходящий кадр притушены: глубина без лишних слоёв.
-            let shift = abs(proxy.frame(in: .scrollView(axis: .horizontal)).minX)
-            return content.brightness(-min(0.35, shift / max(1, proxy.size.width) * 0.45))
+            // Сдвиг страницы от её места: кадр шире страницы на `bleed`
+            // с каждой стороны.
+            let shift = proxy.frame(in: .scrollView(axis: .horizontal)).minX + bleed
+            let width = max(1, proxy.size.width - 2 * bleed)
+            let progress = min(1, abs(shift) / width)
+            // Смаз сильнее всего на середине свайпа, в покое его нет.
+            let amount = sin(.pi * progress)
+            return content
+                // Уходящий и приходящий кадр притушены: глубина без лишних слоёв.
+                .brightness(-min(0.35, progress * 0.45))
+                .layerEffect(
+                    ShaderLibrary.seamBlur(
+                        .float2(proxy.size), .float(bleed), .float(shift),
+                        .float(amount), .float(Self.smear)
+                    ),
+                    maxSampleOffset: CGSize(width: Self.smear, height: 0),
+                    isEnabled: amount > 0.002
+                )
         }
-        .clipped()
+        .padding(.horizontal, -bleed)
     }
 
     private func pageCaption(_ item: MediaSummary, position: Int) -> some View {
@@ -501,8 +538,6 @@ struct HomeShowcase: View {
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            actions(item)
-                .padding(.top, GSpace.xs)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
