@@ -148,7 +148,6 @@ struct CollectionScreen: View {
                             .modifier(ZoomSource(id: source, namespace: zoom))
                     }
                     .buttonStyle(.pressable)
-                    .scrollDepth()
                     .appear(delay: Double(index % 12) * 0.03)
                     .onAppear {
                         if index >= items.count - 8 { Task { await loadMore() } }

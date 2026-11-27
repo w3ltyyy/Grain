@@ -499,7 +499,6 @@ struct DiscoverResults: View {
                                 .matchedTransitionSource(id: source, in: zoom) { $0.clipShape(.rect(cornerRadius: 12)) }
                         }
                         .buttonStyle(.pressable)
-                        .scrollDepth()
                         .appear(delay: Double(index % 12) * 0.035)
                         .onAppear {
                             if index >= items.count - 6 { Task { await loadMore() } }
