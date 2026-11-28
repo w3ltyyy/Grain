@@ -91,6 +91,24 @@ void main() {
     await wait(tester, const Duration(seconds: 1));
     await tester.runAsync(() => Engine.instance.stop());
 
+    // Linux experiment: one large frame drawn four ways, to find which
+    // drawing path shows only a strip on some Linux GPUs.
+    if (Platform.isLinux) {
+      const url = 'https://image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg';
+      for (final (name, child) in [
+        ('a-plain', Image.network(url, fit: BoxFit.cover)),
+        ('b-cachewidth', Image.network(url, fit: BoxFit.cover, cacheWidth: 1280)),
+        ('c-filter-none', Image.network(url, fit: BoxFit.cover, filterQuality: FilterQuality.none)),
+        ('d-transform', Transform.scale(scale: 1.05, child: Image.network(url, fit: BoxFit.cover, cacheWidth: 1280))),
+      ]) {
+        navigator.push(MaterialPageRoute<void>(builder: (_) => ColoredBox(color: const Color(0xFF202020), child: child)));
+        await wait(tester, const Duration(seconds: 6));
+        await shot(tester, 'x-$name');
+        navigator.pop();
+        await wait(tester, const Duration(seconds: 1));
+      }
+    }
+
     File('${out.path}/report.json').writeAsStringSync(const JsonEncoder.withIndent('  ').convert(report));
     expect(report['clipExists'], isTrue);
     expect((report['playerPosition'] as int?) ?? 0, greaterThan(500), reason: 'the clip did not play');
