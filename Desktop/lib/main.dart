@@ -13,12 +13,20 @@ import 'ui/tokens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await bootstrap();
+  runApp(const GrainApp());
+}
+
+/// Everything before the first frame; shared with the integration test.
+Future<void> bootstrap() async {
   MediaKit.ensureInitialized();
   await AppSettings.instance.load();
   await Library.instance.load();
   await LibrarySync.instance.load();
-  runApp(const GrainApp());
 }
+
+/// The whole window, for screenshots in the integration test.
+final screenKey = GlobalKey();
 
 class GrainApp extends StatefulWidget {
   const GrainApp({super.key});
@@ -54,7 +62,7 @@ class _GrainAppState extends State<GrainApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return RepaintBoundary(key: screenKey, child: MaterialApp(
       title: 'Grain',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -80,6 +88,6 @@ class _GrainAppState extends State<GrainApp> {
       ),
       // A new language rebuilds every screen.
       home: Shell(key: ValueKey(L10n.lang)),
-    );
+    ));
   }
 }

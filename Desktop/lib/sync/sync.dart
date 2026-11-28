@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show ZLibDecoder, ZLibEncoder;
 import 'package:cryptography/cryptography.dart';
@@ -411,7 +410,7 @@ class LibrarySync extends ChangeNotifier {
         'profiles': library.syncProfiles,
         'deletedProfiles': library.deletedProfiles,
         'activeProfile': library.activeProfile,
-        if (SourceStore.instance.shared case final shared?) 'sources': shared,
+        'sources': ?SourceStore.instance.shared,
       };
       final fingerprint = _fingerprint({...body}..remove('savedAt'));
       if (fingerprint != _uploaded) {

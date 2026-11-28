@@ -54,6 +54,10 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      # Release parsing against the Swift original, sync format, library.
+      - name: Tests
+        run: flutter test
+
       - name: Build
         shell: bash
         env:
@@ -83,3 +87,33 @@ jobs:
           name: grain-desktop-${{ matrix.platform }}
           path: ${{ matrix.output }}
           retention-days: 14
+
+      # The real app on this system: every screen, the engine starting, a
+      # clip playing in the player. Screenshots and a report go to an
+      # artifact for review.
+      - name: Smoke test
+        shell: bash
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: |
+          export GRAIN_SCREENS="$RUNNER_TEMP/screens"
+          export GRAIN_CLIP="$PWD/integration_test/assets/clip.mp4"
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            export GRAIN_TORRSERVER="$(cygpath -w "$GITHUB_WORKSPACE/${{ matrix.output }}/torrserver.exe")"
+            export GRAIN_SCREENS="$(cygpath -w "$GRAIN_SCREENS")"
+            export GRAIN_CLIP="$(cygpath -w "$GRAIN_CLIP")"
+            flutter test integration_test/app_test.dart -d windows --dart-define=TMDB_TOKEN="$TMDB_TOKEN"
+          else
+            sudo apt-get install -y xvfb libgl1-mesa-dri
+            export GRAIN_TORRSERVER="$GITHUB_WORKSPACE/${{ matrix.output }}/lib/torrserver"
+            xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/app_test.dart -d linux --dart-define=TMDB_TOKEN="$TMDB_TOKEN"
+          fi
+
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grain-desktop-${{ matrix.platform }}-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 14
+          if-no-files-found: ignore

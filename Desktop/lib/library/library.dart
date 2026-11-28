@@ -236,8 +236,7 @@ class ChoiceMemory {
     final pinnedJson = json['pinned'];
     return ChoiceMemory(
       perTitle: {
-        for (final e in (json['perTitle'] as Map? ?? const {}).entries)
-          if (Choice.fromJson(e.value) case final choice?) '${e.key}': choice,
+        for (final e in (json['perTitle'] as Map? ?? const {}).entries) '${e.key}': ?Choice.fromJson(e.value),
       },
       learned: {
         for (final e in (json['learned'] as Map? ?? const {}).entries)
@@ -245,8 +244,7 @@ class ChoiceMemory {
       },
       pinned: pinnedJson is Map
           ? {
-              for (final e in pinnedJson.entries)
-                if (TorrentCandidate.fromJson(e.value) case final c?) '${e.key}': c,
+              for (final e in pinnedJson.entries) '${e.key}': ?TorrentCandidate.fromJson(e.value),
             }
           : null,
     );

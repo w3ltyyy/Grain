@@ -44,6 +44,10 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
+/// The open player, for the integration test.
+@visibleForTesting
+Player? currentPlayer;
+
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player _player = Player(
     configuration: PlayerConfiguration(
@@ -62,6 +66,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    currentPlayer = _player;
     _start();
     _report = Timer.periodic(const Duration(seconds: 5), (_) => _reportProgress());
   }
