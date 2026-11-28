@@ -190,6 +190,9 @@ class Dock extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: BackdropFilter(
+        // On Linux the blur under the dock broke large frames on software
+        // rendering (only a strip at the top was drawn): no blur there.
+        enabled: defaultTargetPlatform != TargetPlatform.linux,
         filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: Container(
           height: 52,
