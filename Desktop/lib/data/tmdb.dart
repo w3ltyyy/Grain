@@ -85,6 +85,12 @@ class Tmdb {
 
   // MARK: Shelves
 
+  /// One page of a list, for "All".
+  Future<List<MediaSummary>> page(String path, int page, {MediaKind? kind}) => _list(path, kind: kind, query: {'page': '$page'});
+
+  Future<List<MediaSummary>> discoverQuery(MediaKind kind, Map<String, String> query) =>
+      _list(kind == MediaKind.movie ? 'discover/movie' : 'discover/tv', kind: kind, query: query);
+
   Future<List<MediaSummary>> trendingWeek() => _list('trending/all/week');
   Future<List<MediaSummary>> trendingToday() => _list('trending/all/day');
   Future<List<MediaSummary>> popularMovies() => _list('movie/popular', kind: MediaKind.movie);

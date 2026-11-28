@@ -35,6 +35,11 @@ void main() {
       final image = await boundary.toImage();
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       File('${out.path}/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+      // On Linux also what the X server shows: tells drawing problems from
+      // capture problems.
+      if (Platform.isLinux) {
+        await Process.run('import', ['-window', 'root', '${out.path}/$name-x11.png']).catchError((_) => ProcessResult(0, 1, '', ''));
+      }
     });
   }
 

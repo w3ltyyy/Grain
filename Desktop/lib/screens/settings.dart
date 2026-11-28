@@ -7,6 +7,7 @@ import '../core/config.dart';
 import '../core/l10n.dart';
 import '../core/storage.dart';
 import '../engine/engine.dart';
+import '../release/core.dart' show sizeText;
 import '../sources/sources.dart';
 import '../sync/sync.dart';
 import 'sync_settings.dart';
@@ -24,11 +25,32 @@ class AppSettings extends ChangeNotifier {
   /// 'system', 'ru' or 'en'.
   String language = 'system';
 
+  /// Cam recordings are hidden unless asked for.
+  bool allowScreeners = false;
+
+  /// Give a little back while watching: peers answer in kind.
+  bool shareUpload = true;
+
   Future<void> load() async {
     final json = await Storage.read('settings');
     maxSizeGb = (json?['maxSizeGb'] as num?)?.toInt() ?? 40;
     language = json?['language'] as String? ?? 'system';
+    allowScreeners = json?['allowScreeners'] as bool? ?? false;
+    shareUpload = json?['shareUpload'] as bool? ?? true;
     _applyLanguage();
+  }
+
+  Future<void> setAllowScreeners(bool value) async {
+    allowScreeners = value;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setShareUpload(bool value) async {
+    shareUpload = value;
+    notifyListeners();
+    await _save();
+    await Engine.instance.applySettings();
   }
 
   void _applyLanguage() {
@@ -40,7 +62,12 @@ class AppSettings extends ChangeNotifier {
     };
   }
 
-  Future<void> _save() => Storage.write('settings', {'maxSizeGb': maxSizeGb, 'language': language});
+  Future<void> _save() => Storage.write('settings', {
+        'maxSizeGb': maxSizeGb,
+        'language': language,
+        'allowScreeners': allowScreeners,
+        'shareUpload': shareUpload,
+      });
 
   Future<void> setMaxSize(int gb) async {
     maxSizeGb = gb;
@@ -135,9 +162,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     for (final listenable in [_sources, _engine, _settings, LibrarySync.instance]) {
       listenable.addListener(_changed);
     }
+    _measureCache();
   }
 
   void _changed() => setState(() {});
+
+  int? _cacheBytes;
+
+  Future<void> _measureCache() async {
+    final bytes = await Engine.instance.cacheBytes();
+    if (mounted) setState(() => _cacheBytes = bytes);
+  }
 
   @override
   void dispose() {
@@ -187,18 +222,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsRow(
           icon: Icons.storage_rounded,
           title: tr('Максимальный размер'),
-          value: _settings.maxSizeGb == 0 ? tr('Без ограничений') : '${_settings.maxSizeGb} ${tr('ГБ')}',
+          value: _settings.maxSizeGb == 0 ? tr('Без ограничения') : '${_settings.maxSizeGb} ${tr('ГБ')}',
           onTap: () => showPanel(context, (_) => const _SizePanel()),
         ),
+        SettingsToggle(
+          icon: Icons.videocam_rounded,
+          title: tr('Записи с экрана кинотеатра'),
+          value: _settings.allowScreeners,
+          onChanged: _settings.setAllowScreeners,
+        ),
+        SettingsToggle(
+          icon: Icons.swap_vert_rounded,
+          title: tr('Раздавать при просмотре'),
+          value: _settings.shareUpload,
+          onChanged: _settings.setShareUpload,
+        ),
       ]),
-      _Group(tr('Движок'), [
+      _Group(tr('Хранилище'), [
         SettingsRow(
-          icon: Icons.bolt_rounded,
-          title: tr('Состояние'),
-          value: _engineValue,
-          onTap: _engine.isSupported && _engine.state != EngineState.running
-              ? () => _engine.ensureRunning().catchError((_) => _engine.client!)
-              : null,
+          icon: Icons.sd_storage_rounded,
+          title: tr('Кэш'),
+          value: _cacheBytes == null ? null : sizeText(_cacheBytes!),
+          onTap: () => showPanel(context, (_) => const _CachePanel()).then((_) => _measureCache()),
         ),
       ]),
     ];
@@ -212,6 +257,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ]),
       _Group(tr('Приложение'), [
+        SettingsRow(
+          icon: Icons.bolt_rounded,
+          title: tr('Движок'),
+          value: _engineValue,
+          onTap: _engine.isSupported && _engine.state != EngineState.running
+              ? () => _engine.ensureRunning().catchError((_) => _engine.client!)
+              : null,
+        ),
         SettingsRow(
           icon: Icons.info_outline_rounded,
           title: tr('О приложении'),
@@ -277,7 +330,9 @@ class SettingsRow extends StatelessWidget {
   final String? value;
   final VoidCallback? onTap;
   final Widget? trailing;
-  const SettingsRow({super.key, required this.icon, required this.title, this.value, this.onTap, this.trailing});
+  final bool showsChevron;
+  const SettingsRow(
+      {super.key, required this.icon, required this.title, this.value, this.onTap, this.trailing, this.showsChevron = true});
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +360,7 @@ class SettingsRow extends StatelessWidget {
             if (value != null)
               Text(value!, style: GText.body.copyWith(color: GColor.textSecondary, fontSize: 14.5)),
             ?trailing,
-            if (onTap != null) ...[
+            if (onTap != null && showsChevron) ...[
               const SizedBox(width: 6),
               const Icon(Icons.chevron_right_rounded, size: 20, color: GColor.textTertiary),
             ],
@@ -313,6 +368,34 @@ class SettingsRow extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+/// A row with a switch, like the Mac's settings toggles.
+class SettingsToggle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const SettingsToggle({super.key, required this.icon, required this.title, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsRow(
+      icon: icon,
+      title: title,
+      onTap: () => onChanged(!value),
+      showsChevron: false,
+      trailing: Switch(
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: GColor.primaryFill,
+        activeThumbColor: GColor.onPrimary,
+        inactiveTrackColor: GColor.raised,
+        inactiveThumbColor: GColor.textTertiary,
+        trackOutlineColor: const WidgetStatePropertyAll(Color(0x00000000)),
+      ),
+    );
   }
 }
 
@@ -557,6 +640,17 @@ class _Field extends StatelessWidget {
 class _SizePanel extends StatelessWidget {
   const _SizePanel();
 
+  /// What fits into that size — so the choice is clear.
+  static const _options = [
+    (3, 'HD'),
+    (5, 'Full HD, сериалы'),
+    (10, 'Full HD, фильмы'),
+    (20, 'Full HD'),
+    (40, '4K'),
+    (80, '4K Remux'),
+    (0, null),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final settings = AppSettings.instance;
@@ -566,15 +660,79 @@ class _SizePanel extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(tr('Раздачи тяжелее Grain сам не выбирает. Вручную их можно выбрать в «Перевод и качество».'), style: GText.callout),
         const SizedBox(height: GSpace.l),
-        for (final gb in [10, 20, 40, 60, 100, 0])
+        for (final (gb, fits) in _options)
           _Choice(
-            label: gb == 0 ? tr('Без ограничений') : '$gb ${tr('ГБ')}',
+            label: gb == 0 ? tr('Без ограничения') : '$gb ${tr('ГБ')}',
+            detail: fits == null ? null : tr(fits),
             selected: settings.maxSizeGb == gb,
             onTap: () {
               settings.setMaxSize(gb);
               Navigator.of(context).pop();
             },
           ),
+      ]),
+    );
+  }
+}
+
+class _CachePanel extends StatefulWidget {
+  const _CachePanel();
+
+  @override
+  State<_CachePanel> createState() => _CachePanelState();
+}
+
+class _CachePanelState extends State<_CachePanel> {
+  int? _bytes;
+  bool _clearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Engine.instance.cacheBytes().then((b) {
+      if (mounted) setState(() => _bytes = b);
+    });
+  }
+
+  Future<void> _clear() async {
+    setState(() => _clearing = true);
+    await Engine.instance.clearCache();
+    final bytes = await Engine.instance.cacheBytes();
+    if (mounted) {
+      setState(() {
+        _bytes = bytes;
+        _clearing = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = (_bytes ?? 0) == 0;
+    return Panel(
+      title: tr('Кэш'),
+      width: 460,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_bytes == null ? ' ' : sizeText(_bytes!),
+            style: GText.display.copyWith(fontSize: 46, letterSpacing: -1.5, fontFeatures: GText.tabular)),
+        const SizedBox(height: GSpace.s),
+        Text(tr('Фрагменты для быстрого запуска и перемотки. Остановленный просмотр начинается с места без повторной загрузки.'),
+            style: GText.body.copyWith(fontSize: 15, color: GColor.textSecondary)),
+        const SizedBox(height: GSpace.l),
+        Pressable(
+          onTap: empty || _clearing ? null : _clear,
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: empty ? GColor.raised : GColor.negative.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: _clearing
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: GColor.negative))
+                : Text(tr('Очистить кэш'), style: GText.button.copyWith(color: empty ? GColor.textTertiary : GColor.negative)),
+          ),
+        ),
       ]),
     );
   }
@@ -606,9 +764,10 @@ class _LanguagePanel extends StatelessWidget {
 
 class _Choice extends StatelessWidget {
   final String label;
+  final String? detail;
   final bool selected;
   final VoidCallback onTap;
-  const _Choice({required this.label, required this.selected, required this.onTap});
+  const _Choice({required this.label, required this.selected, required this.onTap, this.detail});
 
   @override
   Widget build(BuildContext context) {
@@ -626,7 +785,8 @@ class _Choice extends StatelessWidget {
           ),
           child: Row(children: [
             Expanded(child: Text(label, style: GText.headline.copyWith(fontSize: 15.5))),
-            if (selected) const Icon(Icons.check_rounded, size: 20, color: GColor.textPrimary),
+            if (detail != null) ...[Text(detail!, style: GText.callout.copyWith(fontSize: 14)), const SizedBox(width: 10)],
+            SizedBox(width: 20, child: selected ? const Icon(Icons.check_rounded, size: 20, color: GColor.textPrimary) : null),
           ]),
         ),
       );

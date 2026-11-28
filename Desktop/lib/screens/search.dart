@@ -249,7 +249,7 @@ class _SearchScreenState extends State<SearchScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(56, 0, 56, GSpace.l),
           sliver: SliverToBoxAdapter(
-            child: Text(tr('Показаны результаты для «%s»').replaceAll('%s', _swappedQuery!), style: GText.callout),
+            child: Text(fmt(tr('Показаны результаты для «%s»'), [_swappedQuery!]), style: GText.callout),
           ),
         ),
       SliverPadding(

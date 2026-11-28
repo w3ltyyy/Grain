@@ -34,6 +34,16 @@ swift run --package-path tool/parity parity write test/fixtures/sync
 
 After `flutter test`, `parity check <temp dir>` decodes Desktop's sealed snapshot with the strict Swift types. `parity iphone <sync url> <code>` plays an iPhone: it redeems a code shown by Desktop, joins the space and reads Desktop's snapshot. With `server/sync` running locally, `GRAIN_SYNC_URL=http://127.0.0.1:8095/sync/v1/ tool/run.sh` points Desktop at it.
 
+### Texts
+
+Interface texts come from the Apple apps' catalog `Shared/Localizable.xcstrings`, so every platform says the same in Russian and English. After the catalog changes, regenerate `lib/core/apple_strings.g.dart`:
+
+```bash
+python3 tool/strings.py
+```
+
+Strings only Desktop has live in `lib/core/l10n.dart`.
+
 Live checks against a real source (not run on CI): `flutter test test/live_sources_test.dart --dart-define=LIVE_SOURCE=<address>`.
 
 Builds for Windows and Linux are made by the **Desktop** workflow on every change in this folder and attached to the run as artifacts.

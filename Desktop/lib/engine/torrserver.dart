@@ -154,7 +154,7 @@ class TorrServerClient {
 
   /// Desktop settings, like Grain for Mac: a large disk cache, about 16 MB
   /// gathered before the first frame, no listening on the network.
-  static Map<String, dynamic> desktopSettings(String cachePath) {
+  static Map<String, dynamic> desktopSettings(String cachePath, {bool upload = true}) {
     const cache = 1024 << 20;
     const preload = (16 << 20) * 100 ~/ cache;
     return {
@@ -165,8 +165,8 @@ class TorrServerClient {
       'ReaderReadAHead': 95,
       'PreloadCache': preload < 1 ? 1 : preload,
       'ResponsiveMode': true,
-      'DisableUpload': false,
-      'UploadRateLimit': 2048,
+      'DisableUpload': !upload,
+      'UploadRateLimit': upload ? 2048 : 0,
       'ConnectionsLimit': 200,
       'DisableUPNP': true,
       'DisableDHT': false,

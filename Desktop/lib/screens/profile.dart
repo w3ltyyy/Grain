@@ -184,11 +184,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String get _subtitle {
     final since = _library.since ?? DateTime.now();
     final month = L10n.isRu ? _monthsRu[since.month - 1] : _monthsEn[since.month - 1];
-    final parts = [L10n.isRu ? 'Смотрит с $month ${since.year}' : 'Watching since $month ${since.year}'];
+    final parts = [fmt(tr('Смотрит с %s'), ['$month ${since.year}'])];
     final last = _recent.firstOrNull?.item?.title;
-    if (last != null) parts.add(tr('последним — «%s»').replaceAll('%s', last));
+    if (last != null) parts.add(fmt(tr('последним — «%s»'), [last]));
     final elsewhere = _sync.devicesWatching(_library.activeProfile);
-    if (elsewhere.isNotEmpty) parts.add(tr('ещё на %s').replaceAll('%s', elsewhere.join(', ')));
+    if (elsewhere.isNotEmpty) parts.add(fmt(tr('ещё на %s'), [elsewhere.join(', ')]));
     return parts.join(' · ');
   }
 
@@ -589,8 +589,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else {
       final left = (p.remaining / 60).floor();
       parts.add(left >= 60
-          ? tr('осталось %h ч %m мин').replaceAll('%h', '${left ~/ 60}').replaceAll('%m', '${left % 60}')
-          : tr('осталось %m мин').replaceAll('%m', '${math.max(1, left)}'));
+          ? fmt(tr('осталось %d ч %d мин'), [left ~/ 60, left % 60])
+          : fmt(tr('осталось %d мин'), [math.max(1, left)]));
     }
     return parts.join(' · ');
   }

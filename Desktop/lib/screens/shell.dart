@@ -88,6 +88,20 @@ class ShellState extends State<Shell> {
     _navigators[_tab]!.currentState?.push(TitleRoute(item));
   }
 
+  /// Any screen into the current tab: "All" lists, genres.
+  void push(Widget page) => _navigators[_tab]!.currentState?.push(PageRouteBuilder(
+        transitionDuration: GMotion.gentle,
+        reverseTransitionDuration: GMotion.base,
+        pageBuilder: (_, _, _) => Material(color: GColor.ground, child: page),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0.03, 0), end: Offset.zero).animate(CurvedAnimation(parent: animation, curve: GMotion.emphasized)),
+            child: child,
+          ),
+        ),
+      ));
+
   void back() => _navigators[_tab]!.currentState?.maybePop();
 
   Widget _root(AppTab tab) => switch (tab) {

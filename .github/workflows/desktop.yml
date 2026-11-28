@@ -104,7 +104,7 @@ jobs:
             export GRAIN_CLIP="$(cygpath -w "$GRAIN_CLIP")"
             flutter test integration_test/app_test.dart -d windows --dart-define=TMDB_TOKEN="$TMDB_TOKEN"
           else
-            sudo apt-get install -y xvfb libgl1-mesa-dri
+            sudo apt-get install -y xvfb libgl1-mesa-dri imagemagick
             export GRAIN_TORRSERVER="$GITHUB_WORKSPACE/${{ matrix.output }}/lib/torrserver"
             xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/app_test.dart -d linux --dart-define=TMDB_TOKEN="$TMDB_TOKEN"
           fi

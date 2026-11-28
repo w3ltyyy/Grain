@@ -9,6 +9,8 @@ import '../data/tmdb.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import '../library/library.dart';
+import 'discover.dart';
+import 'settings.dart';
 import 'shell.dart';
 import 'watch.dart';
 
@@ -24,38 +26,84 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _tmdb = Tmdb.instance;
-  late Future<List<MediaSummary>> _showcase = _tmdb.trendingWeek();
-  HomeKind _kind = HomeKind.all;
-  int _reload = 0;
-
-  void _retry() => setState(() {
-        _showcase = _tmdb.trendingWeek();
-        _reload++;
-      });
-
   final _library = Library.instance;
+  final _scroll = ScrollController();
+  late _HomeData _data = _HomeData.load();
+  HomeKind _kind = HomeKind.all;
+  DiscoverFilter _filter = const DiscoverFilter();
+  String? _moodName;
+  bool _pinned = false;
+  int _reload = 0;
 
   @override
   void initState() {
     super.initState();
     _library.addListener(_changed);
+    _scroll.addListener(_scrolled);
   }
 
   void _changed() {
     if (mounted) setState(() {});
   }
 
+  /// Past the showcase the switcher sticks to the top, like on the Mac.
+  void _scrolled() {
+    final pinned = _scroll.hasClients && _scroll.offset > 600;
+    if (pinned != _pinned) setState(() => _pinned = pinned);
+  }
+
   @override
   void dispose() {
     _library.removeListener(_changed);
+    _scroll.dispose();
     super.dispose();
   }
+
+  void _retry() => setState(() {
+        _data = _HomeData.load();
+        _reload++;
+      });
+
+  void _openFilters() => showPanel(
+        context,
+        (_) => FilterPanel(
+          filter: _filter,
+          kind: _kind,
+          onApply: (filter, kind) => setState(() {
+            _filter = filter;
+            _kind = kind;
+            _moodName = null;
+          }),
+        ),
+      );
+
+  void _selectMood(Mood mood) {
+    setState(() {
+      _moodName = mood.name;
+      _filter = mood.filter;
+    });
+    // The selection's title goes just below the sticky switcher — once the
+    // first posters are in and the page is tall enough to scroll there.
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      if (mounted && _scroll.hasClients) {
+        _scroll.animateTo(math.min(560, _scroll.position.maxScrollExtent), duration: GMotion.gentle, curve: GMotion.emphasized);
+      }
+    });
+  }
+
+  void _resetFilter() => setState(() {
+        _filter = const DiscoverFilter();
+        _moodName = null;
+      });
+
+  Widget _switcher() =>
+      KindSwitcher(kind: _kind, onKind: (k) => setState(() => _kind = k), activeFilters: _filter.activeCount, onFilters: _openFilters);
 
   @override
   Widget build(BuildContext context) {
     final open = Shell.of(context).openTitle;
     return FutureBuilder<List<MediaSummary>>(
-      future: _showcase,
+      future: _data.showcase,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return EmptyState(
@@ -66,54 +114,68 @@ class _HomeScreenState extends State<HomeScreen> {
             onAction: _retry,
           );
         }
-        final items = (snapshot.data ?? const <MediaSummary>[])
-            .where((m) => m.backdropPath != null)
-            .take(6)
-            .toList();
-        return ListView(
-          key: ValueKey(_reload),
-          padding: const EdgeInsets.only(bottom: 110),
-          children: [
-            Showcase(items: items, onOpen: open),
-            const SizedBox(height: GSpace.xl),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: GSpace.gutter),
-              child: Row(children: [
-                GSegmented<HomeKind>(
-                  options: [
-                    (HomeKind.all, tr('Всё')),
-                    (HomeKind.movies, tr('Фильмы')),
-                    (HomeKind.shows, tr('Сериалы')),
-                  ],
-                  value: _kind,
-                  onChanged: (kind) => setState(() => _kind = kind),
+        bool fits(MediaSummary m) => _kind == HomeKind.all || (_kind == HomeKind.movies) == (m.kind == MediaKind.movie);
+        final items = (snapshot.data ?? const <MediaSummary>[]).where((m) => m.backdropPath != null && fits(m)).take(6).toList();
+        return Stack(children: [
+          ListView(
+            key: ValueKey(_reload),
+            controller: _scroll,
+            padding: const EdgeInsets.only(bottom: 110),
+            children: [
+              Showcase(key: ValueKey('showcase-$_kind'), items: items, onOpen: open),
+              const SizedBox(height: GSpace.xl),
+              _switcher(),
+              const SizedBox(height: GSpace.xxl),
+              if (_filter.isEmpty)
+                ..._sections(open, fits)
+              else
+                DiscoverResults(
+                  kind: _kind,
+                  filter: _filter,
+                  title: _moodName ?? tr('Подборка'),
+                  onReset: _resetFilter,
                 ),
-                const Spacer(),
-                GButton(
-                  tr('Фильтры'),
-                  icon: Icons.tune_rounded,
-                  variant: GButtonVariant.glass,
-                  size: GButtonSize.medium,
-                  onTap: () => showToast(context, tr('Скоро')),
+            ],
+          ),
+          // The sticky switcher, on a dense ground fading downwards.
+          IgnorePointer(
+            ignoring: !_pinned,
+            child: AnimatedOpacity(
+              opacity: _pinned ? 1 : 0,
+              duration: GMotion.base,
+              child: AnimatedSlide(
+                offset: _pinned ? Offset.zero : const Offset(0, -0.3),
+                duration: GMotion.base,
+                curve: GMotion.emphasized,
+                child: Container(
+                  padding: const EdgeInsets.only(top: 36, bottom: 22),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xF5000000), Color(0xE0000000), Color(0x00000000)],
+                      stops: [0, 0.7, 1],
+                    ),
+                  ),
+                  child: _switcher(),
                 ),
-              ]),
+              ),
             ),
-            const SizedBox(height: GSpace.xxl),
-            ..._sections(open),
-          ],
-        );
+          ),
+        ]);
       },
     );
   }
 
-  List<Widget> _sections(void Function(MediaSummary) open) {
-    final gap = const SizedBox(height: GSpace.section);
+  void _all(String title, String path, MediaKind? kind) =>
+      Shell.of(context).push(FeedScreen(title: title, load: (page) => _tmdb.page(path, page, kind: kind)));
+
+  List<Widget> _sections(void Function(MediaSummary) open, bool Function(MediaSummary) fits) {
+    const gap = SizedBox(height: GSpace.section);
     final kind = _kind;
-    bool fits(MediaSummary item) =>
-        kind == HomeKind.all || (kind == HomeKind.movies) == (item.kind == MediaKind.movie);
     final continuing = _library.continueWatching().where((c) => fits(c.progress.item!)).toList();
     final later = _library.watchlist.where(fits).toList();
-    final rows = <Widget>[
+    return [
       if (continuing.isNotEmpty) ...[
         Shelf(
           title: tr('Продолжить просмотр'),
@@ -132,32 +194,132 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         gap,
       ],
-      _TopTen(kind: kind, onOpen: open, key: ValueKey('top-$kind')),
+      if (!_library.current.isChild) ...[MoodRow(selected: _moodName, onSelect: _selectMood), gap],
+      _TopTen(
+        kind: kind,
+        onOpen: open,
+        onAll: kind == HomeKind.all ? () => _all(tr('Сегодня в трендах'), 'trending/all/day', null) : null,
+        key: ValueKey('top-$kind'),
+      ),
       gap,
-      if (kind != HomeKind.shows) ...[
-        _FeedShelf(title: tr('Популярные фильмы'), load: _tmdb.popularMovies, onOpen: open),
-        gap,
-      ],
-      if (kind != HomeKind.movies) ...[
-        _FeedShelf(title: tr('Популярные сериалы'), load: _tmdb.popularShows, onOpen: open),
-        gap,
-      ],
       _GenreRow(kind: kind, key: ValueKey('genres-$kind')),
       gap,
-      if (kind != HomeKind.shows) ...[
-        _FeedShelf(title: tr('Сейчас в кино'), load: _tmdb.nowPlaying, onOpen: open),
-        gap,
-        _FeedShelf(title: tr('Лучшие фильмы всех времён'), load: _tmdb.topMovies, onOpen: open),
-        gap,
-      ],
       if (kind != HomeKind.movies) ...[
-        _FeedShelf(title: tr('Сейчас выходят'), load: _tmdb.airing, onOpen: open),
+        _FeedShelf(
+          title: tr('Популярные сериалы'),
+          future: _data.popularShows,
+          onOpen: open,
+          onAll: () => _all(tr('Популярные сериалы'), 'tv/popular', MediaKind.tv),
+        ),
         gap,
-        _FeedShelf(title: tr('Лучшие сериалы'), load: _tmdb.topShows, onOpen: open),
+        _Loaded(
+          future: _data.airing,
+          builder: (items) => WideShelf(
+            title: tr('Сейчас выходят'),
+            items: items.where((m) => m.backdropPath != null).toList(),
+            onAll: () => _all(tr('Сейчас выходят'), 'tv/on_the_air', MediaKind.tv),
+          ),
+        ),
+        gap,
       ],
+      if (kind != HomeKind.shows) ...[
+        _Loaded(
+          future: _data.topMovies,
+          builder: (items) {
+            final pick = SpotlightCard.pick(items);
+            return pick == null ? const SizedBox.shrink() : SpotlightCard(item: pick);
+          },
+        ),
+        gap,
+        _FeedShelf(
+          title: tr('Популярные фильмы'),
+          future: _data.popularMovies,
+          onOpen: open,
+          onAll: () => _all(tr('Популярные фильмы'), 'movie/popular', MediaKind.movie),
+        ),
+        gap,
+        _Loaded(
+          future: _data.nowPlaying,
+          builder: (items) => WideShelf(
+            title: tr('Сейчас в кино'),
+            items: items.where((m) => m.backdropPath != null).toList(),
+            onAll: () => _all(tr('Сейчас в кино'), 'movie/now_playing', MediaKind.movie),
+          ),
+        ),
+        gap,
+      ],
+      _Loaded(
+        future: _data.roulettePool,
+        builder: (items) {
+          final pool = RouletteCard.poolFrom(items.where(fits).toList());
+          return pool.length > 3 ? RouletteCard(key: ValueKey('roulette-$kind'), pool: pool) : const SizedBox.shrink();
+        },
+      ),
+      gap,
+      if (kind != HomeKind.movies) ...[
+        _FeedShelf(
+          title: tr('Лучшие сериалы'),
+          future: _data.topShows,
+          onOpen: open,
+          onAll: () => _all(tr('Лучшие сериалы'), 'tv/top_rated', MediaKind.tv),
+        ),
+        gap,
+      ],
+      if (kind != HomeKind.shows)
+        _FeedShelf(
+          title: tr('Лучшие фильмы всех времён'),
+          future: _data.topMovies,
+          onOpen: open,
+          onAll: () => _all(tr('Лучшие фильмы всех времён'), 'movie/top_rated', MediaKind.movie),
+        ),
     ];
-    return rows;
   }
+}
+
+/// Home's lists, loaded once together.
+class _HomeData {
+  final Future<List<MediaSummary>> showcase;
+  final Future<List<MediaSummary>> popularShows;
+  final Future<List<MediaSummary>> popularMovies;
+  final Future<List<MediaSummary>> topMovies;
+  final Future<List<MediaSummary>> topShows;
+  final Future<List<MediaSummary>> airing;
+  final Future<List<MediaSummary>> nowPlaying;
+
+  _HomeData(this.showcase, this.popularShows, this.popularMovies, this.topMovies, this.topShows, this.airing, this.nowPlaying);
+
+  factory _HomeData.load() {
+    final tmdb = Tmdb.instance;
+    Future<List<MediaSummary>> safe(Future<List<MediaSummary>> f) => f.catchError((_) => <MediaSummary>[]);
+    return _HomeData(
+      tmdb.trendingWeek(),
+      safe(tmdb.popularShows()),
+      safe(tmdb.popularMovies()),
+      safe(tmdb.topMovies()),
+      safe(tmdb.topShows()),
+      safe(tmdb.airing()),
+      safe(tmdb.nowPlaying()),
+    );
+  }
+
+  /// Good titles from every feed, for the roulette.
+  Future<List<MediaSummary>> get roulettePool async =>
+      (await Future.wait([popularMovies, popularShows, topShows, topMovies])).expand((l) => l).toList();
+}
+
+class _Loaded extends StatelessWidget {
+  final Future<List<MediaSummary>> future;
+  final Widget Function(List<MediaSummary>) builder;
+  const _Loaded({required this.future, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<MediaSummary>>(
+        future: future,
+        builder: (context, snapshot) {
+          final items = snapshot.data ?? const [];
+          return items.isEmpty ? const SizedBox.shrink() : builder(items);
+        },
+      );
 }
 
 // MARK: - Showcase
@@ -530,33 +692,28 @@ class _KenBurnsState extends State<KenBurns> with SingleTickerProviderStateMixin
 
 // MARK: - Shelves
 
-class _FeedShelf extends StatefulWidget {
+class _FeedShelf extends StatelessWidget {
   final String title;
-  final Future<List<MediaSummary>> Function() load;
+  final Future<List<MediaSummary>> future;
   final void Function(MediaSummary) onOpen;
-  const _FeedShelf({required this.title, required this.load, required this.onOpen});
-
-  @override
-  State<_FeedShelf> createState() => _FeedShelfState();
-}
-
-class _FeedShelfState extends State<_FeedShelf> {
-  late final Future<List<MediaSummary>> _items = widget.load();
+  final VoidCallback? onAll;
+  const _FeedShelf({required this.title, required this.future, required this.onOpen, this.onAll});
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<MediaSummary>>(
-      future: _items,
+      future: future,
       builder: (context, snapshot) {
         final items = snapshot.data ?? const [];
         if (snapshot.connectionState == ConnectionState.done && items.isEmpty) return const SizedBox.shrink();
         return Shelf(
-          title: widget.title,
+          title: title,
+          onAll: items.isEmpty ? null : onAll,
           height: PosterCard.heightFor(GSize.poster),
           itemCount: items.isEmpty ? 8 : items.length,
           itemBuilder: (context, i) => items.isEmpty
               ? const _PosterSkeleton()
-              : PosterCard(item: items[i], onTap: () => widget.onOpen(items[i]), showKind: false),
+              : PosterCard(item: items[i], onTap: () => onOpen(items[i]), showKind: false),
         );
       },
     );
@@ -582,7 +739,8 @@ class _PosterSkeleton extends StatelessWidget {
 class _TopTen extends StatefulWidget {
   final HomeKind kind;
   final void Function(MediaSummary) onOpen;
-  const _TopTen({super.key, required this.kind, required this.onOpen});
+  final VoidCallback? onAll;
+  const _TopTen({super.key, required this.kind, required this.onOpen, this.onAll});
 
   @override
   State<_TopTen> createState() => _TopTenState();
@@ -607,6 +765,7 @@ class _TopTenState extends State<_TopTen> {
         if (items.isEmpty) return SizedBox(height: RankedCard.height + 40);
         return Shelf(
           title: tr('Топ-10 сегодня'),
+          onAll: widget.onAll,
           height: RankedCard.height,
           spacing: GSpace.xl,
           itemCount: items.length,
@@ -691,7 +850,17 @@ class _GenreRow extends StatelessWidget {
             icon: genre.icon,
             tint: genre.tint,
             backdropPath: snapshot.data?[genre.name],
-            onTap: () => showToast(context, genre.name),
+            onTap: () => Shell.of(context).push(FeedScreen(
+              title: genre.name,
+              load: (page) async {
+                final lists = await Future.wait([
+                  for (final k in kindsOf(kind))
+                    if ((k == MediaKind.movie ? genre.movieId : genre.showId) case final id?)
+                      Tmdb.instance.discover(k, id, page: page).catchError((_) => <MediaSummary>[]),
+                ]);
+                return interleave(lists);
+              },
+            )),
           ),
         );
       },
@@ -748,7 +917,7 @@ class _ContinueCardState extends State<ContinueCard> {
     final item = widget.item;
     if (item.isNext) return '${tr('Следующая серия')} · S${item.nextSeason} E${item.nextEpisode}';
     final minutes = (progress.remaining / 60).ceil();
-    final left = tr('Осталось %s').replaceAll('%s', '$minutes ${tr('мин')}');
+    final left = minutes >= 60 ? fmt(tr('Осталось %d ч %d мин'), [minutes ~/ 60, minutes % 60]) : fmt(tr('Осталось %d мин'), [minutes]);
     return progress.isSeries ? 'S${progress.season} E${progress.episode} · $left' : left;
   }
 

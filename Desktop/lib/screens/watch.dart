@@ -33,7 +33,7 @@ class EpisodeTarget {
   final int episode;
   const EpisodeTarget(this.season, this.episode);
 
-  String get label => '${tr('Сезон')} $season · ${tr('Серия')} $episode';
+  String get label => fmt(tr('Сезон %d · Серия %d'), [season, episode]);
 }
 
 /// What Watch plays now: the unfinished episode, or the one after the last
@@ -72,6 +72,7 @@ RankingPreferences desktopPreferences() {
   return RankingPreferences(
     language: L10n.isRu ? Language.ru : Language.en,
     maxSizeBytes: gb <= 0 ? null : gb * 1000000000,
+    allowScreeners: AppSettings.instance.allowScreeners,
   );
 }
 
@@ -182,7 +183,7 @@ Future<void> watchTitle(
   String? notice;
   if (!forceSheet && remembered != null && options.voice(remembered.voiceKey) == null) {
     final label = VoiceIdentity.labelForKey(remembered.voiceKey);
-    notice = tr('«%s» здесь не нашлось — выберите другой.').replaceAll('%s', label == null ? tr('Прежний перевод') : tr(label));
+    notice = fmt(tr('«%s» здесь не нашлось — выберите другой.'), [label == null ? tr('Прежний перевод') : tr(label)]);
   }
   await showGeneralDialog(
     context: context,
@@ -549,7 +550,7 @@ class _WatchSheetState extends State<WatchSheet> {
             onTap: onToggle,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(all ? tr('Свернуть') : '${tr('Все')} $total',
+              child: Text(all ? tr('Свернуть') : fmt(tr('Все %d'), [total ?? 0]),
                   style: GText.button.copyWith(fontSize: 13.5, color: GColor.textSecondary)),
             ),
           ),
@@ -578,7 +579,7 @@ class _WatchSheetState extends State<WatchSheet> {
     final selected = item.identity.key == _voiceKey;
     final best = item.bestTier?.label ?? '';
     final peak = item.peakSeeders;
-    final subtitle = peak > 0 ? '${tr('до')} $best · ${seedersText(peak)}' : '$best · ${tr('сиды неизвестны')}';
+    final subtitle = peak > 0 ? fmt(tr('до %s · %s'), [best, seedersText(peak)]) : fmt(tr('%s · сиды неизвестны'), [best]);
     final strongest = item.tiers.isEmpty ? null : item.tiers.reduce((a, b) => b.peakSeeders > a.peakSeeders ? b : a);
     return Hover(builder: (context, hovering) {
       return Pressable(
@@ -666,7 +667,7 @@ class _WatchSheetState extends State<WatchSheet> {
     final all = chosen.all;
     final shown = _allReleases ? all.take(12).toList() : all.take(3).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _heading('${tr('Раздачи')} ${chosen.tier.label}',
+      _heading(fmt(tr('Раздачи %s'), [chosen.tier.label]),
           total: all.length, all: _allReleases, onToggle: all.length > 3 ? () => setState(() => _allReleases = !_allReleases) : null),
       const SizedBox(height: 10),
       for (final c in shown)
@@ -685,11 +686,11 @@ class _WatchSheetState extends State<WatchSheet> {
     final title = [label.isEmpty ? c.sizeLabel : label, if (range != null && range != DynamicRange.sdr) range.label].join(' · ');
     var size = c.sizeLabel;
     if (c.parsed.episodes != null && c.parsed.episodeCount > 1) {
-      size += ', ${c.parsed.episodeCount} ${tr('сер.')}';
+      size += fmt(tr(', %d сер.'), [c.parsed.episodeCount]);
     } else if (c.parsed.seasons.length > 1) {
-      size += ', ${c.parsed.seasons.length} ${tr('сез.')}';
+      size += fmt(tr(', %d сез.'), [c.parsed.seasons.length]);
     }
-    final seeds = c.health == Health.unknown ? tr('сиды неизвестны') : '${seedersText(c.seeders)} · ${c.leechers} ${tr('кач.')}';
+    final seeds = c.health == Health.unknown ? tr('сиды неизвестны') : fmt(tr('%s · %d кач.'), [seedersText(c.seeders), c.leechers]);
     return Hover(builder: (context, hovering) {
       return Pressable(
         onTap: onTap,
@@ -752,7 +753,7 @@ class _WatchSheetState extends State<WatchSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tr('Мало сидов. В %s — %d').replaceAll('%s', livelier.tier.label).replaceAll('%d', seedersText(livelier.peakSeeders)),
+                    fmt(tr('Мало сидов. В %s — %s'), [livelier.tier.label, seedersText(livelier.peakSeeders)]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GText.caption.copyWith(color: GColor.warning),
@@ -899,7 +900,7 @@ class WatchSession extends ChangeNotifier {
         next = _queue.removeAt(0);
         fromSameTier = next == candidate || alternates.contains(next);
         note = QualityTier.of(previous.parsed.resolution) != QualityTier.of(next.parsed.resolution)
-            ? tr('%s не отвечает — включаем %t').replaceAll('%s', _qualityLabel(previous)).replaceAll('%t', _qualityLabel(next))
+            ? fmt(tr('%s не отвечает — включаем %s'), [_qualityLabel(previous), _qualityLabel(next)])
             : tr('Взяли более живую раздачу с тем же переводом');
         continue;
       }
@@ -956,7 +957,7 @@ class WatchSession extends ChangeNotifier {
     if (file == null) {
       note = target == null
           ? tr('В раздаче не нашлось видео')
-          : tr('В раздаче не нашлась %s').replaceAll('%s', target!.label.toLowerCase());
+          : fmt(tr('В раздаче не нашлась %s'), [target!.label.toLowerCase()]);
       return false;
     }
 
@@ -1156,7 +1157,7 @@ class _PreparingScreenState extends State<PreparingScreen> {
     return switch (session.step) {
       WatchStep.connecting => tr('Пара секунд'),
       WatchStep.fetchingInfo || WatchStep.files =>
-        found > 0 ? tr('Нашли %s — спрашиваем, что в раздаче').replaceAll('%s', peers(found)) : tr('Опрашиваем трекеры'),
+        found > 0 ? fmt(tr('Нашли %s — спрашиваем, что в раздаче'), [peers(found)]) : tr('Опрашиваем трекеры'),
       WatchStep.buffering => stats != null && stats.downloadSpeed > 0
           ? '${speedText(stats.downloadSpeed)} · ${peers(stats.activePeers)}'
           : tr('Подключаемся к пирам'),

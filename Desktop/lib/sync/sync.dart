@@ -90,7 +90,7 @@ class SyncException implements Exception {
 
   String get message => switch (kind) {
         'crypto' => tr('Не удалось расшифровать — похоже, ключ не тот'),
-        'server' => tr('Сервер синхронизации ответил %d').replaceAll('%d', '$status'),
+        'server' => fmt(tr('Сервер синхронизации ответил %d'), [status ?? 0]),
         'code' => tr('Код не найден или уже устарел'),
         'devices' => tr('Связано слишком много устройств — отвяжите лишнее'),
         _ => text ?? tr('Сервер синхронизации не отвечает'),

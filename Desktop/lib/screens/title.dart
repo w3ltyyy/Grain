@@ -119,7 +119,7 @@ class _TitleScreenState extends State<TitleScreen> {
     final saved = _library.progress(titleKeyOf(widget.item), season: target?.season, episode: target?.episode);
     if (saved?.resumePosition == null) return null;
     final minutes = (saved!.remaining / 60).ceil();
-    return tr('Осталось %s').replaceAll('%s', minutes >= 60 ? '${minutes ~/ 60} ${tr('ч')} ${minutes % 60} ${tr('мин')}' : '$minutes ${tr('мин')}');
+    return minutes >= 60 ? fmt(tr('Осталось %d ч %d мин'), [minutes ~/ 60, minutes % 60]) : fmt(tr('Осталось %d мин'), [minutes]);
   }
 
   void _soon() => showToast(context, tr('Плеер появится в следующей версии'));

@@ -65,7 +65,7 @@ class _SyncPanelState extends State<SyncPanel> {
     final last = _sync.lastSync;
     if (last == null) return '';
     final time = '${last.hour.toString().padLeft(2, '0')}:${last.minute.toString().padLeft(2, '0')}';
-    return tr('В %s').replaceAll('%s', time);
+    return fmt(tr('В %s'), [time]);
   }
 
   Future<void> _unlink() async {
@@ -107,7 +107,7 @@ class _SyncPanelState extends State<SyncPanel> {
           Transform.translate(offset: const Offset(-8, 0), child: _bubble(Icons.phone_iphone_rounded)),
         ]),
         const SizedBox(height: GSpace.l),
-        Text(tr('Одна библиотека на компьютере и iPhone'), style: GText.title.copyWith(fontSize: 20, letterSpacing: -0.4)),
+        Text(tr('Одна библиотека на Mac и iPhone'), style: GText.title.copyWith(fontSize: 20, letterSpacing: -0.4)),
         const SizedBox(height: 6),
         Text(tr('История, списки и источники — общие. Данные шифруются на устройстве.'),
             style: GText.body.copyWith(fontSize: 15, color: GColor.textSecondary)),
@@ -280,8 +280,7 @@ class _PairingPanelState extends State<PairingPanel> {
       await _sync.publishCode(code);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = tr('Код не получилось выдать: %s. QR работает и без него.')
-            .replaceAll('%s', e is SyncException ? e.message : '$e'));
+        setState(() => _error = fmt(tr('Код не получилось выдать: %s. QR работает и так.'), [e is SyncException ? e.message : '$e']));
       }
     }
     _tick?.cancel();
@@ -375,7 +374,7 @@ class _PairingPanelState extends State<PairingPanel> {
       SelectableText(PairingCode.display(code),
           textAlign: TextAlign.center, style: GText.display.copyWith(fontSize: 38, letterSpacing: 4, fontFeatures: GText.tabular)),
       const SizedBox(height: 4),
-      Text(tr('Код действует %s').replaceAll('%s', '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'),
+      Text(fmt(tr('Код действует %d:%s'), [seconds ~/ 60, (seconds % 60).toString().padLeft(2, '0')]),
           style: GText.caption.copyWith(fontSize: 13)),
       const SizedBox(height: GSpace.l),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -451,7 +450,7 @@ class _PairingPanelState extends State<PairingPanel> {
             ),
           ]),
           const SizedBox(height: GSpace.l),
-          Text(tr('С «%s» теперь одна библиотека: история, «Буду смотреть» и озвучки.').replaceAll('%s', _linkedWith!),
+          Text(fmt(tr('С «%s» теперь одна библиотека: история, «Буду смотреть» и озвучки.'), [_linkedWith!]),
               style: GText.body.copyWith(fontSize: 16)),
           const SizedBox(height: GSpace.l),
           GButton(tr('Готово'), onTap: () {

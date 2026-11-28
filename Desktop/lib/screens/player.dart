@@ -159,12 +159,20 @@ class _GrainControlsState extends State<GrainControls> {
             _scheduleHide();
           })),
       _player.stream.buffering.listen((v) => setState(() => _buffering = v)),
-      _player.stream.position.listen((v) => setState(() => _position = v)),
+      _player.stream.position.listen((v) => setState(() {
+            _position = v;
+            if (v > Duration.zero) _error = null;
+          })),
       _player.stream.duration.listen((v) => setState(() => _duration = v)),
       _player.stream.buffer.listen((v) => setState(() => _buffer = v)),
       _player.stream.volume.listen((v) => setState(() => _volume = v)),
       _player.stream.rate.listen((v) => setState(() => _rate = v)),
-      _player.stream.error.listen((v) => setState(() => _error = v)),
+      // mpv reports trouble that does not stop playback (no sound device,
+      // a broken subtitle): only an error before the first frame is fatal.
+      _player.stream.error.listen((v) {
+        debugPrint('mpv: $v');
+        if (_player.state.position == Duration.zero) setState(() => _error = v);
+      }),
       _player.stream.completed.listen((done) {
         if (done) _setVisible(true);
       }),
@@ -326,7 +334,7 @@ class _GrainControlsState extends State<GrainControls> {
       Clipboard.setData(ClipboardData(text: widget.request.url.toString()));
       showToast(context, tr('Видеоплеер не найден, ссылка скопирована'));
     } else {
-      showToast(context, tr('Фильм открыт в %s').replaceAll('%s', name));
+      showToast(context, fmt(tr('Фильм открыт в %s'), [name]));
     }
   }
 

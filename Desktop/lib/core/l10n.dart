@@ -1,5 +1,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'apple_strings.g.dart';
+
 /// Interface language. Russian is the source language, like in the Apple
 /// apps; English is the translation. Chosen once from the system locale.
 enum Lang { ru, en }
@@ -37,10 +39,19 @@ String plural(int n, String one, String few, String many, {required String en, r
   return '$n $word';
 }
 
-/// Translated string: Russian is the key, English the value.
+/// Fills %s / %d in order, like Swift fills %@ / %lld:
+/// `fmt(tr('Сезон %d · Серия %d'), [1, 3])`.
+String fmt(String template, List<Object> args) {
+  var i = 0;
+  return template.replaceAllMapped(RegExp('%[sd]'), (m) => i < args.length ? '${args[i++]}' : m[0]!);
+}
+
+/// Translated string: Russian is the key. The texts come from the Apple
+/// apps' catalog first (apple_strings.g.dart), so every platform says the
+/// same; Desktop's own strings fill the rest.
 String tr(String ru) {
-  if (L10n.isRu) return ru;
-  return _en[ru] ?? ru;
+  if (L10n.isRu) return appleRu[ru] ?? ru;
+  return appleEn[ru] ?? _en[ru] ?? ru;
 }
 
 const _en = <String, String>{
@@ -223,6 +234,58 @@ const _en = <String, String>{
   'Перевод и качество': 'Audio and quality',
   'Лучшая': 'Best',
   'Серии': 'Episodes',
+  'Под настроение': 'For the mood',
+  'Уютный вечер': 'Cosy evening',
+  'Адреналин': 'Adrenaline',
+  'Мозговынос': 'Mind-benders',
+  'Шедевры': 'Masterpieces',
+  'Страшно': 'Scary',
+  'Корейская волна': 'Korean wave',
+  'Аниме': 'Anime',
+  'Наше кино': 'Russian cinema',
+  'Ностальгия 90-х': '90s nostalgia',
+  'Фильм вечера': 'Film of the evening',
+  'Что посмотреть?': 'What to watch?',
+  'Крутим барабан…': 'Spinning…',
+  'Не можете выбрать — доверьтесь барабану.': 'Can’t decide? Trust the drum.',
+  'Крутить': 'Spin',
+  'Открыть': 'Open',
+  'Сегодня в трендах': 'Trending today',
+  'Подборка': 'Selection',
+  'Сбросить': 'Reset',
+  'Показать': 'Show',
+  'Что': 'What',
+  'Годы': 'Years',
+  'Рейтинг': 'Rating',
+  'Страна': 'Country',
+  'Сортировка': 'Sort',
+  'Новинки': 'New',
+  'Классика': 'Classics',
+  'Россия': 'Russia',
+  'США': 'USA',
+  'Великобритания': 'UK',
+  'Корея': 'Korea',
+  'Япония': 'Japan',
+  'Франция': 'France',
+  'Испания': 'Spain',
+  'Турция': 'Turkey',
+  'Популярные': 'Popular',
+  'С высоким рейтингом': 'Top rated',
+  'Свежие': 'Latest',
+  'Фильмы и сериалы': 'Movies and series',
+  'Каталог не ответил': 'The catalog did not answer',
+  'Ничего не нашлось. Попробуйте ослабить условия.': 'Nothing found. Try looser conditions.',
+  'от': 'from',
+  'Записи с экрана кинотеатра': 'Cam recordings',
+  'Раздавать при просмотре': 'Share while watching',
+  'Хранилище': 'Storage',
+  'Кэш': 'Cache',
+  'Очистить кэш': 'Clear cache',
+  'Фрагменты для быстрого запуска и перемотки. Остановленный просмотр начинается с места без повторной загрузки.':
+      'Pieces for a quick start and seeking. A stopped film resumes without loading again.',
+  'Без ограничения': 'No limit',
+  'Full HD, сериалы': 'Full HD, series',
+  'Full HD, фильмы': 'Full HD, movies',
   'Не удалось воспроизвести видео': 'Could not play the video',
   'Открыть в другом плеере': 'Open in another player',
   'Видеоплеер не найден, ссылка скопирована': 'No video player found, link copied',

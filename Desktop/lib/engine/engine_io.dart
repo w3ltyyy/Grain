@@ -63,7 +63,36 @@ Future<void> _killStale() async {
   } catch (_) {}
 }
 
-Future<StartedEngine> start() async {
+String get cachePathOrEmpty => cachePath;
+
+String get cachePath => '$_engineDirectory${Platform.pathSeparator}cache';
+
+/// Bytes in the engine's cache folder.
+Future<int> cacheBytes() async {
+  final dir = Directory(cachePath);
+  if (!await dir.exists()) return 0;
+  var total = 0;
+  await for (final entity in dir.list(recursive: true, followLinks: false)) {
+    if (entity is File) {
+      try {
+        total += await entity.length();
+      } catch (_) {}
+    }
+  }
+  return total;
+}
+
+Future<void> clearCache() async {
+  final dir = Directory(cachePath);
+  if (!await dir.exists()) return;
+  await for (final entity in dir.list(followLinks: false)) {
+    try {
+      await entity.delete(recursive: true);
+    } catch (_) {}
+  }
+}
+
+Future<StartedEngine> start({bool upload = true}) async {
   final binary = binaryPath;
   if (binary == null) throw const EngineException('engine binary not found');
   await Directory(_engineDirectory).create(recursive: true);
@@ -90,9 +119,8 @@ Future<StartedEngine> start() async {
   while (DateTime.now().isBefore(deadline)) {
     try {
       final version = await client.echo();
-      final cache = '$_engineDirectory${Platform.pathSeparator}cache';
-      await Directory(cache).create(recursive: true);
-      await client.applySettings(TorrServerClient.desktopSettings(cache));
+      await Directory(cachePath).create(recursive: true);
+      await client.applySettings(TorrServerClient.desktopSettings(cachePath, upload: upload));
       _watchExit();
       await _watchdog(process.pid);
       return StartedEngine(client, version);

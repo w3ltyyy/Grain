@@ -36,7 +36,7 @@ class Engine extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final started = await impl.start();
+      final started = await impl.start(upload: uploadEnabled());
       client = started.client;
       version = started.version;
       state = EngineState.running;
@@ -48,6 +48,26 @@ class Engine extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+  }
+
+  /// Whether to give back while watching; set by the app's settings.
+  static bool Function() uploadEnabled = () => true;
+
+  /// Settings changed: tell the running engine.
+  Future<void> applySettings() async {
+    final client = this.client;
+    if (client == null || state != EngineState.running) return;
+    try {
+      await client.applySettings(TorrServerClient.desktopSettings(impl.cachePathOrEmpty, upload: uploadEnabled()));
+    } catch (_) {}
+  }
+
+  Future<int> cacheBytes() => impl.cacheBytes();
+
+  /// Clears the cache; the engine is stopped first so no file is in use.
+  Future<void> clearCache() async {
+    if (state == EngineState.running) await stop();
+    await impl.clearCache();
   }
 
   Future<void> stop() async {

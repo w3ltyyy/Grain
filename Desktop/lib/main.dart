@@ -21,6 +21,7 @@ Future<void> main() async {
 Future<void> bootstrap() async {
   MediaKit.ensureInitialized();
   await AppSettings.instance.load();
+  Engine.uploadEnabled = () => AppSettings.instance.shareUpload;
   await Library.instance.load();
   await LibrarySync.instance.load();
 }
