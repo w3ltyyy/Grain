@@ -139,6 +139,16 @@ class TitleDetails {
   });
 }
 
+class Episode {
+  final int number;
+  final String name;
+  final String overview;
+  final String? stillPath;
+  final int? runtime;
+  final String? airDate;
+  const Episode({required this.number, required this.name, this.overview = '', this.stillPath, this.runtime, this.airDate});
+}
+
 class Trailer {
   final String key;
   final String name;

@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   http: ^1.2.2
+  xml: ^7.1.0
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

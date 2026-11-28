@@ -14,6 +14,8 @@ class L10n {
 
   static bool get isRu => lang == Lang.ru;
 
+  static Lang get systemLang => PlatformDispatcher.instance.locale.languageCode == 'ru' ? Lang.ru : Lang.en;
+
   /// TMDB language for catalog requests.
   static String get tmdbLanguage => isRu ? 'ru-RU' : 'en-US';
 
@@ -138,4 +140,87 @@ const _en = <String, String>{
   'Ток-шоу': 'Talk show',
   'Мыльная опера': 'Soap',
   'Телефильм': 'TV movie',
+  'Источники': 'Sources',
+  'Синхронизация': 'Sync',
+  'Библиотека': 'Library',
+  'Просмотр': 'Watching',
+  'Движок': 'Engine',
+  'Состояние': 'Status',
+  'Оформление': 'Appearance',
+  'Язык': 'Language',
+  'Приложение': 'App',
+  'О приложении': 'About',
+  'Не добавлены': 'None added',
+  'Максимальный размер': 'Maximum size',
+  'Без ограничений': 'No limit',
+  'ГБ': 'GB',
+  'МБ': 'MB',
+  'мс': 'ms',
+  'Работает': 'Running',
+  'Запускается': 'Starting',
+  'Не запустился': 'Failed to start',
+  'Недоступен': 'Unavailable',
+  'Запустится при просмотре': 'Starts when you watch',
+  'Как в системе': 'System',
+  'Новый источник': 'New source',
+  'Адрес': 'Address',
+  'Ключ доступа, если требуется': 'Access key, if required',
+  'Добавить': 'Add',
+  'Как добавить': 'How to add',
+  'Проверяем': 'Checking',
+  'Отвечает': 'Responding',
+  'Не отвечает': 'Not responding',
+  'Проверить': 'Check',
+  'Удалить': 'Remove',
+  'Закрыть': 'Close',
+  'Отмена': 'Cancel',
+  'Сайт': 'Website',
+  'Ссылка скопирована': 'Link copied',
+  'Grain не содержит и не распространяет материалы. Используйте источники и материалы, на которые у вас есть права.':
+      'Grain does not host or distribute any content. Use sources and content you have the rights to.',
+  'Раздачи тяжелее Grain сам не выбирает. Вручную их можно выбрать в «Перевод и качество».':
+      'Grain will not pick heavier releases by itself. You can still choose them in “Audio and quality”.',
+  'Кинотеатр для Windows и Linux: каталог, свои источники и встроенный торрент-движок. Открытый код, GPL-3.0.':
+      'A cinema for Windows and Linux: catalog, your own sources and a built-in torrent engine. Open source, GPL-3.0.',
+  'Откройте Jackett, скопируйте адрес из строки браузера (обычно http://адрес-компьютера:9117) и API Key в правом верхнем углу.':
+      'Open Jackett, copy the address from the browser bar (usually http://computer-address:9117) and the API Key in the top right corner.',
+  'В Prowlarr откройте индексатор → Torznab, скопируйте адрес вида http://адрес:9696/1/api и API Key из настроек.':
+      'In Prowlarr open an indexer → Torznab, copy an address like http://address:9696/1/api and the API Key from Settings.',
+  'Вставьте ссылку на дополнение — она заканчивается на manifest.json. Ключ не нужен.':
+      'Paste the add-on link — it ends with manifest.json. No key needed.',
+  'Вставьте адрес сервера JacRed. Ключ нужен, только если сервер закрытый.':
+      'Paste the JacRed server address. A key is needed only for a private server.',
+  'Источник не отвечает': 'The source is not responding',
+  'Источник не принял ключ доступа': 'The source rejected the access key',
+  'Источник ответил ошибкой': 'The source returned an error',
+  'Источник вернул ответ в неизвестном формате': 'The source answered in an unknown format',
+  'Некорректный адрес': 'Invalid address',
+  'Неверный ключ доступа': 'Wrong access key',
+  'Формат не распознан. Поддерживаются JacRed, Torznab и дополнения Stremio':
+      'Format not recognized. JacRed, Torznab and Stremio add-ons are supported',
+  'Адрес не отвечает': 'The address is not responding',
+  'Дубляж': 'Dub',
+  'Многоголосый': 'Multi-voice',
+  'Авторский': 'Single voice',
+  'Любительский': 'Amateur',
+  'Оригинал': 'Original',
+  'Озвучка не указана': 'Audio not specified',
+  'Добавьте источник в настройках': 'Add a source in Settings',
+  'Раздачи не нашлись': 'No releases found',
+  'Раздачи не отвечают. Попробуйте позже или выберите другую': 'The releases are not responding. Try later or pick another one',
+  'Встроенный движок недоступен в этой сборке': 'The built-in engine is not available in this build',
+  'Движок не запустился': 'The engine failed to start',
+  'Фильм открыт в %s': 'Opened in %s',
+  'Видеоплеер не найден. Установите mpv или VLC, или откройте ссылку в своём плеере':
+      'No video player found. Install mpv or VLC, or open the link in your player',
+  'Встроенный плеер появится в следующей версии': 'The built-in player is coming in the next version',
+  'Ищем раздачи': 'Searching releases',
+  'Выбираем лучшую': 'Picking the best one',
+  'Подключаемся': 'Connecting',
+  'Набираем начало': 'Buffering',
+  'Открыть ещё раз': 'Open again',
+  'Скопировать ссылку': 'Copy link',
+  'Перевод и качество': 'Audio and quality',
+  'Лучшая': 'Best',
+  'Серии': 'Episodes',
 };

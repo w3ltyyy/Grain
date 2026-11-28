@@ -9,7 +9,9 @@ import '../data/models.dart';
 import '../data/tmdb.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'settings.dart';
 import 'shell.dart';
+import 'watch.dart';
 
 /// Opens a title: the new screen fades in and settles from a slightly
 /// smaller scale, the previous one dims behind it.
@@ -65,6 +67,12 @@ class _TitleScreenState extends State<TitleScreen> {
     _scroll.dispose();
     super.dispose();
   }
+
+  /// A series starts from its first episode until history arrives.
+  EpisodeTarget? _firstEpisode(TitleDetails details) =>
+      details.summary.kind == MediaKind.tv && details.seasons.isNotEmpty ? EpisodeTarget(details.seasons.first.number, 1) : null;
+
+  void _watch(TitleDetails details) => startWatching(context, details, target: _firstEpisode(details));
 
   void _soon() => showToast(context, tr('Плеер появится в следующей версии'));
 
@@ -181,7 +189,7 @@ class _TitleScreenState extends State<TitleScreen> {
                     icon: Icons.play_arrow_rounded,
                     variant: _tint == null ? GButtonVariant.primary : GButtonVariant.tinted,
                     tint: _tint,
-                    onTap: _soon,
+                    onTap: details == null ? null : () => _watch(details),
                   ),
                   const SizedBox(width: GSpace.s),
                   ActionGroup([
@@ -196,7 +204,7 @@ class _TitleScreenState extends State<TitleScreen> {
                 ]),
                 const SizedBox(height: GSpace.l),
                 Pressable(
-                  onTap: _soon,
+                  onTap: details == null ? null : () => chooseRelease(context, details, target: _firstEpisode(details)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(tr('Выбрать перевод и качество'),
                         style: GText.callout.copyWith(color: GColor.onImageSecondary, fontWeight: FontWeight.w500)),
@@ -296,7 +304,11 @@ class _TitleScreenState extends State<TitleScreen> {
           title: tr('Сезоны'),
           height: PosterCard.heightFor(GSize.posterSmall),
           itemCount: details.seasons.length,
-          itemBuilder: (context, i) => _SeasonCard(details.seasons[i], fallback: details.summary.posterPath),
+          itemBuilder: (context, i) => _SeasonCard(
+            details.seasons[i],
+            fallback: details.summary.posterPath,
+            onTap: () => showPanel(context, (_) => _EpisodesPanel(details: details, season: details.seasons[i])),
+          ),
         ),
         gap,
       ],
@@ -541,13 +553,17 @@ class _CastTile extends StatelessWidget {
 class _SeasonCard extends StatelessWidget {
   final SeasonSummary season;
   final String? fallback;
-  const _SeasonCard(this.season, {this.fallback});
+  final VoidCallback? onTap;
+  const _SeasonCard(this.season, {this.fallback, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: GSize.posterSmall,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Pressable(
+        onTap: onTap,
+        hoverScale: 1.03,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(
           aspectRatio: 2 / 3,
           child: ClipRRect(
@@ -559,6 +575,84 @@ class _SeasonCard extends StatelessWidget {
         Text('${tr('Сезон')} ${season.number}', style: GText.cardTitle),
         Text(plural(season.episodeCount, 'серия', 'серии', 'серий', en: 'episode', enMany: 'episodes'), style: GText.caption.copyWith(color: GColor.textTertiary)),
       ]),
+      ),
+    );
+  }
+}
+
+/// A season's episodes: press one to watch it.
+class _EpisodesPanel extends StatefulWidget {
+  final TitleDetails details;
+  final SeasonSummary season;
+  const _EpisodesPanel({required this.details, required this.season});
+
+  @override
+  State<_EpisodesPanel> createState() => _EpisodesPanelState();
+}
+
+class _EpisodesPanelState extends State<_EpisodesPanel> {
+  late final Future<List<Episode>> _episodes = Tmdb.instance.season(widget.details.summary.id, widget.season.number);
+
+  @override
+  Widget build(BuildContext context) {
+    return Panel(
+      title: '${tr('Сезон')} ${widget.season.number}',
+      width: 720,
+      child: FutureBuilder<List<Episode>>(
+        future: _episodes,
+        builder: (context, snapshot) {
+          final episodes = snapshot.data;
+          if (episodes == null) {
+            return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: GColor.textSecondary)));
+          }
+          return Column(children: [
+            for (final episode in episodes)
+              Hover(builder: (context, hovering) {
+                return Pressable(
+                  pressedScale: 0.99,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    startWatching(context, widget.details, target: EpisodeTarget(widget.season.number, episode.number));
+                  },
+                  child: AnimatedContainer(
+                    duration: GMotion.fast,
+                    padding: const EdgeInsets.all(8),
+                    margin: const EdgeInsets.only(bottom: 4),
+                    decoration: BoxDecoration(
+                      color: hovering ? GColor.raised : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(GRadius.m),
+                    ),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(GRadius.s),
+                        child: SizedBox(
+                          width: 168,
+                          height: 94,
+                          child: Stack(fit: StackFit.expand, children: [
+                            RemoteImage(Tmdb.instance.image(episode.stillPath, ImageSize.still)),
+                            if (hovering)
+                              const ColoredBox(
+                                color: Color(0x66000000),
+                                child: Icon(Icons.play_arrow_rounded, size: 34, color: GColor.onImage),
+                              ),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${episode.number}. ${episode.name}', style: GText.headline.copyWith(fontSize: 15), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 4),
+                          Text(episode.overview, maxLines: 3, overflow: TextOverflow.ellipsis, style: GText.callout),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                );
+              }),
+          ]);
+        },
+      ),
     );
   }
 }

@@ -1,14 +1,48 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:material_ui/material_ui.dart';
 
+import 'core/l10n.dart';
+import 'engine/engine.dart';
+import 'screens/settings.dart';
 import 'screens/shell.dart';
 import 'ui/tokens.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppSettings.instance.load();
   runApp(const GrainApp());
 }
 
-class GrainApp extends StatelessWidget {
+class GrainApp extends StatefulWidget {
   const GrainApp({super.key});
+
+  @override
+  State<GrainApp> createState() => _GrainAppState();
+}
+
+class _GrainAppState extends State<GrainApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.instance.addListener(_changed);
+    // The engine goes away with the window.
+    _lifecycle = AppLifecycleListener(onExitRequested: () async {
+      await Engine.instance.stop();
+      return AppExitResponse.exit;
+    });
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    AppSettings.instance.removeListener(_changed);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +70,8 @@ class GrainApp extends StatelessWidget {
           textStyle: GText.caption.copyWith(color: GColor.textPrimary),
         ),
       ),
-      home: const Shell(),
+      // A new language rebuilds every screen.
+      home: Shell(key: ValueKey(L10n.lang)),
     );
   }
 }

@@ -2,7 +2,7 @@
 
 Grain for Windows and Linux, written in Flutter. The goal is the same app as Grain for Mac: the same screens, design and behavior.
 
-> **Status: early skeleton.** The catalog, title pages and search work. The built-in engine, sources, player, profiles and sync come next.
+> **Status: early.** Catalog, title pages, search, sources (Jackett, Prowlarr, Stremio, JacRed) and the built-in engine work. Until Grain's own player arrives, the stream opens in mpv, VLC or IINA. Profiles and sync come next.
 
 ## Run
 
@@ -16,6 +16,10 @@ tool/run.sh build linux
 
 On Linux install the build dependencies first: `clang cmake ninja-build pkg-config libgtk-3-dev`.
 
+The engine binary is looked up next to the executable (`torrserver.exe` on Windows, `lib/torrserver` on Linux), in `GRAIN_TORRSERVER`, or — on a Mac — in `GrainKit/Frameworks/TorrServer-macOS` of this repository. `GRAIN_OPEN=movie:10378` opens a title on start.
+
+Live checks against a real source (not run on CI): `flutter test test/live_sources_test.dart --dart-define=LIVE_SOURCE=<address>`.
+
 Builds for Windows and Linux are made by the **Desktop** workflow on every change in this folder and attached to the run as artifacts.
 
 ## Layout
@@ -25,12 +29,15 @@ Builds for Windows and Linux are made by the **Desktop** workflow on every chang
 | `lib/core` | Build settings, interface language, keyboard layout fix for search |
 | `lib/data` | TMDB client with the same fallback routes as the Apple apps, models |
 | `lib/ui` | Design tokens (colors, spacing, type) and shared widgets |
-| `lib/screens` | Window shell with the dock, Home, Title, Search, Profile |
+| `lib/sources` | User sources: address detection, JacRed, Torznab, Stremio |
+| `lib/release` | Release name parsing and ranking (voice, resolution, source, health, size) |
+| `lib/engine` | Built-in TorrServer: process, settings, stream URLs |
+| `lib/screens` | Window shell with the dock, Home, Title, Search, Settings, preparation screen |
 
 ## Roadmap
 
 1. Skeleton: window, catalog, title page, search — **done**
-2. Sources (Jackett, Prowlarr, Stremio, JacRed) and the built-in TorrServer engine
+2. Sources (Jackett, Prowlarr, Stremio, JacRed) and the built-in TorrServer engine — **done**
 3. Player on mpv (media_kit): MKV, HDR, audio tracks, subtitles
 4. Profiles, history, watchlist and end-to-end encrypted sync with iPhone and Mac
 5. Downloads, settings, installers for Windows and Linux

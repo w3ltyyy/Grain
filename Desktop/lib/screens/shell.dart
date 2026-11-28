@@ -1,7 +1,9 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/env.dart';
 import '../core/l10n.dart';
 import '../data/models.dart';
 import '../ui/tokens.dart';
@@ -9,6 +11,7 @@ import '../ui/widgets.dart';
 import 'home.dart';
 import 'profile.dart';
 import 'search.dart';
+import 'settings.dart';
 import 'title.dart';
 
 enum AppTab { home, search, profile, settings }
@@ -26,10 +29,28 @@ class Shell extends StatefulWidget {
 }
 
 class ShellState extends State<Shell> {
-  AppTab _tab = AppTab.home;
+  /// Survives the rebuild after a language change: settings stay open.
+  static AppTab _remembered = AppTab.home;
+  AppTab _tab = _remembered;
 
   /// The open tab, for screens that react when they come forward.
-  final current = ValueNotifier(AppTab.home);
+  late final current = ValueNotifier(_tab);
+
+  @override
+  void initState() {
+    super.initState();
+    // Development: GRAIN_OPEN=movie:10378 opens a title on start.
+    final open = env('GRAIN_OPEN')?.split(':');
+    if (open != null && open.length == 2 && int.tryParse(open[1]) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => openTitle(MediaSummary(
+            id: int.parse(open[1]),
+            kind: open[0] == 'tv' ? MediaKind.tv : MediaKind.movie,
+            title: '',
+            originalTitle: '',
+            overview: '',
+          )));
+    }
+  }
   final _navigators = {for (final tab in AppTab.values) tab: GlobalKey<NavigatorState>()};
   final _depth = {for (final tab in AppTab.values) tab: 0};
   late final _observers = {for (final tab in AppTab.values) tab: _DepthObserver(() => _changed(tab))};
@@ -45,7 +66,7 @@ class ShellState extends State<Shell> {
       _navigators[tab]!.currentState?.popUntil((route) => route.isFirst);
       return;
     }
-    setState(() => _tab = tab);
+    setState(() => _tab = _remembered = tab);
     current.value = tab;
   }
 
@@ -59,7 +80,7 @@ class ShellState extends State<Shell> {
         AppTab.home => const HomeScreen(),
         AppTab.search => const SearchScreen(),
         AppTab.profile => const ProfileScreen(),
-        AppTab.settings => const SettingsPlaceholder(),
+        AppTab.settings => const SettingsScreen(),
       };
 
   @override
@@ -84,8 +105,9 @@ class ShellState extends State<Shell> {
             ),
           ),
         Positioned(
-          left: 16,
-          top: 14,
+          // On macOS the window buttons sit in the corner: step aside.
+          left: defaultTargetPlatform == TargetPlatform.macOS ? 92 : 16,
+          top: defaultTargetPlatform == TargetPlatform.macOS ? 8 : 14,
           child: AnimatedOpacity(
             opacity: depth > 0 ? 1 : 0,
             duration: GMotion.base,
@@ -233,20 +255,6 @@ class Wordmark extends StatelessWidget {
         fontFamily: 'Inter', fontSize: size, fontWeight: FontWeight.w900,
         letterSpacing: -0.6, color: GColor.textPrimary,
       ),
-    );
-  }
-}
-
-/// Settings come with the engine and sources in the next stage.
-class SettingsPlaceholder extends StatelessWidget {
-  const SettingsPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return EmptyState(
-      icon: Icons.settings_outlined,
-      title: tr('Настройки'),
-      message: tr('Скоро'),
     );
   }
 }

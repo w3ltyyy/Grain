@@ -60,6 +60,23 @@ jobs:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
         run: flutter build ${{ matrix.platform }} --release --dart-define=TMDB_TOKEN="$TMDB_TOKEN"
 
+      # The engine: the same TorrServer version as the Apple apps
+      # (GrainKit/Frameworks/fetch.sh), next to the app's executable.
+      - name: Engine
+        shell: bash
+        working-directory: .
+        run: |
+          VERSION="$(grep -o 'MatriX\.[0-9.]*' GrainKit/Frameworks/fetch.sh | head -1)"
+          echo "TorrServer $VERSION"
+          BASE="https://github.com/YouROK/TorrServer/releases/download/$VERSION"
+          if [[ "${{ matrix.platform }}" == "windows" ]]; then
+            curl -fSL -o "${{ matrix.output }}/torrserver.exe" "$BASE/TorrServer-windows-amd64.exe"
+          else
+            mkdir -p "${{ matrix.output }}/lib"
+            curl -fSL -o "${{ matrix.output }}/lib/torrserver" "$BASE/TorrServer-linux-amd64"
+            chmod +x "${{ matrix.output }}/lib/torrserver"
+          fi
+
       - name: Artifact
         uses: actions/upload-artifact@v4
         with:

@@ -577,7 +577,8 @@ class GenreChoice {
   final Color tint;
   const GenreChoice(this.name, this.icon, this.movieId, this.showId, this.tint);
 
-  static final all = [
+  /// A getter: names follow the interface language when it changes.
+  static List<GenreChoice> get all => [
     GenreChoice(tr('Боевики'), Icons.local_fire_department_rounded, 28, 10759, const Color(0xFFF43F5E)),
     GenreChoice(tr('Комедии'), Icons.sentiment_very_satisfied_rounded, 35, 35, const Color(0xFFF59E0B)),
     GenreChoice(tr('Фантастика'), Icons.auto_awesome_rounded, 878, 10765, const Color(0xFF8A5CF6)),

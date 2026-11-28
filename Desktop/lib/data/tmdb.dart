@@ -195,6 +195,21 @@ class Tmdb {
     );
   }
 
+  Future<List<Episode>> season(int showId, int number) async {
+    final raw = await _get('tv/$showId/season/$number');
+    return (raw['episodes'] as List? ?? const [])
+        .cast<Map<String, dynamic>>()
+        .map((e) => Episode(
+              number: e['episode_number'] as int? ?? 0,
+              name: e['name'] as String? ?? '',
+              overview: e['overview'] as String? ?? '',
+              stillPath: e['still_path'] as String?,
+              runtime: e['runtime'] as int?,
+              airDate: e['air_date'] as String?,
+            ))
+        .toList();
+  }
+
   final _logos = <String, String?>{};
 
   /// The title's logo for the showcase: interface language first, then English.

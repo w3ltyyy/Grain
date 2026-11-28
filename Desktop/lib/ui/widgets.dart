@@ -178,8 +178,8 @@ class GButton extends StatelessWidget {
         height: height,
         padding: EdgeInsets.symmetric(horizontal: variant == GButtonVariant.plain ? 14 : (size == GButtonSize.large ? 24 : 16)),
         decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(height / 2)),
-        alignment: Alignment.center,
-        child: content,
+        // Hugs its label: a button in a wide column should not stretch.
+        child: Center(widthFactor: 1, child: content),
       ),
     );
   }
