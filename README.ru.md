@@ -8,6 +8,7 @@
 Каталог, собственные источники, встроенный торрент-движок и плеер в одном приложении.
 
 [![Скачать](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-1f1f22?style=flat-square&logo=github)](../../releases/latest)
+[![Website](https://img.shields.io/badge/grained.space-1f1f22?style=flat-square&logo=safari)](https://grained.space)
 ![iOS 18+](https://img.shields.io/badge/iOS-18%2B-1f1f22?style=flat-square&logo=apple)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
@@ -16,7 +17,7 @@
 
 [English](README.md) · **Русский**
 
-[Скачать](https://grained.space) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md) · [Telegram](https://t.me/GrainAppHub)
+[Сайт](https://grained.space) · [Скачать](https://grained.space/#download) · [Установка](docs/ru/install.md) · [Добавить источник](docs/ru/sources.md) · [Вопросы](docs/ru/faq.md) · [Telegram](https://t.me/GrainAppHub)
 
 <img src="docs/images/cover-ru.webp" width="900" alt="Grain на Mac и iPhone">
 

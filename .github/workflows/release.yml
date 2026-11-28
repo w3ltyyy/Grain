@@ -1,10 +1,11 @@
-# Сборка релиза: тесты, IPA для iPhone и приложение для Mac.
+# Release build: tests, the iPhone IPA and the Mac app.
 #
-# Запускается тегом версии (`git tag v0.2 && git push origin v0.2`) или
-# вручную во вкладке Actions. По тегу сборки выкладываются релизом — оттуда
-# их забирает автообновление Mac-версии. На каждый пуш не запускается:
-# у приватного репозитория минуты macOS в десять раз дороже обычных.
-name: Релиз
+# Runs on a version tag (`git tag v0.2 && git push origin v0.2`) or manually
+# from the Actions tab. For a tag the builds are published as a release —
+# Mac auto-update picks them up from there. If the release for the tag
+# already exists (it was published from a local build), there is nothing
+# to do and the build is skipped.
+name: Release
 
 on:
   push:
@@ -19,21 +20,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+    steps:
+      - name: Release already published?
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME is already published — skipping the build."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.published != 'true'
     runs-on: macos-26
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
-      - name: Самый новый Xcode
+      - name: Latest Xcode
         run: |
           XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      # Фреймворки плеера и движка — полгигабайта: качаются один раз и
-      # лежат в кэше, пока не поменялся скрипт с их версиями.
-      - name: Кэш фреймворков
+      # Player and engine frameworks are half a gigabyte: downloaded once and
+      # cached until the script with their versions changes.
+      - name: Framework cache
         uses: actions/cache@v4
         with:
           path: |
@@ -43,18 +63,18 @@ jobs:
             GrainKit/Frameworks/TorrServer-macOS
           key: frameworks-${{ hashFiles('GrainKit/Frameworks/fetch.sh') }}
 
-      - name: Фреймворки
+      - name: Frameworks
         run: GrainKit/Frameworks/fetch.sh
 
-      - name: XcodeGen и ldid
+      - name: XcodeGen and ldid
         run: brew install xcodegen ldid
 
-      - name: Ключи
+      - name: Keys
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
         run: printf 'TMDB_READ_TOKEN = %s\n' "$TMDB_TOKEN" > App/Config/Secrets.xcconfig
 
-      - name: Версия
+      - name: Version
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
@@ -63,16 +83,16 @@ jobs:
           fi
           echo "CURRENT_PROJECT_VERSION=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      - name: Тесты
+      - name: Tests
         run: cd GrainKit && swift test
 
-      - name: IPA для iPhone
+      - name: iPhone IPA
         run: scripts/build-ipa.sh
 
-      - name: Приложение для Mac
+      - name: Mac app
         run: scripts/build-mac.sh
 
-      - name: Сборки к запуску
+      - name: Build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: grain-${{ env.MARKETING_VERSION }}
@@ -81,10 +101,16 @@ jobs:
             build/Grain-mac.zip
           retention-days: 14
 
-      - name: Релиз
+      # Checked again: a local release may have been published while this
+      # build was running.
+      - name: Release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/Grain.ipa build/Grain-mac.zip \
-            --title "Grain ${MARKETING_VERSION}" --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME was published meanwhile — leaving it as is."
+          else
+            gh release create "$GITHUB_REF_NAME" build/Grain.ipa build/Grain-mac.zip \
+              --title "Grain ${MARKETING_VERSION}" --generate-notes
+          fi

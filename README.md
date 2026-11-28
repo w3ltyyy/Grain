@@ -8,6 +8,7 @@
 Catalog, your own sources, a built-in torrent engine, and a player in one app.
 
 [![Download](https://img.shields.io/badge/Download-1f1f22?style=flat-square&logo=github)](../../releases/latest)
+[![Website](https://img.shields.io/badge/grained.space-1f1f22?style=flat-square&logo=safari)](https://grained.space)
 ![iOS 18+](https://img.shields.io/badge/iOS-18%2B-1f1f22?style=flat-square&logo=apple)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-1f1f22?style=flat-square&logo=apple)
 ![Swift 6](https://img.shields.io/badge/Swift-6-1f1f22?style=flat-square&logo=swift)
@@ -16,7 +17,7 @@ Catalog, your own sources, a built-in torrent engine, and a player in one app.
 
 **English** · [Русский](README.ru.md)
 
-[Download](https://grained.space) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md) · [Telegram](https://t.me/GrainAppHub)
+[Website](https://grained.space) · [Download](https://grained.space/#download) · [Install](docs/en/install.md) · [Add a source](docs/en/sources.md) · [FAQ](docs/en/faq.md) · [Telegram](https://t.me/GrainAppHub)
 
 <img src="docs/images/cover-en.webp" width="900" alt="Grain on Mac and iPhone">
 
