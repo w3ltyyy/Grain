@@ -56,6 +56,10 @@ class _TitleScreenState extends State<TitleScreen> {
   void initState() {
     super.initState();
     _library.addListener(_changed);
+    // The search starts now: by the time Watch is pressed it is done.
+    _details.then((details) {
+      if (mounted) prefetchOptions(details);
+    }, onError: (_) {});
     final url = _tmdb.image(widget.item.backdropPath, ImageSize.backdrop);
     if (url != null) {
       frameTint(url).then((tint) {
@@ -75,24 +79,44 @@ class _TitleScreenState extends State<TitleScreen> {
     super.dispose();
   }
 
-  EpisodeTarget? _firstEpisode(TitleDetails details) => nextTarget(details);
+  String? _searching;
+  String? _watchError;
 
-  void _watch(TitleDetails details) => startWatching(context, details, target: nextTarget(details));
+  void _watchState(String? searching, String? error) {
+    if (!mounted) return;
+    setState(() {
+      _searching = searching;
+      _watchError = error;
+    });
+  }
+
+  /// Unfinished: resume with the same release. Otherwise: search, then the
+  /// remembered choice or the sheet.
+  void _watch(TitleDetails details, {bool forceSheet = false}) {
+    if (_searching != null) return;
+    final target = nextTarget(details);
+    final saved = _library.progress(titleKeyOf(widget.item), season: target?.season, episode: target?.episode);
+    if (!forceSheet && saved?.resumePosition != null) {
+      resumeWatching(context, details, target: target);
+      return;
+    }
+    watchTitle(context, details, target: target, forceSheet: forceSheet, tint: _tint, onState: _watchState);
+  }
 
   /// "Watch", "Continue", with the episode for a series.
   String _watchLabel(TitleDetails? details) {
     if (details == null) return tr('Смотреть');
     final target = nextTarget(details);
-    final saved = _library.progress(widget.item.key, season: target?.season, episode: target?.episode);
+    final saved = _library.progress(titleKeyOf(widget.item), season: target?.season, episode: target?.episode);
     final verb = saved?.resumePosition != null ? tr('Продолжить') : tr('Смотреть');
-    return target == null || _library.latest(widget.item.key) == null ? verb : '$verb · S${target.season} E${target.episode}';
+    return target == null ? verb : '$verb S${target.season}E${target.episode}';
   }
 
   /// "42 min left" under the buttons when there is a place to resume.
   String? _remaining(TitleDetails? details) {
     if (details == null) return null;
     final target = nextTarget(details);
-    final saved = _library.progress(widget.item.key, season: target?.season, episode: target?.episode);
+    final saved = _library.progress(titleKeyOf(widget.item), season: target?.season, episode: target?.episode);
     if (saved?.resumePosition == null) return null;
     final minutes = (saved!.remaining / 60).ceil();
     return tr('Осталось %s').replaceAll('%s', minutes >= 60 ? '${minutes ~/ 60} ${tr('ч')} ${minutes % 60} ${tr('мин')}' : '$minutes ${tr('мин')}');
@@ -209,7 +233,7 @@ class _TitleScreenState extends State<TitleScreen> {
                 const SizedBox(height: GSpace.xl),
                 Row(children: [
                   GButton(
-                    _watchLabel(details),
+                    _searching ?? _watchLabel(details),
                     icon: Icons.play_arrow_rounded,
                     variant: _tint == null ? GButtonVariant.primary : GButtonVariant.tinted,
                     tint: _tint,
@@ -229,13 +253,19 @@ class _TitleScreenState extends State<TitleScreen> {
                     (Icons.ios_share_rounded, tr('Скоро'), _soon),
                   ]),
                 ]),
-                if (_remaining(details) case final left?) ...[
+                if (_watchError != null) ...[
+                  const SizedBox(height: GSpace.m),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(_watchError!, style: GText.callout.copyWith(color: GColor.warning, fontWeight: FontWeight.w500)),
+                  ),
+                ] else if (_remaining(details) case final left?) ...[
                   const SizedBox(height: GSpace.m),
                   Text(left, style: GText.callout.copyWith(color: GColor.onImage, fontWeight: FontWeight.w500)),
                 ],
                 const SizedBox(height: GSpace.l),
                 Pressable(
-                  onTap: details == null ? null : () => chooseRelease(context, details, target: _firstEpisode(details)),
+                  onTap: details == null ? null : () => _watch(details, forceSheet: true),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(tr('Выбрать перевод и качество'),
                         style: GText.callout.copyWith(color: GColor.onImageSecondary, fontWeight: FontWeight.w500)),
@@ -643,7 +673,11 @@ class _EpisodesPanelState extends State<_EpisodesPanel> {
                   pressedScale: 0.99,
                   onTap: () {
                     Navigator.of(context).pop();
-                    startWatching(context, widget.details, target: EpisodeTarget(widget.season.number, episode.number));
+                    final target = EpisodeTarget(widget.season.number, episode.number);
+                    final saved = Library.instance.progress(titleKeyOf(widget.details.summary), season: target.season, episode: target.episode);
+                    saved?.resumePosition != null
+                        ? resumeWatching(context, widget.details, target: target)
+                        : watchTitle(context, widget.details, target: target);
                   },
                   child: AnimatedContainer(
                     duration: GMotion.fast,

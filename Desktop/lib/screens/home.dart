@@ -111,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final kind = _kind;
     bool fits(MediaSummary item) =>
         kind == HomeKind.all || (kind == HomeKind.movies) == (item.kind == MediaKind.movie);
-    final continuing = _library.continueWatching().where((c) => fits(c.progress.item)).toList();
+    final continuing = _library.continueWatching().where((c) => fits(c.progress.item!)).toList();
     final later = _library.watchlist.where(fits).toList();
     final rows = <Widget>[
       if (continuing.isNotEmpty) ...[
@@ -734,11 +734,11 @@ class _ContinueCardState extends State<ContinueCard> {
     if (_opening) return;
     setState(() => _opening = true);
     try {
-      final details = await Tmdb.instance.details(progress.item);
+      final details = await Tmdb.instance.details(progress.item!);
       if (!mounted) return;
-      await startWatching(context, details, target: nextTarget(details));
+      resumeWatching(context, details, target: nextTarget(details));
     } catch (_) {
-      if (mounted) widget.onOpen(progress.item);
+      if (mounted) widget.onOpen(progress.item!);
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -754,7 +754,7 @@ class _ContinueCardState extends State<ContinueCard> {
 
   @override
   Widget build(BuildContext context) {
-    final item = progress.item;
+    final item = progress.item!;
     return Hover(builder: (context, hovering) {
       return SizedBox(
         width: ContinueCard.width,

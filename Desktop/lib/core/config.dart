@@ -11,6 +11,9 @@ class Config {
     defaultValue: 'https://tmdb.grained.space',
   );
 
+  /// Sync server (server/sync in this repository), the same as the Apple apps.
+  static const syncUrl = String.fromEnvironment('GRAIN_SYNC_URL', defaultValue: 'https://sync.grained.space/sync/v1/');
+
   static const website = 'https://grained.space';
   static const repository = 'https://github.com/w3ltyyy/Grain';
 }

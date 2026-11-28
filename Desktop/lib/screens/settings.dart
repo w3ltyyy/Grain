@@ -8,6 +8,8 @@ import '../core/l10n.dart';
 import '../core/storage.dart';
 import '../engine/engine.dart';
 import '../sources/sources.dart';
+import '../sync/sync.dart';
+import 'sync_settings.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 
@@ -92,8 +94,8 @@ class Panel extends StatelessWidget {
   }
 }
 
-Future<void> showPanel(BuildContext context, Widget Function(BuildContext) builder) {
-  return showGeneralDialog(
+Future<T?> showPanel<T>(BuildContext context, Widget Function(BuildContext) builder) {
+  return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: tr('Закрыть'),
@@ -130,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _sources.load();
-    for (final listenable in [_sources, _engine, _settings]) {
+    for (final listenable in [_sources, _engine, _settings, LibrarySync.instance]) {
       listenable.addListener(_changed);
     }
   }
@@ -139,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    for (final listenable in [_sources, _engine, _settings]) {
+    for (final listenable in [_sources, _engine, _settings, LibrarySync.instance]) {
       listenable.removeListener(_changed);
     }
     super.dispose();
@@ -169,7 +171,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: _sources.isEmpty ? tr('Не добавлены') : '${_sources.enabled.length}',
           onTap: () => showPanel(context, (_) => const SourcesPanel()),
         ),
-        SettingsRow(icon: Icons.sync_rounded, title: tr('Синхронизация'), value: tr('Скоро')),
+        SettingsRow(
+          icon: Icons.sync_rounded,
+          title: tr('Синхронизация'),
+          value: !LibrarySync.instance.isLinked
+              ? tr('Выключена')
+              : LibrarySync.instance.otherDevices.isEmpty
+                  ? tr('Включена')
+                  : plural(LibrarySync.instance.otherDevices.length + 1, 'устройство', 'устройства', 'устройств',
+                      en: 'device', enMany: 'devices'),
+          onTap: () => showPanel(context, (_) => const SyncPanel()),
+        ),
       ]),
       _Group(tr('Просмотр'), [
         SettingsRow(
@@ -346,7 +358,7 @@ class _SourcesPanelState extends State<SourcesPanel> {
     try {
       final found = await SourceProbe.detect(_address.text, _key.text.trim().isEmpty ? null : _key.text.trim());
       await _store.add(SourceConfig(
-        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+        id: SourceConfig.newId(),
         kind: found.kind,
         name: found.name,
         address: found.address,

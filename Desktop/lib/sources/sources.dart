@@ -8,7 +8,9 @@ import 'package:xml/xml.dart';
 
 import '../core/l10n.dart';
 import '../core/storage.dart';
-import '../release/release.dart';
+import '../release/core.dart';
+import '../release/parser.dart';
+import '../release/ranker.dart';
 
 enum SourceKind {
   jacred('JacRed'),
@@ -30,6 +32,9 @@ class SourceConfig {
   final String? apiKey;
   final bool enabled;
 
+  /// Trackers added to this source's magnets.
+  final List<String> trackers;
+
   const SourceConfig({
     required this.id,
     required this.kind,
@@ -37,17 +42,33 @@ class SourceConfig {
     required this.address,
     this.apiKey,
     this.enabled = true,
+    this.trackers = const [],
   });
+
+  /// A UUID, like the Apple apps: sources are shared between devices.
+  static String newId() {
+    final rng = math.Random.secure();
+    final b = List.generate(16, (_) => rng.nextInt(256));
+    b[6] = (b[6] & 0x0F) | 0x40;
+    b[8] = (b[8] & 0x3F) | 0x80;
+    final hex = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   String get host => Uri.tryParse(address)?.host ?? address;
 
-  SourceConfig copyWith({bool? enabled}) => SourceConfig(
-        id: id, kind: kind, name: name, address: address, apiKey: apiKey, enabled: enabled ?? this.enabled,
+  SourceConfig copyWith({bool? enabled, String? id, String? apiKey}) => SourceConfig(
+        id: id ?? this.id, kind: kind, name: name, address: address, apiKey: apiKey ?? this.apiKey,
+        enabled: enabled ?? this.enabled, trackers: trackers,
       );
+
+  /// In the Apple apps' SourceConfig form; the key travels separately.
+  Map<String, dynamic> toShared() =>
+      {'id': id, 'kind': kind.name, 'name': name, 'address': address, 'isEnabled': enabled, 'trackers': trackers};
 
   Map<String, dynamic> toJson() => {
         'id': id, 'kind': kind.name, 'name': name, 'address': address,
-        if (apiKey != null) 'apiKey': apiKey, 'enabled': enabled,
+        if (apiKey != null) 'apiKey': apiKey, 'enabled': enabled, 'trackers': trackers,
       };
 
   static SourceConfig? fromJson(Map<String, dynamic> json) {
@@ -59,7 +80,8 @@ class SourceConfig {
       name: json['name'] as String? ?? kind.label,
       address: json['address'] as String,
       apiKey: json['apiKey'] as String?,
-      enabled: json['enabled'] as bool? ?? true,
+      enabled: json['enabled'] as bool? ?? json['isEnabled'] as bool? ?? true,
+      trackers: (json['trackers'] as List? ?? const []).whereType<String>().toList(),
     );
   }
 
@@ -88,6 +110,14 @@ class SourceStore extends ChangeNotifier {
   final statuses = <String, SourceStatus>{};
   bool _loaded = false;
 
+  /// When the list last changed: the newer list wins between devices.
+  DateTime? changedAt;
+
+  /// Called after a change worth syncing.
+  VoidCallback? onChange;
+
+  static final _uuid = RegExp(r'^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$');
+
   List<SourceConfig> get all => List.unmodifiable(_sources);
   List<SourceConfig> get enabled => _sources.where((s) => s.enabled).toList();
   bool get isEmpty => _sources.isEmpty;
@@ -99,36 +129,83 @@ class SourceStore extends ChangeNotifier {
     final list = (json?['sources'] as List?) ?? const [];
     _sources
       ..clear()
-      ..addAll(list.whereType<Map<String, dynamic>>().map(SourceConfig.fromJson).whereType<SourceConfig>());
+      ..addAll(list
+          .whereType<Map<String, dynamic>>()
+          .map(SourceConfig.fromJson)
+          .whereType<SourceConfig>()
+          // Ids from before sync become UUIDs.
+          .map((s) => _uuid.hasMatch(s.id) ? s : s.copyWith(id: SourceConfig.newId())));
+    final changed = json?['changedAt'];
+    changedAt = changed is num ? fromAppleDate(changed) : null;
     notifyListeners();
     for (final source in _sources) {
       check(source);
     }
   }
 
-  Future<void> _save() => Storage.write('sources', {'sources': _sources.map((s) => s.toJson()).toList()});
+  Future<void> _save() => Storage.write('sources', {
+        'sources': _sources.map((s) => s.toJson()).toList(),
+        if (changedAt != null) 'changedAt': appleDate(changedAt!),
+      });
+
+  Future<void> _touch() async {
+    changedAt = DateTime.now();
+    notifyListeners();
+    await _save();
+    onChange?.call();
+  }
+
+  /// The list for linked devices, keys included; sealed with the library.
+  Map<String, dynamic>? get shared {
+    final at = changedAt;
+    if (at == null) return null;
+    return {
+      'list': _sources.map((s) => s.toShared()).toList(),
+      'keys': {for (final s in _sources) if (s.apiKey != null && s.apiKey!.isNotEmpty) s.id: s.apiKey},
+      'changedAt': appleDate(at),
+    };
+  }
+
+  /// Another device's list, if it is newer.
+  Future<void> absorbShared(Map other) async {
+    final at = other['changedAt'];
+    if (at is! num || (changedAt != null && !fromAppleDate(at).isAfter(changedAt!))) return;
+    final keys = other['keys'] is Map ? other['keys'] as Map : const {};
+    final list = (other['list'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => SourceConfig.fromJson(m.cast<String, dynamic>()))
+        .whereType<SourceConfig>()
+        .map((s) => s.copyWith(apiKey: keys[s.id] as String?))
+        .toList();
+    _sources
+      ..clear()
+      ..addAll(list);
+    changedAt = fromAppleDate(at);
+    notifyListeners();
+    await _save();
+    for (final source in _sources) {
+      check(source);
+    }
+  }
 
   Future<void> add(SourceConfig source) async {
     _sources.removeWhere((s) => s.address == source.address);
     _sources.add(source);
-    notifyListeners();
-    await _save();
+    await _touch();
     check(source);
   }
 
   Future<void> remove(SourceConfig source) async {
     _sources.removeWhere((s) => s.id == source.id);
     statuses.remove(source.id);
-    notifyListeners();
-    await _save();
+    await _touch();
   }
 
   Future<void> toggle(SourceConfig source) async {
     final index = _sources.indexWhere((s) => s.id == source.id);
     if (index < 0) return;
     _sources[index] = source.copyWith(enabled: !source.enabled);
-    notifyListeners();
-    await _save();
+    await _touch();
   }
 
   /// A real search, timed: "answers" means it found something, not just
@@ -158,11 +235,7 @@ class SourceStore extends ChangeNotifier {
         return <TorrentCandidate>[];
       }
     }));
-    final seen = <String>{};
-    final merged = <TorrentCandidate>[];
-    for (final candidate in lists.expand((l) => l)) {
-      if (seen.add(candidate.infoHash)) merged.add(candidate);
-    }
+    final merged = const Deduplicator()(lists.expand((l) => l).toList());
     return SearchOutcome(merged, errors);
   }
 }
@@ -222,7 +295,7 @@ abstract class Indexer {
 }
 
 final _http = http.Client();
-final _parser = ReleaseParser();
+const _parser = ReleaseParser();
 
 Future<http.Response> _get(Uri url, {Duration timeout = const Duration(seconds: 20)}) async {
   final http.Response response;
@@ -296,24 +369,39 @@ class JacRedIndexer implements Indexer {
 
   TorrentCandidate? _convert(Map<String, dynamic> raw, IndexerQuery query) {
     final magnet = raw['magnet'] as String?;
-    final hash = TorrentCandidate.hashFromMagnet(magnet);
+    final hash = InfoHash.fromMagnet(magnet);
     if (hash == null) return null;
     final title = raw['title'] as String? ?? '';
+    final tracker = Tracker(raw['tracker'] as String? ?? source.name);
     final size = (raw['size'] as num?)?.toInt() ?? 0;
-    final parsed = _parser.parse(title, sizeBytes: size, runtimeMinutes: query.runtimeMinutes, episodeCount: query.isSeries ? null : 1);
-    final seasons = (raw['seasons'] as List?)?.whereType<int>().toList();
-    if (parsed.seasons.isEmpty && seasons != null && seasons.isNotEmpty) parsed.seasons = seasons;
+    final parsed = _parser.parse(title, tracker,
+        hints: ParseHints(sizeBytes: size, runtimeMinutes: query.runtimeMinutes, episodeCount: _episodeCount(title, tracker, query)));
+    // No season in the name: take the one the indexer worked out, or the
+    // release disappears from an episode's list.
+    final known = (raw['seasons'] as List?)?.whereType<int>().where((s) => s >= 1 && s <= 60).toList();
+    if (query.isSeries && parsed.seasons.isEmpty && known != null && known.isNotEmpty) parsed.seasons = known..sort();
     return TorrentCandidate(
       infoHash: hash,
       title: title,
-      tracker: raw['tracker'] as String? ?? source.name,
+      tracker: tracker,
       magnet: magnet!,
       sizeBytes: size,
-      seeders: (raw['sid'] as num?)?.toInt() ?? 0,
-      leechers: (raw['pir'] as num?)?.toInt() ?? 0,
+      seeders: math.max(0, (raw['sid'] as num?)?.toInt() ?? 0),
+      leechers: math.max(0, (raw['pir'] as num?)?.toInt() ?? 0),
+      publishedAt: _jacredDate(raw['createTime'] as String?),
+      pageURL: raw['url'] as String?,
       parsed: parsed,
       sourceName: source.name,
     );
+  }
+
+  /// How many episodes share the size: a pack of five seasons divided by
+  /// one season would give a fivefold bitrate.
+  int? _episodeCount(String title, Tracker tracker, IndexerQuery query) {
+    if (!query.isSeries) return 1;
+    final perSeason = query.episodesInSeason;
+    if (perSeason == null) return null;
+    return perSeason * math.max(1, _parser.parse(title, tracker).seasons.length);
   }
 
   @override
@@ -321,6 +409,12 @@ class JacRedIndexer implements Indexer {
     final found = await _fetch(IndexerQuery.sample.imdbId!);
     if (found.isEmpty) await _fetch(IndexerQuery.sample.originalTitle!);
   }
+}
+
+/// JacRed dates are UTC, with or without the Z.
+DateTime? _jacredDate(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  return DateTime.tryParse(raw.endsWith('Z') ? raw : '${raw}Z');
 }
 
 // MARK: - Torznab
@@ -388,6 +482,9 @@ class TorznabIndexer implements Indexer {
             item.magnet = value;
         }
       }
+      item.page = element.getElement('comments')?.innerText.trim();
+      final date = element.getElement('pubDate')?.innerText.trim();
+      if (date != null) item.published = _rfc822(date);
       item.indexer = element.getElement('jackettindexer')?.innerText.trim() ??
           element.getElement('prowlarrindexer')?.innerText.trim() ??
           element.getElement('indexer')?.innerText.trim();
@@ -446,17 +543,21 @@ class TorznabIndexer implements Indexer {
   }
 
   TorrentCandidate? _convert(_TorznabItem item, IndexerQuery query) {
-    final hash = TorrentCandidate.normalizeHash(item.infoHash) ?? TorrentCandidate.hashFromMagnet(item.magnet);
+    final hash = InfoHash.parse(item.infoHash) ?? InfoHash.fromMagnet(item.magnet);
     if (hash == null) return null;
+    final tracker = Tracker(item.indexer ?? source.name);
     return TorrentCandidate(
       infoHash: hash,
       title: item.title,
-      tracker: item.indexer ?? source.name,
+      tracker: tracker,
       magnet: item.magnet ?? TorrentCandidate.magnetFor(hash, item.title),
       sizeBytes: item.size,
       seeders: math.max(0, item.seeders),
       leechers: math.max(0, item.peers - item.seeders),
-      parsed: _parser.parse(item.title, sizeBytes: item.size, runtimeMinutes: query.runtimeMinutes, episodeCount: query.isSeries ? null : 1),
+      publishedAt: item.published,
+      pageURL: item.page,
+      parsed: _parser.parse(item.title, tracker,
+          hints: ParseHints(sizeBytes: item.size, runtimeMinutes: query.runtimeMinutes, episodeCount: query.isSeries ? null : 1)),
       sourceName: source.name,
     );
   }
@@ -465,6 +566,16 @@ class TorznabIndexer implements Indexer {
   Future<void> ping() async {
     await _fetch(_params(IndexerQuery.sample, IndexerQuery.sample.originalTitle!));
   }
+}
+
+DateTime? _rfc822(String text) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final m = RegExp(r'(\d{1,2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2})').firstMatch(text);
+  if (m == null) return null;
+  final month = months.indexOf(m.group(2)!) + 1;
+  if (month == 0) return null;
+  return DateTime.utc(int.parse(m.group(3)!), month, int.parse(m.group(1)!), int.parse(m.group(4)!), int.parse(m.group(5)!),
+      int.parse(m.group(6)!));
 }
 
 class _TorznabItem {
@@ -476,6 +587,8 @@ class _TorznabItem {
   String? magnet;
   String? download;
   String? indexer;
+  String? page;
+  DateTime? published;
   _TorznabItem(this.title);
 }
 
@@ -534,7 +647,7 @@ class StremioIndexer implements Indexer {
   }
 
   TorrentCandidate? _convert(Map<String, dynamic> stream, IndexerQuery query, {int? season}) {
-    final hash = TorrentCandidate.normalizeHash(stream['infoHash'] as String?);
+    final hash = InfoHash.parse(stream['infoHash'] as String?);
     if (hash == null) return null;
     final text = [stream['title'], stream['description']].whereType<String>().join('\n');
     final lines = text.split('\n').map((l) => l.trim());
@@ -542,14 +655,16 @@ class StremioIndexer implements Indexer {
     final release = lines.where((l) => l.isNotEmpty && !_isDetails(l)).firstOrNull ??
         hints?['filename'] as String? ??
         stream['name'] as String? ??
-        hash;
+        hash.value;
     final size = _size(text) ?? (hints?['videoSize'] as num?)?.toInt() ?? 0;
-    final parsed = _parser.parse(release, sizeBytes: size, runtimeMinutes: query.runtimeMinutes, episodeCount: 1);
-    if (!parsed.resolutionExplicit && stream['name'] is String) {
-      final hint = _parser.parse(stream['name'] as String);
-      if (hint.resolutionExplicit) {
+    final tracker = Tracker(_after('⚙️', text) ?? source.name);
+    final parsed = _parser.parse(release, tracker, hints: ParseHints(sizeBytes: size, runtimeMinutes: query.runtimeMinutes, episodeCount: 1));
+    // Add-ons often put the quality into the stream name, not the title.
+    if (parsed.resolutionConfidence != Confidence.explicit && stream['name'] is String) {
+      final hint = _parser.parse(stream['name'] as String, tracker);
+      if (hint.resolutionConfidence == Confidence.explicit) {
         parsed.resolution = hint.resolution;
-        parsed.resolutionExplicit = true;
+        parsed.resolutionConfidence = Confidence.explicit;
       }
     }
     if (season != null && parsed.seasons.isEmpty) parsed.seasons = [season];
@@ -561,7 +676,7 @@ class StremioIndexer implements Indexer {
     return TorrentCandidate(
       infoHash: hash,
       title: release,
-      tracker: _after('⚙️', text) ?? source.name,
+      tracker: tracker,
       magnet: TorrentCandidate.magnetFor(hash, release, trackers: trackers),
       sizeBytes: size,
       seeders: int.tryParse(_after('👤', text) ?? '') ?? 0,
