@@ -12,6 +12,7 @@ import 'package:grain/engine/engine.dart';
 import 'package:grain/main.dart' as app;
 import 'package:grain/screens/player.dart';
 import 'package:grain/screens/shell.dart';
+import 'package:grain/ui/widgets.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -97,9 +98,27 @@ void main() {
       const url = 'https://image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg';
       for (final (name, child) in [
         ('a-plain', Image.network(url, fit: BoxFit.cover)),
-        ('b-cachewidth', Image.network(url, fit: BoxFit.cover, cacheWidth: 1280)),
-        ('c-filter-none', Image.network(url, fit: BoxFit.cover, filterQuality: FilterQuality.none)),
-        ('d-transform', Transform.scale(scale: 1.05, child: Image.network(url, fit: BoxFit.cover, cacheWidth: 1280))),
+        ('e-remote', RemoteImage(Uri.parse(url))),
+        ('f-list', ListView(children: [SizedBox(height: 800, child: RemoteImage(Uri.parse(url)))])),
+        ('g-hero', ListView(children: [
+          SizedBox(
+            height: 800,
+            child: Stack(fit: StackFit.expand, children: [
+              RemoteImage(Uri.parse(url), alignment: Alignment.topRight),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xE6000000), Color(0x00000000)]))),
+            ]),
+          ),
+        ])),
+        ('h-hero-plain', ListView(children: [
+          SizedBox(
+            height: 800,
+            child: Stack(fit: StackFit.expand, children: [
+              Image.network(url, fit: BoxFit.cover, alignment: Alignment.topRight),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xE6000000), Color(0x00000000)]))),
+            ]),
+          ),
+        ])),
+        ('i-opacity', Opacity(opacity: 0.99, child: Image.network(url, fit: BoxFit.cover))),
       ]) {
         navigator.push(MaterialPageRoute<void>(builder: (_) => ColoredBox(color: const Color(0xFF202020), child: child)));
         await wait(tester, const Duration(seconds: 6));
