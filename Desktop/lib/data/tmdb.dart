@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:http/http.dart' as http;
 
 import '../core/config.dart';
@@ -80,7 +81,10 @@ class Tmdb {
   Uri? image(String? path, ImageSize size) {
     if (path == null || path.isEmpty) return null;
     final clean = path.startsWith('/') ? path.substring(1) : path;
-    return mirror.images.resolve('${size.path}/$clean');
+    // TMDB's w1280 frames are progressive JPEGs, which Flutter on Linux
+    // draws only as a strip at the top: take the baseline w780 there.
+    final shown = size == ImageSize.backdropLarge && defaultTargetPlatform == TargetPlatform.linux ? ImageSize.backdrop : size;
+    return mirror.images.resolve('${shown.path}/$clean');
   }
 
   // MARK: Shelves
