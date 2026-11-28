@@ -44,7 +44,13 @@ class ShellState extends State<Shell> {
     final play = env('GRAIN_PLAY') ?? Uri.base.queryParameters['play'];
     if (play != null && play.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => PlayerScreen(request: PlaybackRequest(url: Uri.parse(play), title: 'Grain')),
+            builder: (_) => PlayerScreen(
+              request: PlaybackRequest(
+                url: Uri.parse(play),
+                title: 'Grain',
+                startAt: Duration(seconds: int.tryParse(env('GRAIN_PLAY_AT') ?? '') ?? 0),
+              ),
+            ),
           )));
     }
     // Development: GRAIN_OPEN=movie:10378 opens a title on start.

@@ -8,7 +8,9 @@ import '../data/models.dart';
 import '../data/tmdb.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../library/library.dart';
 import 'shell.dart';
+import 'watch.dart';
 
 enum HomeKind { all, movies, shows }
 
@@ -30,6 +32,24 @@ class _HomeScreenState extends State<HomeScreen> {
         _showcase = _tmdb.trendingWeek();
         _reload++;
       });
+
+  final _library = Library.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _library.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _library.removeListener(_changed);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +109,29 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _sections(void Function(MediaSummary) open) {
     final gap = const SizedBox(height: GSpace.section);
     final kind = _kind;
+    bool fits(MediaSummary item) =>
+        kind == HomeKind.all || (kind == HomeKind.movies) == (item.kind == MediaKind.movie);
+    final continuing = _library.continueWatching().where((c) => fits(c.progress.item)).toList();
+    final later = _library.watchlist.where(fits).toList();
     final rows = <Widget>[
+      if (continuing.isNotEmpty) ...[
+        Shelf(
+          title: tr('Продолжить просмотр'),
+          height: ContinueCard.height,
+          itemCount: continuing.length,
+          itemBuilder: (context, i) => ContinueCard(item: continuing[i], onOpen: open),
+        ),
+        gap,
+      ],
+      if (later.isNotEmpty) ...[
+        Shelf(
+          title: tr('Буду смотреть'),
+          height: PosterCard.heightFor(GSize.poster),
+          itemCount: later.length,
+          itemBuilder: (context, i) => PosterCard(item: later[i], onTap: () => open(later[i]), showKind: false),
+        ),
+        gap,
+      ],
       _TopTen(kind: kind, onOpen: open, key: ValueKey('top-$kind')),
       gap,
       if (kind != HomeKind.shows) ...[
@@ -301,10 +343,18 @@ class _ShowcaseState extends State<Showcase> with SingleTickerProviderStateMixin
         GButton(tr('Подробнее'), variant: GButtonVariant.plain, onTap: () => widget.onOpen(item)),
         const SizedBox(width: GSpace.xs),
         Pressable(
-          onTap: () => showToast(context, tr('Буду смотреть')),
-          tooltip: tr('Буду смотреть'),
+          onTap: () {
+            final added = Library.instance.toggleWatchlist(item);
+            setState(() {});
+            showToast(context, added ? tr('Добавлено в «Буду смотреть»') : tr('Убрано из «Буду смотреть»'));
+          },
+          tooltip: Library.instance.inWatchlist(item) ? tr('Убрать из «Буду смотреть»') : tr('Буду смотреть'),
           pressedScale: 0.88,
-          child: const SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: GColor.onImage)),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(Library.instance.inWatchlist(item) ? Icons.check_rounded : Icons.add_rounded, size: 26, color: GColor.onImage),
+          ),
         ),
       ]),
       const SizedBox(height: GSpace.l),
@@ -660,4 +710,119 @@ class Debouncer {
   }
 
   void cancel() => _timer?.cancel();
+}
+
+/// A wide frame with a progress line: press it and playback resumes.
+class ContinueCard extends StatefulWidget {
+  static const width = 320.0;
+  static const height = width * 9 / 16 + 54;
+
+  final ContinueItem item;
+  final void Function(MediaSummary) onOpen;
+  const ContinueCard({super.key, required this.item, required this.onOpen});
+
+  @override
+  State<ContinueCard> createState() => _ContinueCardState();
+}
+
+class _ContinueCardState extends State<ContinueCard> {
+  bool _opening = false;
+
+  WatchProgress get progress => widget.item.progress;
+
+  Future<void> _play() async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      final details = await Tmdb.instance.details(progress.item);
+      if (!mounted) return;
+      await startWatching(context, details, target: nextTarget(details));
+    } catch (_) {
+      if (mounted) widget.onOpen(progress.item);
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  String get _subtitle {
+    final item = widget.item;
+    if (item.isNext) return '${tr('Следующая серия')} · S${item.nextSeason} E${item.nextEpisode}';
+    final minutes = (progress.remaining / 60).ceil();
+    final left = tr('Осталось %s').replaceAll('%s', '$minutes ${tr('мин')}');
+    return progress.isSeries ? 'S${progress.season} E${progress.episode} · $left' : left;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = progress.item;
+    return Hover(builder: (context, hovering) {
+      return SizedBox(
+        width: ContinueCard.width,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Pressable(
+            onTap: _play,
+            hoverScale: 1.02,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(GRadius.m),
+              child: SizedBox(
+                width: ContinueCard.width,
+                height: ContinueCard.width * 9 / 16,
+                child: Stack(fit: StackFit.expand, children: [
+                  RemoteImage(Tmdb.instance.image(item.backdropPath ?? item.posterPath, ImageSize.backdrop)),
+                  AnimatedOpacity(
+                    opacity: hovering || _opening ? 1 : 0,
+                    duration: GMotion.fast,
+                    child: ColoredBox(
+                      color: const Color(0x66000000),
+                      child: Center(
+                        child: _opening
+                            ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: GColor.onImage))
+                            : const Icon(Icons.play_arrow_rounded, size: 46, color: GColor.onImage),
+                      ),
+                    ),
+                  ),
+                  if (!widget.item.isNext)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 10,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: progress.fraction,
+                          minHeight: 4,
+                          color: GColor.onImage,
+                          backgroundColor: const Color(0x4DFFFFFF),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: AnimatedOpacity(
+                      opacity: hovering ? 1 : 0,
+                      duration: GMotion.fast,
+                      child: GIconButton(
+                        Icons.close_rounded,
+                        size: 30,
+                        tooltip: tr('Убрать из «Продолжить просмотр»'),
+                        onTap: () => Library.instance.removeTitle(progress.titleKey),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Pressable(
+            onTap: () => widget.onOpen(item),
+            child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: GText.headline.copyWith(fontSize: 15)),
+          ),
+          const SizedBox(height: 2),
+          Text(_subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: GText.caption),
+        ]),
+      );
+    });
+  }
 }

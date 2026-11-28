@@ -12,12 +12,29 @@ import '../data/tmdb.dart';
 import '../engine/engine.dart';
 import '../engine/player_launch.dart';
 import '../engine/torrserver.dart';
+import '../library/library.dart';
 import '../release/release.dart';
 import '../sources/sources.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'player.dart';
 import 'settings.dart';
+
+/// What Watch plays now: for a series, the episode after the last finished
+/// one, or the one left unfinished; the first episode of season 1 before
+/// any history. Null for a movie.
+EpisodeTarget? nextTarget(TitleDetails details) {
+  if (details.summary.kind != MediaKind.tv) return null;
+  final seasons = details.seasons.where((s) => s.number > 0 && s.episodeCount > 0).toList();
+  if (seasons.isEmpty) return details.seasons.isEmpty ? null : EpisodeTarget(details.seasons.first.number, 1);
+  final latest = Library.instance.latest(details.summary.key);
+  if (latest == null || !latest.isSeries) return EpisodeTarget(seasons.first.number, 1);
+  if (!latest.isFinished) return EpisodeTarget(latest.season!, latest.episode!);
+  final count = seasons.where((s) => s.number == latest.season).firstOrNull?.episodeCount;
+  final next = nextEpisodeAfter(latest.season!, latest.episode! + 1, episodesInSeason: count, lastSeason: seasons.last.number);
+  // The show is over: start it again.
+  return next == null ? EpisodeTarget(seasons.first.number, 1) : EpisodeTarget(next.$1, next.$2);
+}
 
 /// Which episode to play; null for a movie.
 class EpisodeTarget {
@@ -138,6 +155,19 @@ class WatchSession extends ChangeNotifier {
   Future<void> run() async {
     try {
       final client = Engine.instance.ensureRunning();
+      // The release watched last time comes first: same voice, and for a
+      // season pack the next episode is already there.
+      String? triedHash;
+      final remembered = chosen == null ? Library.instance.latest(details.summary.key)?.candidate : null;
+      if (remembered != null && suitable([remembered], target).isNotEmpty) {
+        current = remembered;
+        _set(WatchStep.connecting);
+        final engine = await client;
+        if (await _tryCandidate(engine, remembered) || _cancelled) return;
+        if (_hash != null) unawaited(engine.drop(_hash!).catchError((_) {}));
+        triedHash = remembered.infoHash;
+        _set(WatchStep.searching);
+      }
       List<TorrentCandidate> ranked;
       if (chosen != null) {
         ranked = [chosen!];
@@ -149,7 +179,7 @@ class WatchSession extends ChangeNotifier {
         if (outcome.noSources) return _fail(tr('Добавьте источник в настройках'));
         _set(WatchStep.choosing);
         ranked = const Ranker().rank(
-          suitable(outcome.candidates, target),
+          suitable(outcome.candidates.where((c) => c.infoHash != triedHash).toList(), target),
           RankingPreferences.forLanguage(L10n.isRu, maxSizeGb: AppSettings.instance.maxSizeGb),
         );
         if (ranked.isEmpty) {
@@ -274,13 +304,32 @@ class _PreparingScreenState extends State<PreparingScreen> {
     if (session.step == WatchStep.ready && !session.handedToPlayer) {
       session.handedToPlayer = true;
       final target = session.target;
+      final summary = session.details.summary;
+      final library = Library.instance;
+      final saved = library.progress(summary.key, season: target?.season, episode: target?.episode);
+      final candidate = session.current;
       Navigator.of(context).pushReplacement(PageRouteBuilder(
         transitionDuration: GMotion.gentle,
         pageBuilder: (_, _, _) => PlayerScreen(
           request: PlaybackRequest(
             url: session.stream!,
-            title: session.details.summary.title,
+            title: summary.title,
             subtitle: target == null ? null : '${tr('Сезон')} ${target.season} · ${tr('Серия')} ${target.episode}',
+            startAt: saved?.resumePosition ?? Duration.zero,
+            onProgress: (position, duration) {
+              // A glance at the first seconds is not "watching".
+              if (position < 10 && saved == null) return;
+              library.record(WatchProgress(
+                titleKey: summary.key,
+                item: summary,
+                season: target?.season,
+                episode: target?.episode,
+                position: position,
+                duration: duration,
+                updatedAt: DateTime.now(),
+                candidate: candidate,
+              ));
+            },
           ),
           onClose: session.cancel,
         ),

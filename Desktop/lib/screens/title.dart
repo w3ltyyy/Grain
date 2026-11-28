@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/tmdb.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import '../library/library.dart';
 import 'settings.dart';
 import 'shell.dart';
 import 'watch.dart';
@@ -48,12 +49,13 @@ class _TitleScreenState extends State<TitleScreen> {
       _tmdb.watchProviders(widget.item).catchError((_) => <WatchService>[]);
   final _scroll = ScrollController();
   Color? _tint;
-  bool _saved = false;
+  final _library = Library.instance;
   bool _expanded = false;
 
   @override
   void initState() {
     super.initState();
+    _library.addListener(_changed);
     final url = _tmdb.image(widget.item.backdropPath, ImageSize.backdrop);
     if (url != null) {
       frameTint(url).then((tint) {
@@ -62,17 +64,39 @@ class _TitleScreenState extends State<TitleScreen> {
     }
   }
 
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _library.removeListener(_changed);
     _scroll.dispose();
     super.dispose();
   }
 
-  /// A series starts from its first episode until history arrives.
-  EpisodeTarget? _firstEpisode(TitleDetails details) =>
-      details.summary.kind == MediaKind.tv && details.seasons.isNotEmpty ? EpisodeTarget(details.seasons.first.number, 1) : null;
+  EpisodeTarget? _firstEpisode(TitleDetails details) => nextTarget(details);
 
-  void _watch(TitleDetails details) => startWatching(context, details, target: _firstEpisode(details));
+  void _watch(TitleDetails details) => startWatching(context, details, target: nextTarget(details));
+
+  /// "Watch", "Continue", with the episode for a series.
+  String _watchLabel(TitleDetails? details) {
+    if (details == null) return tr('Смотреть');
+    final target = nextTarget(details);
+    final saved = _library.progress(widget.item.key, season: target?.season, episode: target?.episode);
+    final verb = saved?.resumePosition != null ? tr('Продолжить') : tr('Смотреть');
+    return target == null || _library.latest(widget.item.key) == null ? verb : '$verb · S${target.season} E${target.episode}';
+  }
+
+  /// "42 min left" under the buttons when there is a place to resume.
+  String? _remaining(TitleDetails? details) {
+    if (details == null) return null;
+    final target = nextTarget(details);
+    final saved = _library.progress(widget.item.key, season: target?.season, episode: target?.episode);
+    if (saved?.resumePosition == null) return null;
+    final minutes = (saved!.remaining / 60).ceil();
+    return tr('Осталось %s').replaceAll('%s', minutes >= 60 ? '${minutes ~/ 60} ${tr('ч')} ${minutes % 60} ${tr('мин')}' : '$minutes ${tr('мин')}');
+  }
 
   void _soon() => showToast(context, tr('Плеер появится в следующей версии'));
 
@@ -185,7 +209,7 @@ class _TitleScreenState extends State<TitleScreen> {
                 const SizedBox(height: GSpace.xl),
                 Row(children: [
                   GButton(
-                    tr('Смотреть'),
+                    _watchLabel(details),
                     icon: Icons.play_arrow_rounded,
                     variant: _tint == null ? GButtonVariant.primary : GButtonVariant.tinted,
                     tint: _tint,
@@ -194,14 +218,21 @@ class _TitleScreenState extends State<TitleScreen> {
                   const SizedBox(width: GSpace.s),
                   ActionGroup([
                     (
-                      _saved ? Icons.check_rounded : Icons.add_rounded,
-                      _saved ? tr('Убрать из «Буду смотреть»') : tr('Буду смотреть'),
-                      () => setState(() => _saved = !_saved),
+                      _library.inWatchlist(item) ? Icons.check_rounded : Icons.add_rounded,
+                      _library.inWatchlist(item) ? tr('Убрать из «Буду смотреть»') : tr('Буду смотреть'),
+                      () {
+                        final added = _library.toggleWatchlist(item);
+                        showToast(context, added ? tr('Добавлено в «Буду смотреть»') : tr('Убрано из «Буду смотреть»'));
+                      },
                     ),
                     (Icons.arrow_downward_rounded, tr('Скоро'), _soon),
                     (Icons.ios_share_rounded, tr('Скоро'), _soon),
                   ]),
                 ]),
+                if (_remaining(details) case final left?) ...[
+                  const SizedBox(height: GSpace.m),
+                  Text(left, style: GText.callout.copyWith(color: GColor.onImage, fontWeight: FontWeight.w500)),
+                ],
                 const SizedBox(height: GSpace.l),
                 Pressable(
                   onTap: details == null ? null : () => chooseRelease(context, details, target: _firstEpisode(details)),

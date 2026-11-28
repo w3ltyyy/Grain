@@ -288,6 +288,35 @@ class TorrentCandidate {
     required this.sourceName,
   });
 
+  /// Saved with the watch history: resuming uses the same release.
+  Map<String, dynamic> toJson() => {
+        'infoHash': infoHash,
+        'title': title,
+        'tracker': tracker,
+        'magnet': magnet,
+        'size': sizeBytes,
+        'seeders': seeders,
+        'leechers': leechers,
+        'source': sourceName,
+      };
+
+  static TorrentCandidate? fromJson(Map<String, dynamic>? json) {
+    if (json == null || json['infoHash'] is! String || json['magnet'] is! String) return null;
+    final title = json['title'] as String? ?? '';
+    final size = (json['size'] as num?)?.toInt() ?? 0;
+    return TorrentCandidate(
+      infoHash: json['infoHash'] as String,
+      title: title,
+      tracker: json['tracker'] as String? ?? '',
+      magnet: json['magnet'] as String,
+      sizeBytes: size,
+      seeders: (json['seeders'] as num?)?.toInt() ?? 0,
+      leechers: (json['leechers'] as num?)?.toInt() ?? 0,
+      parsed: ReleaseParser().parse(title, sizeBytes: size),
+      sourceName: json['source'] as String? ?? '',
+    );
+  }
+
   static final _hash = RegExp(r'^[0-9a-fA-F]{40}$');
   static final _magnetHash = RegExp(r'xt=urn:btih:([0-9a-zA-Z]{32,40})', caseSensitive: false);
 

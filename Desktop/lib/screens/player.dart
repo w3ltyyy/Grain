@@ -18,7 +18,18 @@ class PlaybackRequest {
   final String title;
   final String? subtitle;
   final Duration startAt;
-  const PlaybackRequest({required this.url, required this.title, this.subtitle, this.startAt = Duration.zero});
+
+  /// Called every few seconds and on close with the position and length,
+  /// in seconds: the watch history.
+  final void Function(double position, double duration)? onProgress;
+
+  const PlaybackRequest({
+    required this.url,
+    required this.title,
+    this.subtitle,
+    this.startAt = Duration.zero,
+    this.onProgress,
+  });
 }
 
 /// Grain's own player on mpv (media_kit): MKV, HDR, every audio track and
@@ -42,23 +53,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ),
   );
   late final VideoController _controller = VideoController(_player);
+  Timer? _report;
+
+  /// Not reported until the resume seek is done: the first frames at zero
+  /// must not overwrite the saved place.
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
     _start();
+    _report = Timer.periodic(const Duration(seconds: 5), (_) => _reportProgress());
   }
 
   Future<void> _start() async {
-    await _player.open(Media(widget.request.url.toString()), play: true);
-    if (widget.request.startAt > Duration.zero) {
-      await _player.stream.duration.firstWhere((d) => d > Duration.zero).timeout(const Duration(seconds: 30), onTimeout: () => Duration.zero);
-      await _player.seek(widget.request.startAt);
+    final startAt = widget.request.startAt;
+    await _player.open(Media(widget.request.url.toString()), play: startAt == Duration.zero);
+    if (startAt > Duration.zero) {
+      await _player.stream.duration
+          .firstWhere((d) => d > Duration.zero)
+          .timeout(const Duration(seconds: 30), onTimeout: () => Duration.zero);
+      await _player.seek(startAt);
+      await _player.play();
     }
+    _started = true;
+  }
+
+  void _reportProgress() {
+    final state = _player.state;
+    if (!_started || state.duration <= Duration.zero) return;
+    widget.request.onProgress?.call(state.position.inMilliseconds / 1000, state.duration.inMilliseconds / 1000);
   }
 
   @override
   void dispose() {
+    _report?.cancel();
+    _reportProgress();
     _player.dispose();
     widget.onClose?.call();
     super.dispose();

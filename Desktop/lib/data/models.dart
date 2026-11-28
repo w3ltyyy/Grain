@@ -69,6 +69,24 @@ class MediaSummary {
     );
   }
 
+  /// In TMDB's own list format, so [fromJson] reads it back.
+  Map<String, dynamic> toJson() {
+    final isMovie = kind == MediaKind.movie;
+    return {
+      'id': id,
+      'media_type': kind.name,
+      isMovie ? 'title' : 'name': title,
+      isMovie ? 'original_title' : 'original_name': originalTitle,
+      'overview': overview,
+      'poster_path': ?posterPath,
+      'backdrop_path': ?backdropPath,
+      isMovie ? 'release_date' : 'first_air_date': ?date,
+      'vote_average': voteAverage,
+      'vote_count': voteCount,
+      'genre_ids': genreIds,
+    };
+  }
+
   @override
   bool operator ==(Object other) => other is MediaSummary && other.key == key;
 

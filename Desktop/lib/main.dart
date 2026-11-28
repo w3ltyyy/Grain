@@ -5,6 +5,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'core/l10n.dart';
 import 'engine/engine.dart';
+import 'library/library.dart';
 import 'screens/settings.dart';
 import 'screens/shell.dart';
 import 'ui/tokens.dart';
@@ -13,6 +14,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await AppSettings.instance.load();
+  await Library.instance.load();
   runApp(const GrainApp());
 }
 
@@ -32,6 +34,7 @@ class _GrainAppState extends State<GrainApp> {
     AppSettings.instance.addListener(_changed);
     // The engine goes away with the window.
     _lifecycle = AppLifecycleListener(onExitRequested: () async {
+      await Library.instance.save();
       await Engine.instance.stop();
       return AppExitResponse.exit;
     });
