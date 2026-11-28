@@ -139,13 +139,16 @@ class TorrServerClient {
 
   /// Starts filling the cache before the player opens. The request itself
   /// returns when preloading is done; progress is read with [get].
-  Future<void> preload(String hash, EngineFile file) async {
+  ///
+  /// The request has its own connection: closing it on cancel matters — an
+  /// open preload request would keep the torrent alive after a drop.
+  Future<void> preload(String hash, EngineFile file, {http.Client? connection}) async {
     final url = base.replace(
       path: '/stream/${Uri.encodeComponent(file.name)}',
       query: 'link=${hash.toLowerCase()}&index=${file.id}&preload&stat',
     );
     try {
-      await _client.get(url).timeout(const Duration(minutes: 3));
+      await (connection ?? _client).get(url).timeout(const Duration(minutes: 3));
     } catch (_) {}
   }
 

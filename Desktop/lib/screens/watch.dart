@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/l10n.dart';
@@ -15,6 +16,7 @@ import '../release/release.dart';
 import '../sources/sources.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'player.dart';
 import 'settings.dart';
 
 /// Which episode to play; null for a movie.
@@ -106,7 +108,7 @@ EngineFile? pickFile(List<EngineFile> files, EpisodeTarget? target) {
   return target.episode <= sorted.length ? sorted[target.episode - 1] : null;
 }
 
-enum WatchStep { searching, choosing, connecting, buffering, playing, failed }
+enum WatchStep { searching, choosing, connecting, buffering, ready, failed }
 
 /// Everything between pressing Watch and the first frame: search the
 /// sources, rank, connect to the best release (falling back to the next if
@@ -127,6 +129,11 @@ class WatchSession extends ChangeNotifier {
   String? player;
   bool _cancelled = false;
   String? _hash;
+
+  /// The player owns the download now: closing the preparation screen must
+  /// not stop it.
+  bool handedToPlayer = false;
+  http.Client? _preload;
 
   Future<void> run() async {
     try {
@@ -185,7 +192,8 @@ class WatchSession extends ChangeNotifier {
 
     _set(WatchStep.buffering);
     var preloaded = false;
-    unawaited(engine.preload(_hash!, file).then((_) => preloaded = true));
+    _preload = http.Client();
+    unawaited(engine.preload(_hash!, file, connection: _preload).then((_) => preloaded = true));
     final bufferDeadline = DateTime.now().add(const Duration(seconds: 90));
     var stalled = 0;
     while (!_cancelled && !preloaded && DateTime.now().isBefore(bufferDeadline)) {
@@ -202,8 +210,7 @@ class WatchSession extends ChangeNotifier {
     if (_cancelled) return true;
     stream = engine.streamUrl(_hash!, file);
     progress = 1;
-    player = await openInPlayer(stream!, title: details.summary.title);
-    _set(WatchStep.playing);
+    _set(WatchStep.ready);
     return true;
   }
 
@@ -220,11 +227,15 @@ class WatchSession extends ChangeNotifier {
   /// Leaving the screen stops the download: nothing keeps eating the network.
   Future<void> cancel() async {
     _cancelled = true;
+    _preload?.close();
+    _preload = null;
     final hash = _hash;
-    if (hash != null) {
-      final client = Engine.instance.client;
-      await client?.drop(hash).catchError((_) {});
-    }
+    final client = Engine.instance.client;
+    if (hash == null || client == null) return;
+    await client.drop(hash).catchError((_) {});
+    // The player's last reads can bring the torrent back for a moment.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await client.drop(hash).catchError((_) {});
   }
 }
 
@@ -259,12 +270,31 @@ class _PreparingScreenState extends State<PreparingScreen> {
     session.run();
   }
 
-  void _changed() => setState(() {});
+  void _changed() {
+    if (session.step == WatchStep.ready && !session.handedToPlayer) {
+      session.handedToPlayer = true;
+      final target = session.target;
+      Navigator.of(context).pushReplacement(PageRouteBuilder(
+        transitionDuration: GMotion.gentle,
+        pageBuilder: (_, _, _) => PlayerScreen(
+          request: PlaybackRequest(
+            url: session.stream!,
+            title: session.details.summary.title,
+            subtitle: target == null ? null : '${tr('Сезон')} ${target.season} · ${tr('Серия')} ${target.episode}',
+          ),
+          onClose: session.cancel,
+        ),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+      ));
+      return;
+    }
+    setState(() {});
+  }
 
   @override
   void dispose() {
     session.removeListener(_changed);
-    session.cancel();
+    if (!session.handedToPlayer) session.cancel();
     super.dispose();
   }
 
@@ -330,21 +360,8 @@ class _PreparingScreenState extends State<PreparingScreen> {
         Text(session.failure ?? '', textAlign: TextAlign.center, style: GText.body.copyWith(fontSize: 15)),
       ]);
     }
-    if (session.step == WatchStep.playing) {
-      final player = session.player;
-      return Column(children: [
-        const Icon(Icons.play_circle_rounded, size: 40, color: GColor.textPrimary),
-        const SizedBox(height: GSpace.m),
-        Text(
-          player != null
-              ? tr('Фильм открыт в %s').replaceAll('%s', player)
-              : tr('Видеоплеер не найден. Установите mpv или VLC, или откройте ссылку в своём плеере'),
-          textAlign: TextAlign.center,
-          style: GText.body.copyWith(fontSize: 15),
-        ),
-        const SizedBox(height: GSpace.s),
-        Text(tr('Встроенный плеер появится в следующей версии'), style: GText.caption, textAlign: TextAlign.center),
-      ]);
+    if (session.step == WatchStep.ready) {
+      return const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: GColor.textPrimary));
     }
     final order = [WatchStep.searching, WatchStep.choosing, WatchStep.connecting, WatchStep.buffering];
     final labels = [tr('Ищем раздачи'), tr('Выбираем лучшую'), tr('Подключаемся'), tr('Набираем начало')];
@@ -388,7 +405,7 @@ class _PreparingScreenState extends State<PreparingScreen> {
   Widget _actions() {
     final stream = session.stream;
     return Wrap(spacing: GSpace.s, runSpacing: GSpace.s, alignment: WrapAlignment.center, children: [
-      if (session.step == WatchStep.playing && stream != null) ...[
+      if (session.step == WatchStep.ready && stream != null) ...[
         if (session.player != null)
           GButton(tr('Открыть ещё раз'), icon: Icons.play_arrow_rounded,
               onTap: () => openInPlayer(stream, title: session.details.summary.title)),
@@ -398,7 +415,7 @@ class _PreparingScreenState extends State<PreparingScreen> {
         }),
       ],
       GButton(
-        session.step == WatchStep.playing ? tr('Закрыть') : tr('Отмена'),
+        session.step == WatchStep.ready ? tr('Закрыть') : tr('Отмена'),
         variant: GButtonVariant.glass,
         onTap: _close,
       ),

@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'home.dart';
+import 'player.dart';
 import 'profile.dart';
 import 'search.dart';
 import 'settings.dart';
@@ -39,6 +40,13 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    // Development: GRAIN_PLAY=<url> opens the player straight away.
+    final play = env('GRAIN_PLAY') ?? Uri.base.queryParameters['play'];
+    if (play != null && play.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => PlayerScreen(request: PlaybackRequest(url: Uri.parse(play), title: 'Grain')),
+          )));
+    }
     // Development: GRAIN_OPEN=movie:10378 opens a title on start.
     final open = env('GRAIN_OPEN')?.split(':');
     if (open != null && open.length == 2 && int.tryParse(open[1]) != null) {
