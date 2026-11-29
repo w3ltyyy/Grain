@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/l10n.dart';
 import '../engine/player_launch.dart';
@@ -94,6 +95,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     _report?.cancel();
     _reportProgress();
+    WakelockPlus.disable().catchError((_) {});
     _player.dispose();
     widget.onClose?.call();
     super.dispose();
@@ -154,10 +156,15 @@ class _GrainControlsState extends State<GrainControls> {
     _volume = state.volume;
     _rate = state.rate;
     _subscriptions.addAll([
-      _player.stream.playing.listen((v) => setState(() {
-            _playing = v;
-            _scheduleHide();
-          })),
+      _player.stream.playing.listen((v) {
+        setState(() {
+          _playing = v;
+          _scheduleHide();
+        });
+        // While a film plays the screen does not dim and no screensaver
+        // starts; on pause the system is back to normal.
+        (v ? WakelockPlus.enable() : WakelockPlus.disable()).catchError((_) {});
+      }),
       _player.stream.buffering.listen((v) => setState(() => _buffering = v)),
       _player.stream.position.listen((v) => setState(() {
             _position = v;

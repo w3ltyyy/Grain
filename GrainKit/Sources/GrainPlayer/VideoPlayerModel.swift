@@ -29,7 +29,9 @@ public final class VideoPlayerModel: NSObject {
         case failed
     }
 
-    public private(set) var status: Status = .opening
+    public private(set) var status: Status = .opening {
+        didSet { if status != oldValue { keepDisplayAwake() } }
+    }
     public private(set) var time: TimeInterval = 0
     public private(set) var duration: TimeInterval = 0
     public private(set) var audioTracks: [PlayerTrack] = []
@@ -57,6 +59,18 @@ public final class VideoPlayerModel: NSObject {
     /// Системный плеер — когда файл в HDR или Dolby Vision и его можно
     /// сыграть без VLC. Пока он есть, VLC стоит.
     @ObservationIgnored private var native: NativePlayback?
+
+    #if os(macOS)
+    @ObservationIgnored private let displayAwake = DisplayAwake()
+    #endif
+
+    /// Пока фильм открывается, грузится или идёт — экран не гаснет и
+    /// заставка не включается. На паузе и после конца — как обычно.
+    private func keepDisplayAwake() {
+        #if os(macOS)
+        displayAwake.set(status == .opening || status == .buffering || status == .playing)
+        #endif
+    }
     /// Видео идёт системным плеером — в полном HDR.
     public private(set) var isNative = false
 
@@ -613,6 +627,9 @@ public final class VideoPlayerModel: NSObject {
     }
 
     public func stop() {
+        #if os(macOS)
+        displayAwake.set(false)
+        #endif
         leaveNative()
         scrubPreview.reset(url: nil)
         pictureInPicture.cancel(closing: true)

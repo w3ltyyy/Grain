@@ -19,6 +19,7 @@ dependencies:
   cryptography: ^2.9.0
   archive: ^4.7.1
   qr: ^4.0.1
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:
