@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import CryptoKit
 import GrainLibrary
+import GrainMetadata
 #if os(iOS)
 import UIKit
 #else
@@ -484,6 +485,8 @@ struct SyncSettings: View {
     @State private var picking = false
     @State private var pairing: PairingScreen.Mode?
     @State private var confirmUnlink = false
+    @State private var fallbackFrames: [MediaSummary] = []
+    @State private var showsFolder = false
 
     private var sync: LibrarySync { model.sync }
 
@@ -506,85 +509,160 @@ struct SyncSettings: View {
 
     // MARK: Связанные устройства
 
-    /// Связано — устройства плитками, состояние одной плашкой и действия.
-    /// Не связано — одна мысль и две кнопки. Без строк «значок + подпись».
+    /// Сверху — сцена: Mac и второе устройство с кадрами из библиотеки.
+    /// Не связано — одна мысль и две кнопки. Связано — устройства списком
+    /// титров, состояние одной строкой, без сетки одинаковых плиток.
     @ViewBuilder
     private var linked: some View {
-        if sync.isLinked {
-            VStack(alignment: .leading, spacing: GSpace.l) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 10, alignment: .top)], spacing: 10) {
-                    SyncDevice(symbol: Self.symbol(for: LibrarySync.deviceName), name: LibrarySync.deviceName, note: String(localized: "Это устройство"))
-                    ForEach(sync.otherDevices, id: \.self) { name in
-                        SyncDevice(symbol: Self.symbol(for: name), name: name, note: nil)
-                    }
-                    Button { pairing = .show } label: {
-                        SyncDevice(symbol: "plus", name: String(localized: "Добавить"), note: nil, accent: true)
-                    }
-                    .buttonStyle(.pressable(scale: 0.96))
-                }
+        VStack(alignment: .leading, spacing: GSpace.xl) {
+            SyncStage(frames: stageFrames, linked: sync.isLinked, syncing: sync.isSyncing, other: otherKind)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, GSpace.s)
+                .task { await loadFallbackFrames() }
+            // Смена состояния без наложения: старое уходит быстро, новое
+            // вырастает следом.
+            Group {
+                if sync.isLinked { linkedBody } else { unlinkedBody }
+            }
+            .transition(.asymmetric(
+                insertion: .scale(scale: 0.97, anchor: .top).combined(with: .opacity).animation(GMotion.spring.delay(0.12)),
+                removal: .opacity.animation(.easeOut(duration: 0.1))
+            ))
+        }
+        .animation(GMotion.spring, value: sync.isLinked)
+    }
 
-                HStack(spacing: GSpace.m) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(statusTitle)
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(sync.lastError == nil ? GColor.textPrimary : GColor.warning)
-                            .contentTransition(.opacity)
+    private var unlinkedBody: some View {
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Одна библиотека на Mac и iPhone")
+                    .font(.system(size: 26, weight: .bold))
+                    .tracking(-0.7)
+                    .foregroundStyle(GColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("История, списки и источники — общие. Данные шифруются на устройстве.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(GColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: GSpace.s) { pairButtons }
+                VStack(spacing: GSpace.s) { pairButtons }
+            }
+        }
+    }
+
+    private var linkedBody: some View {
+        VStack(alignment: .leading, spacing: GSpace.l) {
+            HStack(alignment: .center, spacing: GSpace.m) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(statusTitle)
+                        .font(.system(size: 24, weight: .bold))
+                        .tracking(-0.6)
+                        .foregroundStyle(sync.lastError == nil ? GColor.textPrimary : GColor.warning)
+                        .contentTransition(.opacity)
+                    if !status.isEmpty {
                         Text(status)
-                            .font(.system(size: 14))
+                            .font(.system(size: 14, weight: .medium).monospacedDigit())
                             .foregroundStyle(GColor.textSecondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.numericText())
                     }
-                    Spacer(minLength: 0)
-                    Button { Task { await sync.syncNow() } } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(GColor.textPrimary)
-                            .rotationEffect(.degrees(sync.isSyncing ? 360 : 0))
-                            .animation(sync.isSyncing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
-                                       value: sync.isSyncing)
-                            .frame(width: 44, height: 44)
-                            .background(GColor.surface, in: .circle)
-                    }
-                    .buttonStyle(.pressable(scale: 0.9))
-                    .disabled(sync.isSyncing)
-                    .help("Синхронизировать сейчас")
-                    .accessibilityLabel("Синхронизировать сейчас")
                 }
-                .padding(GSpace.l)
-                .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
-
-                if model.profiles.count > 1 { viewers }
-
-                Text("Данные шифруются на устройстве.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(GColor.textSecondary)
-
-                GButton(String(localized: "Отвязать это устройство"), variant: .destructive, size: .large, fullWidth: true) { confirmUnlink = true }
+                Spacer(minLength: 0)
+                SyncNowButton(syncing: sync.isSyncing) { Task { await sync.syncNow() } }
             }
-        } else {
-            VStack(alignment: .leading, spacing: GSpace.l) {
-                HStack(spacing: -12) {
-                    deviceBubble("laptopcomputer")
-                    deviceBubble("iphone.gen3")
+            // Устройства — как титры: имя слева, кто на нём смотрит справа.
+            VStack(spacing: 0) {
+                deviceLine(LibrarySync.deviceName, note: String(localized: "Это устройство"), isSelf: true)
+                ForEach(sync.otherDevices, id: \.self) { name in
+                    deviceLine(name, note: watcher(on: name), isSelf: false)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Одна библиотека на Mac и iPhone")
-                        .font(.system(size: 20, weight: .bold))
-                        .tracking(-0.4)
-                        .foregroundStyle(GColor.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("История, списки и источники — общие. Данные шифруются на устройстве.")
-                        .font(.system(size: 15))
-                        .foregroundStyle(GColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Button { pairing = .show } label: {
+                    HStack(spacing: GSpace.m) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(width: 26)
+                        Text("Добавить устройство")
+                            .font(.system(size: 16, weight: .semibold))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(GColor.textPrimary)
+                    .padding(.horizontal, GSpace.l)
+                    .frame(minHeight: 54)
+                    .contentShape(.rect)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: GSpace.s) { pairButtons }
-                    VStack(spacing: GSpace.s) { pairButtons }
-                }
+                .buttonStyle(.pressable(scale: 0.98))
+            }
+            .padding(.vertical, 4)
+            .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+            if model.profiles.count > 1 { viewers }
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill").font(.system(size: 13, weight: .semibold))
+                Text("Данные шифруются на устройстве.")
+            }
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(GColor.textSecondary)
+            GButton(String(localized: "Отвязать это устройство"), variant: .destructive, size: .large, fullWidth: true) { confirmUnlink = true }
+        }
+    }
+
+    private func deviceLine(_ name: String, note: String?, isSelf: Bool) -> some View {
+        HStack(spacing: GSpace.m) {
+            Image(systemName: Self.symbol(for: name))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(isSelf ? GColor.textPrimary : GColor.textSecondary)
+                .frame(width: 26)
+            Text(name)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(GColor.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: GSpace.s)
+            if let note {
+                Text(note)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+                    .lineLimit(1)
             }
         }
+        .padding(.horizontal, GSpace.l)
+        .frame(minHeight: 54)
+    }
+
+    /// «смотрит Маша» — кто сейчас на том устройстве.
+    private func watcher(on device: String) -> String? {
+        guard let id = sync.watchingElsewhere[device],
+              let profile = model.profiles.first(where: { $0.id == id }), !profile.hasDefaultName else { return nil }
+        return String(localized: "смотрит \(profile.displayName)")
+    }
+
+    /// Какой второй предмет рисовать в сцене.
+    private var otherKind: SyncStage.Other {
+        guard let first = sync.otherDevices.first?.lowercased() else { return .phone }
+        if first.contains("ipad") { return .tablet }
+        if first.contains("iphone") { return .phone }
+        return GPlatform.isMac ? .computer : .phone
+    }
+
+    /// Кадры из своей библиотеки: что смотрели и что отложили. Пусто —
+    /// тренды недели.
+    private var stageFrames: [(backdrop: URL?, poster: URL?)] {
+        var seen = Set<Int>()
+        let watched: [MediaSummary] = model.history.recentTitles.compactMap(\.item)
+        let pool: [MediaSummary] = watched + model.watchlist.items + fallbackFrames
+        let items = pool.filter { $0.backdropPath != nil && $0.posterPath != nil && seen.insert($0.id).inserted }.prefix(12)
+        let images = model.images
+        return items.map { item -> (backdrop: URL?, poster: URL?) in
+            (images.url(item.backdropPath, .backdrop), images.url(item.posterPath, .poster))
+        }
+    }
+
+    private func loadFallbackFrames() async {
+        // Своих кадров мало — добавляем тренды недели, чтобы сцене было что
+        // передавать.
+        guard stageFrames.count < 6, fallbackFrames.isEmpty else { return }
+        fallbackFrames = (try? await model.catalog.trending()) ?? []
     }
 
     /// Какие зрители видны на этом устройстве: на общем телевизоре не всем
@@ -634,15 +712,6 @@ struct SyncSettings: View {
         }
     }
 
-    private func deviceBubble(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(GColor.textPrimary)
-            .frame(width: 52, height: 52)
-            .background(GColor.raised, in: .circle)
-            .overlay { Circle().strokeBorder(GColor.surface, lineWidth: 3) }
-    }
-
     private var statusTitle: String {
         if sync.isSyncing { return String(localized: "Синхронизация") }
         if sync.lastError != nil { return String(localized: "Ошибка синхронизации") }
@@ -659,11 +728,41 @@ struct SyncSettings: View {
 
     // MARK: Папка iCloud — запасной способ
 
+    /// Запасной способ свёрнут в одну строку: раскрывается из неё же.
     private var folderGroup: some View {
         VStack(alignment: .leading, spacing: GSpace.m) {
-            Text("Или через папку iCloud")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(GColor.textPrimary)
+            Button {
+                withAnimation(GMotion.grow) { showsFolder.toggle() }
+            } label: {
+                HStack(spacing: GSpace.s) {
+                    Text("Или через папку iCloud")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(GColor.textPrimary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(GColor.textSecondary)
+                        .rotationEffect(.degrees(showsFolder || sync.folderName != nil ? 180 : 0))
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.pressable(scale: 0.98))
+            if showsFolder || sync.folderName != nil { folderContent }
+        }
+        .padding(GSpace.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+        .clipShape(.rect(cornerRadius: 26, style: .continuous))
+        #if os(iOS)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { sync.connect(url) }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private var folderContent: some View {
+        VStack(alignment: .leading, spacing: GSpace.m) {
             if let folder = sync.folderName {
                 VStack(alignment: .leading, spacing: 3) {
                     Label(folder, systemImage: "folder.fill")
@@ -701,14 +800,7 @@ struct SyncSettings: View {
                 }
             }
         }
-        .padding(GSpace.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
-        #if os(iOS)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { sync.connect(url) }
-        }
-        #endif
+        .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
     }
 
     private func choose() {
@@ -762,36 +854,32 @@ struct SyncSettings: View {
     }
 }
 
-/// Устройство плиткой: значок и имя — значение, а не строка списка.
-private struct SyncDevice: View {
-    let symbol: String
-    let name: String
-    let note: String?
-    var accent = false
+/// «Синхронизировать сейчас»: стрелки крутятся, пока идёт обмен, и
+/// докручиваются до места пружиной, а не обрываются.
+private struct SyncNowButton: View {
+    let syncing: Bool
+    let action: () -> Void
+    @State private var turns: Double = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(accent ? GColor.onPrimary : GColor.textPrimary)
-                .frame(width: 40, height: 40)
-                .background(accent ? GColor.primaryFill : GColor.surface, in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(GColor.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                if let note {
-                    Text(note)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(GColor.textSecondary)
-                        .lineLimit(1)
-                }
-            }
+        Button(action: action) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(GColor.onPrimary)
+                .rotationEffect(.degrees(turns * 360))
+                .frame(width: 48, height: 48)
+                .background(GColor.primaryFill, in: .circle)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
+        .buttonStyle(.pressable(scale: 0.88))
+        .disabled(syncing)
+        .help("Синхронизировать сейчас")
+        .accessibilityLabel("Синхронизировать сейчас")
+        .task(id: syncing) {
+            while syncing, !Task.isCancelled {
+                withAnimation(.linear(duration: 0.8)) { turns += 1 }
+                try? await Task.sleep(for: .milliseconds(800))
+            }
+            withAnimation(GMotion.pressUp) { turns = turns.rounded(.up) }
+        }
     }
 }

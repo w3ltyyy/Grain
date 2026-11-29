@@ -1,6 +1,7 @@
 import SwiftUI
 import GrainCore
 import GrainIndexers
+import GrainPlayer
 
 /// Настройки.
 ///
@@ -29,12 +30,12 @@ struct SettingsScreen: View {
         var height: CGFloat {
             switch self {
             case .sources: 680
-            case .sync: 620
+            case .sync: 720
             case .size: 620
             case .storage: 420
             case .language: 400
             case .updates: 340
-            case .about: 560
+            case .about: 760
             }
         }
     }
@@ -435,45 +436,123 @@ private struct SettingsPanel: View {
 }
 
 /// Версия, отчёт об ошибке и сведения о данных.
+/// «О приложении» — как финальные титры: роль слева, конкретика справа.
+/// Строки открываются шторкой одна за другой; версии — настоящие, движок
+/// отвечает сам.
 private struct AboutPanel: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @State private var engine: String?
+    @State private var shown = 0
+
+    private struct Credit: Identifiable {
+        let role: String
+        let value: String
+        var link: String? = nil
+        var id: String { role }
+    }
+
+    private var credits: [Credit] {
+        [
+            Credit(role: String(localized: "Версия"), value: Bundle.main.marketingVersion),
+            Credit(role: String(localized: "Сборка"), value: infoBuild),
+            Credit(role: String(localized: "Движок"), value: "TorrServer " + (engine ?? "…"), link: "https://github.com/YouROK/TorrServer"),
+            Credit(role: String(localized: "Плеер"), value: "VLCKit " + PlayerInfo.vlcVersion, link: "https://code.videolan.org/videolan/VLCKit"),
+            Credit(role: String(localized: "Система"), value: Self.system),
+            Credit(role: String(localized: "Каталог"), value: "TMDB", link: "https://www.themoviedb.org"),
+            Credit(role: String(localized: "Где посмотреть"), value: "JustWatch", link: "https://www.justwatch.com"),
+            Credit(role: String(localized: "Лицензия"), value: "GPL‑3.0", link: "https://www.gnu.org/licenses/gpl-3.0.html"),
+            Credit(role: String(localized: "Исходный код"), value: "GitHub", link: "https://github.com/w3ltyyy/Grain"),
+        ]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: GSpace.xl) {
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                Text(verbatim: "Grain")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .tracking(-1)
-                    .foregroundStyle(GColor.textPrimary)
-                Text(verbatim: Bundle.main.shortVersion)
-                    .font(.system(size: 18, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(GColor.textSecondary)
+            header
+            VStack(spacing: 0) {
+                ForEach(Array(credits.enumerated()), id: \.element.id) { index, credit in
+                    row(credit)
+                        // Шторка слева направо, по очереди — как титры.
+                        .mask(alignment: .leading) {
+                            Rectangle().scaleEffect(x: shown > index ? 1 : 0, anchor: .leading)
+                        }
+                }
             }
+            .padding(.vertical, 6)
+            .background(GColor.raised, in: .rect(cornerRadius: 26, style: .continuous))
             BugReportRow()
             TelegramRow()
-            VStack(alignment: .leading, spacing: GSpace.l) {
-                note("Каталог", "Сведения о фильмах предоставлены TMDB. Продукт использует TMDB API, но не одобрен и не сертифицирован TMDB.",
-                     link: "https://www.themoviedb.org")
-                note("Где посмотреть", "Данные о легальных сервисах предоставлены JustWatch.", link: "https://www.justwatch.com")
-                note("Лицензия", "Grain распространяется по лицензии GPL‑3.0.", link: "https://www.gnu.org/licenses/gpl-3.0.html")
-                note("Компоненты", "TorrServer (GPL‑3.0), VLCKit (LGPL‑2.1).", link: "https://github.com/YouROK/TorrServer")
-                note("Материалы", "Grain не содержит и не распространяет материалы. Пользователь сам выбирает источники и отвечает за их использование.", link: nil)
-            }
-        }
-    }
-
-    private func note(_ title: LocalizedStringKey, _ text: LocalizedStringKey, link: String?) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(GColor.textPrimary)
-            Text(text)
-                .font(.system(size: 14))
+            Text("Сведения о фильмах предоставлены TMDB. Продукт использует TMDB API, но не одобрен и не сертифицирован TMDB. Grain не содержит и не распространяет материалы: источники выбирает пользователь.")
+                .font(.system(size: 13.5))
                 .foregroundStyle(GColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .contentShape(.rect)
-        .onTapGesture { if let link, let url = URL(string: link) { openURL(url) } }
+        .task {
+            for index in 1...credits.count {
+                try? await Task.sleep(for: .milliseconds(index == 1 ? 120 : 45))
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { shown = index }
+            }
+        }
+        .task {
+            let version = try? await model.engineClient().echo()
+            withAnimation(GMotion.spring) { engine = version ?? String(localized: "не запущен") }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .lastTextBaseline, spacing: GSpace.m) {
+            Text(verbatim: "Grain.")
+                .font(.system(size: 52, weight: .heavy, design: .rounded))
+                .tracking(-2)
+                .foregroundStyle(GColor.textPrimary)
+            Text(verbatim: Bundle.main.marketingVersion)
+                .font(.system(size: 15, weight: .bold).monospacedDigit())
+                .foregroundStyle(GColor.onPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(GColor.primaryFill, in: .capsule)
+                .alignmentGuide(.lastTextBaseline) { $0[.lastTextBaseline] + 6 }
+        }
+    }
+
+    private func row(_ credit: Credit) -> some View {
+        Button {
+            if let link = credit.link, let url = URL(string: link) { openURL(url) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: GSpace.m) {
+                Text(credit.role)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(GColor.textSecondary)
+                    .frame(width: 150, alignment: .leading)
+                Text(credit.value)
+                    .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(GColor.textPrimary)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 0)
+                if credit.link != nil {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(GColor.textSecondary)
+                }
+            }
+            .padding(.horizontal, GSpace.l)
+            .frame(minHeight: 46)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable(scale: 0.99))
+        .disabled(credit.link == nil)
+    }
+
+    private var infoBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    }
+
+    /// «macOS 26.2», «iOS 26.1».
+    private static var system: String {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        let number = v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)"
+        return (GPlatform.isMac ? "macOS " : "iOS ") + number
     }
 }
 

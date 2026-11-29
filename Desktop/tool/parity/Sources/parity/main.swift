@@ -106,6 +106,7 @@ case "iphone":
     let spaceKey = SymmetricKey(data: Data(base64Encoded: b64)!)
     print("joined space of", pass.n ?? "?")
     var snapshot = makeSnapshot(); snapshot.device = "iphone01"; snapshot.deviceName = "iPhone Маши"
+    if args.count > 4, args[4] == "empty" { snapshot.profiles = [:]; snapshot.deletedProfiles = nil; snapshot.sources = nil }
     let packed = try (try enc.encode(snapshot) as NSData).compressed(using: .zlib) as Data
     var put = URLRequest(url: server.appendingPathComponent("spaces/\(pass.s)/devices/iphone01"))
     put.httpMethod = "PUT"; put.httpBody = try AES.GCM.seal(packed, using: spaceKey).combined!
